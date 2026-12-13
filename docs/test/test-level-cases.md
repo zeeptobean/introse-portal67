@@ -3,7 +3,7 @@
 **Status:** Planned. These are specifications, not execution results.<br>
 **Sources:** [PA2](../../pa/PA2/T02-PA2.pdf), [PA3](../../pa/PA3/T02-PA3.pdf), [test scenarios](test-scenarios.md), [cross-level cases](test-cases.md).
 
-The IDs in this document identify the level and test boundary: `UT` tests one function with dependencies controlled; `IT` tests real component boundaries; `ST` tests the deployed portal; `AT` checks a PA2 business outcome with the BA. The earlier `TC` catalog mixes these concerns and remains the link from alternative flows. All cases use the two-column course format. Actual results are recorded in PA5.
+The UT, IT, ST and AT identifiers supplement PA04. Only TC identifiers come from its catalog. The IDs in this document identify the level and test boundary: `UT` tests one function with dependencies controlled; `IT` tests real component boundaries; `ST` tests the deployed portal; `AT` checks a PA2 business outcome with the BA. The earlier `TC` catalog mixes these concerns and remains the link from alternative flows. All cases use the two-column course format. Actual results are recorded in PA5.
 
 ## Unit test cases
 
@@ -14,7 +14,7 @@ Developers run these against isolated Go domain functions or frontend component 
 | Field | Specification |
 | --- | --- |
 | Unit Test Case | UT-01: Validate a component score |
-| Related Use Case / Requirement | UC-08; FR-17; TC-11 |
+| Related Use Case / Requirement | UC-08; FR-17; TC-19–21 |
 | Context | Grades domain validation with a Draft sheet. |
 | Method | `ValidateScore(value)` or the implemented equivalent. |
 | Input Data | `0.0`, `10.0`, `-0.1`, `10.1`, `7.25`; rubric precision: one decimal place. |
@@ -26,7 +26,7 @@ Developers run these against isolated Go domain functions or frontend component 
 | Field | Specification |
 | --- | --- |
 | Unit Test Case | UT-02: Compare meeting intervals |
-| Related Use Case / Requirement | UC-03; FR-09; TC-07 |
+| Related Use Case / Requirement | UC-03; FR-09; TC-16 |
 | Context | Registration domain with a student meeting already scheduled. |
 | Method | `DetectOverlap(existing, candidate)` or equivalent. |
 | Input Data | Candidate starts before existing ends; starts exactly at end; has identical times; paired Theory/Practice meetings. |
@@ -38,7 +38,7 @@ Developers run these against isolated Go domain functions or frontend component 
 | Field | Specification |
 | --- | --- |
 | Unit Test Case | UT-03: Decide if enrollment is allowed |
-| Related Use Case / Requirement | UC-03, UC-16; FR-07, FR-25; TC-06 |
+| Related Use Case / Requirement | UC-03, UC-16; FR-07, FR-25; TC-12–14, TC-41 |
 | Context | Registration policy with clock and seat count controlled. |
 | Method | `CheckEnrollment(student, section, window, now)` or equivalent. |
 | Input Data | Open/closed window; matching/wrong cohort; remaining seats `0`/`1`; duplicate root course yes/no. |
@@ -50,7 +50,7 @@ Developers run these against isolated Go domain functions or frontend component 
 | Field | Specification |
 | --- | --- |
 | Unit Test Case | UT-04: Validate Draft-to-Submitted transition |
-| Related Use Case / Requirement | UC-14; FR-18; TC-12 |
+| Related Use Case / Requirement | UC-14; FR-18; TC-23 |
 | Context | Grade-sheet state machine with primary assignment in a fake repository. |
 | Method | `SubmitSheet(sheet, actor)` or equivalent. |
 | Input Data | Complete and incomplete scores; active weights totaling 100% or 99%; primary and non-primary lecturer. |
@@ -62,7 +62,7 @@ Developers run these against isolated Go domain functions or frontend component 
 | Field | Specification |
 | --- | --- |
 | Unit Test Case | UT-05: Calculate credit-weighted GPA |
-| Related Use Case / Requirement | UC-09, UC-15; FR-15, FR-19; TC-13 |
+| Related Use Case / Requirement | UC-09, UC-15; FR-15, FR-19; TC-22, TC-24 |
 | Context | Grades calculation with finalized terms and a retaken course. |
 | Method | `CalculateGPA(finalizedGrades)` or equivalent. |
 | Input Data | Known 4-point grades, credits, a retake with higher grade, and a rounding boundary. |
@@ -74,7 +74,7 @@ Developers run these against isolated Go domain functions or frontend component 
 | Field | Specification |
 | --- | --- |
 | Unit Test Case | UT-06: Validate request decision |
-| Related Use Case / Requirement | UC-10, UC-11; FR-22, FR-23; TC-15 |
+| Related Use Case / Requirement | UC-10, UC-11; FR-22, FR-23; TC-26–27, TC-42 |
 | Context | Administrative request state machine with current version supplied. |
 | Method | `ApplyRequestDecision(request, decision, actor)` or equivalent. |
 | Input Data | Submitted, Under_Review, Requires_Information, Approved, Rejected; valid and stale versions. |
@@ -90,7 +90,7 @@ Run these with the actual service boundary and real test PostgreSQL/Redis contai
 | Field | Specification |
 | --- | --- |
 | Test Case | IT-01: Concurrent seat reservation |
-| Related Use Case / Requirement | UC-03; FR-07; NFR-04; TC-08 |
+| Related Use Case / Requirement | UC-03; FR-07; NFR-04; TC-15 |
 | Context | Registration API, Redis Lua, persistence worker, and PostgreSQL. |
 | Input Data | One remaining seat; 50 distinct eligible accounts; open window. |
 | Expected Output | Exactly one committed enrollment, no negative seat count, and no Theory/Practice partial enrollment. |
@@ -101,9 +101,9 @@ Run these with the actual service boundary and real test PostgreSQL/Redis contai
 | Field | Specification |
 | --- | --- |
 | Test Case | IT-02: Compensate after persistence failure |
-| Related Use Case / Requirement | UC-03; FR-07; TC-06 |
+| Related Use Case / Requirement | UC-03; FR-07; TC-35 |
 | Context | Registration service, Redis reservation, and PostgreSQL persistence. |
-| Input Data | Eligible registration; injected database write failure after the seat claim. |
+| Input Data | Eligible registration; injected outbox insert failure after the seat claim. |
 | Expected Output | Request reports the authoritative outcome; the seat is restored or reconciled, with no committed half-enrollment. |
 | Test Steps | 1. Seed a section and inject the write failure.<br>2. Submit registration.<br>3. Allow compensation/reconciliation and inspect both stores. |
 
@@ -112,7 +112,7 @@ Run these with the actual service boundary and real test PostgreSQL/Redis contai
 | Field | Specification |
 | --- | --- |
 | Test Case | IT-03: Commit a section drop |
-| Related Use Case / Requirement | UC-04; FR-08; TC-09 |
+| Related Use Case / Requirement | UC-04; FR-08; TC-17 |
 | Context | Drop API, Redis, enrollment repository, and timetable projection. |
 | Input Data | Owned lab-linked enrollment in an allowed drop window. |
 | Expected Output | One seat is released, the enrollment is removed, and both meetings disappear; retry does not release a second seat. |
@@ -123,7 +123,7 @@ Run these with the actual service boundary and real test PostgreSQL/Redis contai
 | Field | Specification |
 | --- | --- |
 | Test Case | IT-04: Enforce authorization at API boundary |
-| Related Use Case / Requirement | UC-01; FR-03; TC-02 |
+| Related Use Case / Requirement | UC-01; FR-03; TC-06 |
 | Context | Nginx, auth tokens, and protected service routes. |
 | Input Data | Student A/B records, lecturer token, staff-only mutation route. |
 | Expected Output | Wrong-role and cross-owner calls return HTTP 403 with no private record; authorized calls succeed. |
@@ -134,7 +134,7 @@ Run these with the actual service boundary and real test PostgreSQL/Redis contai
 | Field | Specification |
 | --- | --- |
 | Test Case | IT-05: Finalize one submitted sheet |
-| Related Use Case / Requirement | UC-15, UC-18; FR-19, FR-28; TC-13, TC-18 |
+| Related Use Case / Requirement | UC-15, UC-18; FR-19, FR-28; TC-22, TC-24, TC-32 |
 | Context | Grades service, PostgreSQL, event stream, and worker. |
 | Input Data | Complete Submitted sheet with known GPA fixture. |
 | Expected Output | Finalized grade, GPA/credits, audit entry, and notification refer to the same committed decision; retry does not duplicate it. |
@@ -145,7 +145,7 @@ Run these with the actual service boundary and real test PostgreSQL/Redis contai
 | Field | Specification |
 | --- | --- |
 | Test Case | IT-06: Commit request decision and event |
-| Related Use Case / Requirement | UC-10, UC-11, UC-18; FR-21–23, FR-28; TC-14, TC-15, TC-18 |
+| Related Use Case / Requirement | UC-10, UC-11, UC-18; FR-21–23, FR-28; TC-25, TC-26–27, TC-42, TC-32 |
 | Context | Affairs service, attachment references, audit storage, and worker. |
 | Input Data | Submitted request and authorized reviewer; stale second decision. |
 | Expected Output | One valid decision updates state/history and queues a notification. The stale decision leaves state and history unchanged. |
@@ -223,14 +223,14 @@ Run these through the deployed browser UI with the PA3 Docker Compose stack. The
 
 ## Acceptance test cases
 
-TS-01, TS-02, and TS-04–TS-07 are **candidate acceptance scenarios** because they describe user goals. They become acceptance evidence when the BA reviews the outcome against PA2 acceptance criteria on the agreed build. TS-03 is primarily an integration/concurrency scenario; TS-08 concerns non-functional measurements. The old TC catalog is mixed-level: TC-08 checks concurrency and TC-20 groups non-functional checks. System, integration, and unit results support the acceptance decisions below.
+TS-01, TS-02, and TS-04–TS-07 are **candidate acceptance scenarios** because they describe user goals. They become acceptance evidence when the BA reviews the outcome against PA2 acceptance criteria on the agreed build. TS-03 is primarily an integration/concurrency scenario; TS-08 concerns non-functional measurements. PA04 assigns TC-15 to concurrency and TC-34–39 and TC-43–45 to other non-functional checks. System, integration, and unit results support the acceptance decisions below.
 
 ### AT-01 — Student can register and see the result
 
 | Field | Specification |
 | --- | --- |
 | Test Case | AT-01: Register and view integrated timetable |
-| Related Use Case / Requirement | UC-02–05; FR-06–09, FR-13; TS-02; TC-04–10 |
+| Related Use Case / Requirement | UC-02–05; FR-06–09, FR-13; TS-02; TC-08–14, TC-16–18, TC-41 |
 | Context | BA observes a seeded student account in the deployed prototype. |
 | Input Data | Open window, eligible lab-linked section, overlapping alternative. |
 | Expected Output | Student finds an eligible section, registers both meetings, sees any overlap warning, and can drop within the allowed window. |
@@ -241,7 +241,7 @@ TS-01, TS-02, and TS-04–TS-07 are **candidate acceptance scenarios** because t
 | Field | Specification |
 | --- | --- |
 | Test Case | AT-02: Publish official grades |
-| Related Use Case / Requirement | UC-08–09, UC-14–15; FR-15, FR-17–19; TS-04; TC-11–13 |
+| Related Use Case / Requirement | UC-08–09, UC-14–15; FR-15, FR-17–19; TS-04; TC-19–21, TC-23, TC-22, TC-24 |
 | Context | BA observes Lecturer, Academic Affairs, and Student sessions. |
 | Input Data | Complete grade sheet with known expected GPA. |
 | Expected Output | Primary Lecturer submits, staff finalizes, and student sees the official grade/GPA with the correct role restrictions. |
@@ -252,7 +252,7 @@ TS-01, TS-02, and TS-04–TS-07 are **candidate acceptance scenarios** because t
 | Field | Specification |
 | --- | --- |
 | Test Case | AT-03: Submit and receive a request decision |
-| Related Use Case / Requirement | UC-10–11; FR-21–23; TS-05; TC-14–15 |
+| Related Use Case / Requirement | UC-10–11; FR-21–23; TS-05; TC-25, TC-26–27, TC-42 |
 | Context | BA observes Student and Academic Affairs sessions. |
 | Input Data | Valid request and synthetic attachment. |
 | Expected Output | Student receives a tracking ID, staff makes a permitted decision, and student sees status, feedback, and history. |
@@ -263,7 +263,7 @@ TS-01, TS-02, and TS-04–TS-07 are **candidate acceptance scenarios** because t
 | Field | Specification |
 | --- | --- |
 | Test Case | AT-04: Audience-scoped announcement and notification |
-| Related Use Case / Requirement | UC-13, UC-17–18; FR-04, FR-28–29; TS-07; TC-03, TC-18–19 |
+| Related Use Case / Requirement | UC-13, UC-17–18; FR-04, FR-28–29; TS-07; TC-07, TC-32, TC-33 |
 | Context | BA observes staff publisher and users in different audiences. |
 | Input Data | One program announcement and one committed lifecycle event. |
 | Expected Output | Target audience sees the announcement and notification; other users do not receive private or irrelevant content. |
@@ -274,7 +274,7 @@ TS-01, TS-02, and TS-04–TS-07 are **candidate acceptance scenarios** because t
 | Field | Specification |
 | --- | --- |
 | Test Case | AT-05: Sign in and open role dashboard |
-| Related Use Case / Requirement | UC-01, UC-13; FR-01, FR-03, FR-04; TS-01; TC-01–03 |
+| Related Use Case / Requirement | UC-01, UC-13; FR-01, FR-03, FR-04; TS-01; TC-01–05, TC-40, TC-06, TC-07 |
 | Context | BA observes seeded Student, Lecturer, and Academic Affairs accounts. |
 | Input Data | Valid accounts and another student's private record ID. |
 | Expected Output | Each role reaches its dashboard and cannot view or change another role's or student's protected records. |
@@ -285,7 +285,7 @@ TS-01, TS-02, and TS-04–TS-07 are **candidate acceptance scenarios** because t
 | Field | Specification |
 | --- | --- |
 | Test Case | AT-06: Configure catalog and registration period |
-| Related Use Case / Requirement | UC-12, UC-16; FR-25–26; TS-06; TC-16–17 |
+| Related Use Case / Requirement | UC-12, UC-16; FR-25–26; TS-06; TC-28, TC-29 |
 | Context | BA observes staff and two different student cohorts. |
 | Input Data | Valid section with paired meetings and one track/cohort-specific window. |
 | Expected Output | Staff configuration is saved; only eligible students can register while their window is open. |

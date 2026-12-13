@@ -5,52 +5,41 @@
 
 ## Equivalence partitions and boundary values
 
-| Input / rule | Valid partitions | Invalid partitions | Boundary examples | Cases |
-| --- | --- | --- | --- | --- |
-| Component score, FR-17 | Numeric `0.0`–`10.0`, one decimal | Below `0.0`, above `10.0`, more than one decimal, missing value when submitting | `-0.1`, `0.0`, `0.1`, `9.9`, `10.0`, `10.1`, `7.25` | UT-01, TC-11, TC-12 |
-| Active rubric weight, BR-10 | All active components total exactly `100%` | Total below or above `100%`; incomplete score | `99%`, `100%`, `101%` | UT-04, TC-12 |
-| Seat count, BR-04 | Positive remaining capacity | `0` remaining; duplicate active enrollment | `0`, `1`, `2` remaining; 50 claims for `1` seat | UT-03, IT-01, TC-06, TC-08 |
-| Registration window, BR-01 | Operational status `OPEN` for the student's track and cohort | `CLOSED`, `SUSPENDED`, or another audience's `OPEN` window | Test immediately before/after status change; dates alone do not grant access | UT-03, ST-05, TC-06, TC-16 |
-| Student track/cohort, BR-06 | Matching track/cohort | Standard student targeting Project-based; Project-based student targeting Standard without the required petition | One student on each side of the partition | UT-03, ST-02, TC-04, TC-06 |
-| Timetable intervals, BR-03 | No overlap or overlap acknowledged after advisory | A warning is missing for true overlap | End equals next start; one-minute overlap; identical intervals | UT-02, TC-07 |
-| Request fields and attachment, FR-21 | Required fields present with accepted synthetic upload | Missing required field, rejected upload, unauthorized record access | Empty vs one-character required field; file at documented size/type limit once implementation defines it | TC-14, ST-04 |
-| Grade-sheet lifecycle, BR-12 | Draft → Submitted by Primary Lecturer; Submitted → Finalized by staff | Wrong actor, missing scores, repeated/stale transition | Just before/after transition; exact `100%` rubric | UT-04, TC-12, TC-13 |
+Use campus time (Asia/Ho_Chi_Minh). Convert UTC fixtures before comparing times. Vary one input per run.
 
-The PA2 baseline does not fix upload size/type limits or exact window-edge inclusivity. Record the implemented policy and obtain BA agreement before assigning a Pass/Fail result for those boundaries. The fixtures below are proposals for repeatable tests, not claims about existing database records.
+| Input | Accepted | Rejected or special case | Cases |
+|---|---|---|---|
+| Login | Trim and normalize case. Allow attempts 5 per identifier and 30 per IP in 15 minutes | Attempts 6 and 31 return 429. Repeat after reset | TC-01–05 |
+| Seats | 0, 38 or 39 taken of 40 | 40/40 full. Race 1, 2 and 50 requests for one seat and 50 for zero | TC-09, TC-14–15 |
+| Registration | Matching OPEN window from opening inclusive until closing exclusive | Before opening, at closing or suspended. Drop ends at drop_deadline exclusive. Compare each instant with one second earlier | TC-12, TC-28 |
+| Meetings | 07:30–09:10 followed by 09:10, or no common meeting date | 09:09, identical or nested times trigger an advisory | TC-16, TC-18 |
+| Scores | 0.0, 0.1, 9.9, 10.0 | −0.1, 10.1, 8.25, nonnumeric, empty batch or repeated enrollment | TC-19–21 |
+| Letter and points | F=0, D=1, C=2, B=3, A=3.5, A+=4 | Compare 4, 5, 6.5, 8 and 9 against 0.01 below each in the conversion unit. Zero graded credits gives unavailable. 3.125 rounds to 3.13 | TC-22 |
+| Grade sheet | Complete Draft, primary lecturer, weights 100% | Missing score, TA, 99% or 101%. Staff can return Submitted to Draft with a comment or finalize | TC-23–24 |
+| Requests | 14 types, trimmed purpose and comment of 1 or 1000 Unicode characters | Unknown type, blank or 1001 characters. Reject stale version | TC-25–27, TC-42 |
+| Setup | Credits and capacity ≥1, end after start, opening before closing | Try 0 and 1, equal times and +1 minute. Lower capacity from 31 to 29 with 30 active. Retain students and block new seats until below limit | TC-28–29 |
+| Tuition | Integer 1–1000000000 VND, date up to 60 s ahead | Try 0, maximum +1, +59/+61 s, description lengths 0/1/200/201. Exclude voided payments | TC-30–31 |
 
-## Decision table: section registration
+## Decision tables
 
-`Y` means the condition is satisfied. The overlap condition is advisory and does not determine eligibility. Reset the fixture between rows.
+Read each row from left to right. Each numbered rule is a separate run with all preceding checks satisfied. See [case specifications](test-cases.md#case-specifications) for response details.
 
-| Rule | Authorized student | Window OPEN for cohort | Track/cohort eligible | Free seat | No duplicate root course | Overlap | Expected result | Cases |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Y | Y | Y | Y | Y | N | Commit one enrollment and claim one seat | UT-03, TC-05 |
-| R2 | Y | Y | Y | Y | Y | Y | Show `CONFLICT_DETECTED`; commit only after explicit continuation | UT-02, TC-07 |
-| R3 | N | Y | Y | Y | Y | N | Deny access; no mutation | IT-04, TC-02 |
-| R4 | Y | N | Y | Y | Y | N | Reject for window; no mutation | UT-03, TC-06 |
-| R5 | Y | Y | N | Y | Y | N | Reject for audience; no mutation | UT-03, TC-06 |
-| R6 | Y | Y | Y | N | Y | N | Reject for capacity; no mutation | IT-01, TC-06 |
-| R7 | Y | Y | Y | Y | N | N | Reject duplicate root course; no mutation | UT-03, TC-06 |
+| PA04 table | Rules in evaluation order | Cases in rule order |
+|---|---|---|
+| DT-1 Register | R1 inactive/wrong role, R2 missing section, R3 window closed, R4 same section, R5 same course, R6 full, R7 clash, R8 eligible | TC-10, TC-11, TC-12, TC-13 twice, TC-14, TC-16, TC-09 |
+| DT-2 Drop | R1 other owner, R2 outside window, R3 already dropped, R4 graded, R5 active and ungraded | TC-17, TC-12, TC-17 for R3–R5 |
+| DT-3 Save grades | R1 wrong role, R2 invalid batch, R3 missing section, R4 unassigned, R5 locked, R6 inactive enrollment, R7 save changes once | TC-20, TC-19, TC-20 for R3–R6, TC-21 |
+| DT-4 Decide request | R1 wrong role 403, R2 invalid decision 400, R3 invalid comment 400, R4 missing 404, R5 stale 409, R6 valid 200 | TC-27 |
+| DT-5 Login | R1 throttled 429, R2 unknown and R3 wrong password share 401, R4 inactive 403, R5 active 200 | TC-03, TC-04 twice, TC-05, TC-01 |
+| DT-6 Payment | R1 wrong role 403, R2 empty and R3 invalid 400, R4 missing 404, R5 voided 409, R6 update 200, R7 void 200 and recompute | TC-31 |
+| DT-7 Access | R1 own data, R2 foreign request, R3 foreign drop, R4 staff route, R5 student grade edit, R6 unassigned lecturer, R7 lecturer registration, R8 staff queue, R9 staff grade edit, R10 no valid session | TC-06 |
 
-## Decision table: grade-sheet submission
+## Conflicting expectations in PA04
 
-| Rule | Primary Lecturer | Draft status | Scores complete/valid | Active weights = 100% | Expected result | Cases |
-| --- | --- | --- | --- | --- | --- | --- |
-| G1 | Y | Y | Y | Y | Lock as Submitted and add one audit entry | UT-04, TC-12 |
-| G2 | N | Y | Y | Y | Deny; retain Draft | UT-04, TC-12 |
-| G3 | Y | N | Y | Y | Deny repeat/stale submission; retain current state | UT-04, TC-12 |
-| G4 | Y | Y | N | Y | Reject incomplete/invalid score; retain Draft | UT-01, UT-04, TC-12 |
-| G5 | Y | Y | Y | N | Reject weights; retain Draft | UT-04, TC-12 |
+Use §4.2 for the working expectations below, then §4.1 where no detailed case exists. Confirm disputed outcomes with the BA before acceptance.
 
-## State-transition coverage
-
-| Object | Allowed path to test | Rejected path to test | Cases |
-| --- | --- | --- | --- |
-| Grade sheet | Draft → Submitted → Finalized | Non-primary submission; finalization before submission; second finalization | UT-04, IT-05, TC-12, TC-13 |
-| Administrative request | Submitted → Under_Review → Approved/Rejected; Under_Review → Requires_Information | Decision from stale version or terminal state | UT-06, IT-06, TC-15 |
-| Registration window | Configured/closed → OPEN → SUSPENDED/CLOSED | Student registration when not OPEN for their track/cohort | UT-03, ST-05, TC-16 |
-| Enrollment | Not enrolled → committed → dropped | Duplicate root course; partial Theory/Practice enrollment; double seat release | IT-01–03, TC-05, TC-06, TC-09 |
-
-## Coverage note
-
-The [test-case traceability table](test-cases.md#must-have-traceability) lists all 19 Must-have FRs in PA2. Design coverage here is based on rules and inputs; it does not mean implementation or execution coverage. Once API routes and function signatures exist, replace provisional method labels in [level cases](test-level-cases.md) with exact names and add case IDs for every distinct automated test.
+- TC-09 and TC-16 specify 202 followed by COMMITTED and a nonblocking warning. DT-1 lists 201 and a blocking 409.
+- TC-06 and TC-17 specify 403 for foreign records. DT-2 and DT-7 list 404. Never return private content.
+- TC-19 accepts one decimal. §3.1 permits two. TC-20 distinguishes 403 for finalized edits from 409 for submitted sheets.
+- TC-29 lists weekdays 2–8 while §3.1 lists 1–7. Capture results for 1 and 8 separately.
+- TC-25 rejects INVALID_TYPE despite its placement in the valid column. TC-30 uses 200 characters for descriptions while §3.1 also mentions 500.

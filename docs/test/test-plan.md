@@ -1,7 +1,7 @@
 # Portal67 test plan (PA4)
 
 **Status:** Planning. No test execution is claimed in this document.<br>
-**Baselines:** [PA2 requirements](../../pa/PA2/T02-PA2.pdf), [PA3 design](../../pa/PA3/T02-PA3.pdf).<br>
+**Baseline:** [PA04 on main](https://github.com/zeeptobean/introse-portal67/blob/eb423c6/pa/PA4/T02-PA4.pdf) governs case IDs, priorities and automation flags. See also [PA2 requirements](../../pa/PA2/T02-PA2.pdf), [PA3 design](../../pa/PA3/T02-PA3.pdf).<br>
 **Cases:** [Test cases and traceability](test-cases.md).
 **Scenarios:** [End-to-end test scenarios](test-scenarios.md).
 **Cases by level:** [Unit, integration, system, and acceptance cases](test-level-cases.md).
@@ -12,7 +12,7 @@
 
 Test whether the prototype meets PA2's Must-have behavior and the measurable non-functional requirements. Check results at the user interface and API, then inspect committed state when a workflow crosses PostgreSQL, Redis, or the notification worker. Record the build, input data, expected result, actual result, and evidence for each execution in PA5.
 
-The functional baseline contains 19 Must-have requirements: FR-01, FR-03, FR-04, FR-06–09, FR-13, FR-15, FR-17–19, FR-21–23, FR-25–26, and FR-28–29. These cover sign-in and authorization, dashboard and catalog, section registration and timetable, grade workflow, document requests, registration-window administration, announcements, and notifications. The linked case list maps every ID to at least one planned case. Should/Could behavior may be explored if implemented and is not counted as Must-have coverage.
+The functional baseline contains 19 Must-have requirements: FR-01, FR-03, FR-04, FR-06–09, FR-13, FR-15, FR-17–19, FR-21–23, FR-25–26, and FR-28–29. These cover sign-in and authorization, dashboard and catalog, section registration and timetable, grade workflow, document requests, registration-window administration, announcements, and notifications. The linked case list maps every ID to at least one planned case. TC-30 and TC-31 explicitly cover simulated tuition (FR-27, Should). Other Should/Could behavior may be explored if implemented and is not counted as Must-have coverage.
 
 The prototype uses seeded records. Tests do not use production HCMUS data, move real money, or verify legally issued paper certificates. Institutional OAuth/SSO can be checked with a controlled callback; availability of the live identity provider is outside this plan. Log any undelivered Must-have behavior as a coverage gap.
 
@@ -32,7 +32,7 @@ The prototype uses seeded records. Tests do not use production HCMUS data, move 
 - **Performance and concurrency:** Use k6 for NFR-01–04. The specified workloads include 1,000 sustained GET requests, 100 concurrent enrollment users, a three-minute throughput test, and 50 claims on the final seat. Compare measured latency, throughput, errors, and over-allocation with the PA2 thresholds.
 - **Security:** Check password storage, token lifetime and refresh, backend role restrictions, and attempts to read another user's records (NFR-05–07). Use synthetic identities.
 - **Usability and accessibility:** Inspect 375px, 768px, and 1280px layouts, keyboard operation, and WCAG 2.1 AA criteria (NFR-08, NFR-10). Measure initial bundle and first paint for NFR-09.
-- **Reliability and deployment:** Check durable business records and worker retry (NFR-11–12), clean startup on a documented dual-core host (NFR-14), and service isolation while registration is saturated (NFR-15).
+- **Reliability and deployment:** Check durable business records and worker retry (NFR-11), service health (NFR-12), clean startup on a documented dual-core host (NFR-14), and service isolation while registration is saturated (NFR-15).
 
 Use equivalence classes and boundary values for scores, rubric weights, enrollment capacity, registration dates, cohort eligibility, and uploads. Use decision tables where role, window, capacity, and duplicate enrollment combine. Use state-transition cases for grade sheets, requests, and registration windows. Timetable cases include adjacent, overlapping, and identical intervals, including paired Theory and Practice meetings. Developers measure statement and decision coverage for domain rules; testers verify observable behavior.
 
@@ -43,6 +43,10 @@ Deploy the PA3 stack from a pinned commit: Nginx, Svelte, the auth/academic/regi
 Seed Standard and Project-based students, primary and non-primary lecturers, Academic Affairs staff, and disabled accounts. Include open and closed windows, eligible and ineligible cohorts, sections with zero/one/multiple remaining seats, a lab-linked section, overlapping and adjacent meetings, draft/submitted/finalized grade sheets, a retaken course, requests in each lifecycle state, and simulated payment records. Use synthetic personal data and attachments. Reset PostgreSQL and Redis together before repeatable cases; compare seat counters with committed enrollments afterward.
 
 ## Entry, suspension, and exit
+
+PA04 §2.6 requires green CI with ≥70% Go domain statement coverage (NFR-13), a clean Compose startup within 60 s and HTTP 200 within 50 ms on each of the five health endpoints. Smoke checks include JWT issuance.
+
+Execute 100% of Must-have cases. Require ≥90% of executed cases to pass and 100% of acceptance scenarios to pass. Document workarounds for remaining Medium/Low issues and obtain Team Lead approval. Commit the final report under docs/test.
 
 Begin integration and system execution when the PA2/PA3 baseline and cases are reviewed, the stack boots, seeded data is ready, core unit checks pass, and smoke checks confirm login, catalog retrieval, and database connectivity. Record any exception to these gates before running a case.
 
@@ -62,6 +66,8 @@ Create a GitHub issue for each reproducible defect. Include requirement and case
 | Low | Minor display or wording defect that does not change a business result. |
 
 ## Schedule, responsibilities, and tools
+
+Plan in Week 8, run Go and Jest unit checks in Weeks 8–9, integrate and test the system in Weeks 9–10, then retest and review acceptance in late Week 10 before the Week 11 demo. Review progress each Wednesday before 23:59. Use Playwright, axe-core and Lighthouse for browser evidence.
 
 | Stage | Work and deliverable | Owner | Tools |
 | --- | --- | --- | --- |

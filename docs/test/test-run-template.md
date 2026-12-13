@@ -21,7 +21,7 @@ Use one row for each executed `TC`, `UT`, `IT`, `ST`, `AT`, or NFR subcase. Stat
 
 | Case ID | Requirement / scenario | Input fixture and variation | Expected output | Actual output / measurement | Status | Evidence link | Defect ID | Run time |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Example: TC-05 | FR-07 / TS-02 | `STU-STD-01`, `SEC-LAB-01` | One enrollment, two meetings, remaining `1` | To record | Not Run | To record | — | To record |
+| Example: TC-09 | FR-07 / TS-02 | `STU-STD-01`, `SEC-LAB-01` | One enrollment, two meetings, remaining `1` | To record | Not Run | To record | — | To record |
 
 ## Defect record
 
@@ -49,6 +49,6 @@ Record each NFR separately against its exact PA2 workload and threshold. Attach 
 
 | Scenario | Required linked cases | Pass / Fail / Blocked / Not Run | Evidence or blocker |
 | --- | --- | --- | --- |
-| TS-01–TS-08 | Copy from [scenario map](test-scenarios.md) as separate rows | Not Run | To record |
+| TS-01–TS-09 | Copy from [scenario map](test-scenarios.md) as separate rows | Not Run | To record |
 
-At the end of the run, count planned, executed, passed, failed and blocked cases separately; list open Critical/High defects; and note whether the [test-plan exit criteria](test-plan.md#entry-suspension-and-exit) are met. Obtain BA review for acceptance decisions.
+Track NFR-13 separately from the 45 numbered cases. Record the Go statement coverage report and CI status. At the end of the run, count planned, executed, passed, failed and blocked cases separately; list open Critical/High defects; and note whether the [test-plan exit criteria](test-plan.md#entry-suspension-and-exit) are met. Obtain BA review for acceptance decisions.
