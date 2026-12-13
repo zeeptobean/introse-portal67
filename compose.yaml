@@ -142,6 +142,7 @@ services:
       REGISTRATION_URL: http://registration-service:8085
       SERVICE_ADDR: 0.0.0.0:8080
       TRUSTED_PROXY_CIDRS: ${GATEWAY_TRUSTED_PROXY_CIDRS:-}
+      PORTAL67_DOCS: ${PORTAL67_DOCS:-1}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     networks:

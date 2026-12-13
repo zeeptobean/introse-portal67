@@ -1,0 +1,1437 @@
+openapi: 3.1.0
+info:
+  title: Portal67 Public API
+  version: 0.2.0-prototype
+  description: |
+    Public HTTP API of the Portal67 prototype-v2 backend, as served by the gateway.
+
+    This file describes the code on `prototype-v2`
+    (`src/backend/internal/routing/routes.go` and the handlers it points to).
+    When a handler changes, update this file in the same commit.
+
+    ## Conventions
+
+    - Every request and response body is JSON. Request bodies reject unknown
+      fields and must hold a single object of at most 1 MiB.
+    - Record IDs are 64-bit integers serialized as **decimal strings**
+      (for example `"42"`), in responses and in request bodies alike.
+      Path and query IDs are positive integers.
+    - Timestamps are RFC 3339 with offset. `Term.starts_on` and `Term.ends_on`
+      are `YYYY-MM-DD`; meeting times are `HH:MM`; both are in campus local
+      time (`Asia/Ho_Chi_Minh`).
+    - Money is an integer number of Vietnamese dong (`*_vnd`).
+    - Responses are **not** wrapped in an envelope. Success returns the
+      resource directly. Errors return `{"error": "<message>"}`, except a
+      registration timetable clash, which adds a `conflicts` array.
+    - Collections are returned as JSON arrays and are never `null`.
+
+    ## Authentication
+
+    `POST /api/auth/login` sets an HttpOnly, Secure, SameSite=Strict cookie
+    named `session`. Send it on every other call. A missing, expired or
+    revoked session returns `401 {"error": "not logged in"}`. A route called
+    with the wrong role returns `403 {"error": "permission denied"}`.
+
+    ## Ownership
+
+    The gateway forwards each route to one service. The owning service is
+    listed in each operation's `x-service` field and its tag.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local gateway (docker compose profile `prototype-v2`)
+security:
+  - sessionCookie: []
+tags:
+  - name: identity
+    description: Login, session and user lookup (identity-service).
+  - name: academic
+    description: Terms and lecturer teaching load (academic-service).
+  - name: registration
+    description: Section catalog, enrollment, timetable and exams (registration-service).
+  - name: grades
+    description: Results and gradebooks (grades-service).
+  - name: affairs
+    description: Tuition and document requests (affairs-service).
+  - name: notification
+    description: In-app notifications (notification-service).
+  - name: ops
+    description: Gateway liveness and readiness.
+
+paths:
+  /api/health:
+    get:
+      tags: [ops]
+      operationId: health
+      summary: Liveness check
+      security: []
+      responses:
+        "200":
+          description: The gateway process is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: ok }
+
+  /api/ready:
+    get:
+      tags: [ops]
+      operationId: ready
+      summary: Readiness check
+      description: Ready when every upstream service reports ready and Redis answers within 3 seconds.
+      security: []
+      responses:
+        "200":
+          description: Ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: ready }
+        "503":
+          description: An upstream service, the database or Redis is unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: unavailable }
+
+  # ---------------------------------------------------------------- identity
+
+  /api/auth/login:
+    post:
+      tags: [identity]
+      x-service: identity
+      operationId: login
+      summary: Log in with email and password
+      description: |
+        On success, sets a fresh `session` cookie and returns the user.
+        Limits: 30 attempts per client IP and 5 failed attempts per email in a
+        15-minute window. A successful login clears the email counter.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Logged in.
+          headers:
+            Set-Cookie:
+              description: "`session=<token>; Path=/; HttpOnly; Secure; SameSite=Strict`"
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: "`invalid email or password`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: "`account is inactive`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: "`too many login attempts; try again later`"
+          headers:
+            Retry-After:
+              description: Seconds until the next attempt is allowed.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/auth/logout:
+    post:
+      tags: [identity]
+      x-service: identity
+      operationId: logout
+      summary: Log out
+      description: Destroys the session. The gateway also revokes its cached copy.
+      responses:
+        "200":
+          description: Logged out. The `session` cookie is cleared.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: logged out }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/me:
+    get:
+      tags: [identity]
+      x-service: identity
+      operationId: getMe
+      summary: Current user
+      responses:
+        "200":
+          description: The logged-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/staff/students:
+    get:
+      tags: [identity]
+      x-service: identity
+      x-roles: [staff]
+      operationId: listStudents
+      summary: Search students
+      description: Matches `q` against email, full name and institutional ID (case-insensitive substring). Returns at most 50 students.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Matching students.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  # ---------------------------------------------------------------- academic
+
+  /api/terms:
+    get:
+      tags: [academic]
+      x-service: academic
+      operationId: listTerms
+      summary: List terms with their registration and grading windows
+      responses:
+        "200":
+          description: All terms.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Term" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/lecturer/sections:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [lecturer]
+      operationId: listLecturerSections
+      summary: Sections taught by the current lecturer
+      responses:
+        "200":
+          description: The lecturer's sections.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Section" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  # ------------------------------------------------------------ registration
+
+  /api/sections:
+    get:
+      tags: [registration]
+      x-service: registration
+      operationId: listSections
+      summary: Browse the section catalog
+      description: For a student, each section the student is actively enrolled in carries `enrollment_id`.
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+        - name: kind
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/CourseKind" }
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive substring of the course code or name.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Matching sections.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Section" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/enrollments:
+    post:
+      tags: [registration]
+      x-service: registration
+      x-roles: [student]
+      operationId: register
+      summary: Register for a section
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [section_id]
+              properties:
+                section_id: { $ref: "#/components/schemas/Id" }
+      responses:
+        "201":
+          description: Enrolled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Enrollment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: "`permission denied` (not a student) or `only active students can register`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: "`section not found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: |
+            Registration refused. The message is one of:
+            `already registered for this section`,
+            `already registered for another section of this course in the same term`,
+            `section is full`,
+            `registration for this term has not opened yet`,
+            `registration for this term has closed`,
+            or `timetable conflict with ...`, which also carries `conflicts`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ScheduleConflictError"
+                  - $ref: "#/components/schemas/Error"
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/enrollments/{id}:
+    delete:
+      tags: [registration]
+      x-service: registration
+      x-roles: [student]
+      operationId: cancelEnrollment
+      summary: Cancel an enrollment
+      description: Allowed only while the term's registration window is open and the enrollment has no grade.
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200":
+          description: Cancelled. `status` is `cancelled`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Enrollment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`enrollment not found` (also for another student's enrollment)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: |
+            One of `enrollment is already cancelled`,
+            `cannot cancel an enrollment that has a grade`,
+            `registration for this term has not opened yet`,
+            `registration for this term has closed`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/me/enrollments:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [student]
+      operationId: listMyEnrollments
+      summary: Current student's enrollments, active and cancelled
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Enrollments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Enrollment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/me/timetable:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [student]
+      operationId: getMyTimetable
+      summary: Weekly meetings of the current student's active enrollments
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Timetable entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TimetableEntry" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/me/exams:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [student]
+      operationId: getMyExams
+      summary: Exam schedule of the current student's active enrollments
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Exam entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ExamEntry" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  # ------------------------------------------------------------------ grades
+
+  /api/me/results:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [student]
+      operationId: getMyResults
+      summary: Current student's grades and GPA by term
+      responses:
+        "200":
+          description: Results.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Results" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/sections/{id}/grades:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [lecturer]
+      operationId: getSectionRoster
+      summary: Roster and current scores of a section the lecturer teaches
+      responses:
+        "200":
+          description: Roster.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RosterEntry" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotAssigned" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    put:
+      tags: [grades]
+      x-service: grades
+      x-roles: [lecturer]
+      operationId: saveSectionGrades
+      summary: Record or change scores
+      description: |
+        Saves all scores in one transaction. Each `enrollment_id` must be an
+        active enrollment of this section and may appear once. Every changed
+        score is added to the grade history. Refused after the term's
+        `grading_closes_at`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [grades]
+              properties:
+                grades:
+                  type: array
+                  minItems: 1
+                  items: { $ref: "#/components/schemas/GradeInput" }
+      responses:
+        "200":
+          description: The updated roster.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RosterEntry" }
+        "400":
+          description: |
+            Invalid body or grade, for example
+            `grade 2: score must be between 0 and 10`,
+            `grade 1: duplicate enrollment 42`,
+            `enrollment 42 is not an active enrollment of this section`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotAssigned" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
+        "409":
+          description: "`grading for this term has closed; grades are final`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/sections/{id}/grade-history:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [lecturer]
+      operationId: getSectionGradeHistory
+      summary: Every saved score in the section, oldest first
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200":
+          description: Grade revisions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GradeRevision" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotAssigned" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  # ----------------------------------------------------------------- affairs
+
+  /api/me/tuition:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [student]
+      operationId: getMyTuition
+      summary: Current student's charges, payments and balance
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Tuition summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TuitionSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/TuitionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/staff/students/{id}/tuition:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [staff]
+      operationId: getStudentTuition
+      summary: A student's charges, payments and balance
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Tuition summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TuitionSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/TuitionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/staff/charges:
+    post:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [staff]
+      operationId: addCharge
+      summary: Add a tuition charge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChargeInput" }
+      responses:
+        "201":
+          description: Charge created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Charge" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/TuitionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/staff/payments:
+    post:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [staff]
+      operationId: recordPayment
+      summary: Record a simulated payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentInput" }
+      responses:
+        "201":
+          description: Payment recorded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Payment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/TuitionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/staff/payments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [staff]
+      operationId: getPayment
+      summary: A payment with its change history
+      responses:
+        "200":
+          description: Payment, with `history`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Payment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/TuitionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    patch:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [staff]
+      operationId: updatePayment
+      summary: Correct or void a payment
+      description: Changes only the fields present. Setting `status` to `voided` removes the payment from the paid total. A voided payment cannot be changed again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentUpdate" }
+      responses:
+        "200":
+          description: Updated payment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Payment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/TuitionNotFound" }
+        "409":
+          description: "`a voided payment cannot be changed`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/document-requests:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [student, staff]
+      operationId: listDocumentRequests
+      summary: List document requests
+      description: A student sees only their own requests; staff see all. Lecturers get 403. `history` is not included.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/DocumentStatus" }
+      responses:
+        "200":
+          description: Requests.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DocumentRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    post:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [student]
+      operationId: submitDocumentRequest
+      summary: Submit a document request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentRequestInput" }
+      responses:
+        "201":
+          description: Created as `pending`, with `history`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/document-requests/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [student, staff]
+      operationId: getDocumentRequest
+      summary: A document request with its history
+      description: A student asking for another student's request gets 404.
+      responses:
+        "200":
+          description: Request, with `history`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DocumentNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    patch:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [staff]
+      operationId: decideDocumentRequest
+      summary: Approve or reject a pending request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentDecision" }
+      responses:
+        "200":
+          description: Decided request, with `history`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DocumentNotFound" }
+        "409":
+          description: "`document request has already been decided`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  # ------------------------------------------------------------ notification
+
+  /api/me/notifications:
+    get:
+      tags: [notification]
+      x-service: notification
+      operationId: listMyNotifications
+      summary: Latest 50 notifications for the current user, newest first
+      responses:
+        "200":
+          description: Notifications.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: "#/components/schemas/Notification" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Opaque session token set by `POST /api/auth/login`.
+
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      description: Positive integer record ID.
+      schema: { type: integer, format: int64, minimum: 1 }
+    TermIdQuery:
+      name: term_id
+      in: query
+      required: false
+      description: Limit results to one term. Omit for all terms.
+      schema: { type: integer, format: int64, minimum: 1 }
+
+  responses:
+    BadRequest:
+      description: |
+        Invalid input. Common messages: `invalid JSON body`, `invalid id`,
+        `invalid term_id`, or a field-specific validation message.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: "`not logged in`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: "`permission denied`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotAssigned:
+      description: "`permission denied` (not a lecturer) or `you are not the lecturer of this section`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    SectionNotFound:
+      description: "`section not found`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TuitionNotFound:
+      description: "One of `student not found`, `term not found`, `payment not found`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    DocumentNotFound:
+      description: "`document request not found`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InternalError:
+      description: "`internal server error`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    BadGateway:
+      description: "`backend unavailable` or `identity unavailable` (from the gateway)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    # ---------------------------------------------------------------- shared
+
+    Id:
+      type: string
+      description: 64-bit record ID serialized as a decimal string.
+      pattern: "^[1-9][0-9]{0,18}$"
+      examples: ["42"]
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Human-readable message. Safe to show to the user.
+
+    Role:
+      type: string
+      enum: [student, lecturer, staff]
+
+    Date:
+      type: string
+      format: date
+      description: "`YYYY-MM-DD`, campus local time."
+
+    ClockTime:
+      type: string
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      description: "`HH:MM`, campus local time."
+      examples: ["07:30"]
+
+    Person:
+      type: object
+      required: [id, full_name]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        full_name: { type: string }
+
+    StudentRef:
+      type: object
+      required: [id, institutional_id, full_name, email]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        institutional_id: { type: [string, "null"] }
+        full_name: { type: string }
+        email: { type: string, format: email }
+
+    # -------------------------------------------------------------- identity
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, minLength: 1 }
+        password: { type: string, minLength: 1 }
+
+    User:
+      type: object
+      required: [id, email, full_name, date_of_birth, role, is_active, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        email: { type: string, format: email }
+        institutional_id:
+          type: string
+          description: Student or staff number. Omitted when the user has none.
+        full_name: { type: string }
+        date_of_birth: { type: string, format: date-time }
+        role: { $ref: "#/components/schemas/Role" }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    # -------------------------------------------------------------- academic
+
+    TermSummary:
+      type: object
+      required: [id, code, name, starts_on, ends_on]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        code: { type: string, examples: ["2026-1"] }
+        name: { type: string }
+        starts_on: { $ref: "#/components/schemas/Date" }
+        ends_on: { $ref: "#/components/schemas/Date" }
+
+    Term:
+      description: A term with its registration and grading deadlines. Registration is open while `registration_opens_at <= now < registration_closes_at`.
+      allOf:
+        - $ref: "#/components/schemas/TermSummary"
+        - type: object
+          required: [registration_opens_at, registration_closes_at, grading_closes_at]
+          properties:
+            registration_opens_at: { type: string, format: date-time }
+            registration_closes_at: { type: string, format: date-time }
+            grading_closes_at: { type: string, format: date-time }
+
+    CourseKind:
+      type: string
+      enum: [course, specialized_topic]
+
+    Course:
+      type: object
+      required: [id, code, name, credits, kind]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        code: { type: string }
+        name: { type: string }
+        credits: { type: integer }
+        kind: { $ref: "#/components/schemas/CourseKind" }
+
+    Weekday:
+      type: integer
+      minimum: 1
+      maximum: 7
+      description: 1 = Monday … 7 = Sunday.
+
+    Meeting:
+      type: object
+      required: [id, weekday, starts_at, ends_at, room]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        weekday: { $ref: "#/components/schemas/Weekday" }
+        starts_at: { $ref: "#/components/schemas/ClockTime" }
+        ends_at: { $ref: "#/components/schemas/ClockTime" }
+        room: { type: [string, "null"] }
+
+    Section:
+      type: object
+      required: [id, term, course, section_code, lecturer, capacity, enrolled_count, seats_available, meetings]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        term: { $ref: "#/components/schemas/Term" }
+        course: { $ref: "#/components/schemas/Course" }
+        section_code: { type: string }
+        lecturer: { $ref: "#/components/schemas/Person" }
+        capacity: { type: integer }
+        enrolled_count: { type: integer }
+        seats_available: { type: integer }
+        meetings:
+          type: array
+          items: { $ref: "#/components/schemas/Meeting" }
+        enrollment_id:
+          $ref: "#/components/schemas/Id"
+          description: Present only for a student with an active enrollment in this section.
+
+    # ---------------------------------------------------------- registration
+
+    EnrollmentStatus:
+      type: string
+      enum: [enrolled, cancelled]
+
+    Enrollment:
+      type: object
+      required: [id, status, registered_at, cancelled_at, section_id, section_code, term, course, lecturer_name, graded]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        status: { $ref: "#/components/schemas/EnrollmentStatus" }
+        registered_at: { type: string, format: date-time }
+        cancelled_at: { type: [string, "null"], format: date-time }
+        section_id: { $ref: "#/components/schemas/Id" }
+        section_code: { type: string }
+        term: { $ref: "#/components/schemas/Term" }
+        course: { $ref: "#/components/schemas/Course" }
+        lecturer_name: { type: string }
+        graded: { type: boolean }
+
+    Conflict:
+      type: object
+      required: [course_code, section_code, weekday, starts_at, ends_at, room]
+      properties:
+        course_code: { type: string }
+        section_code: { type: string }
+        weekday: { $ref: "#/components/schemas/Weekday" }
+        starts_at: { $ref: "#/components/schemas/ClockTime" }
+        ends_at: { $ref: "#/components/schemas/ClockTime" }
+        room: { type: [string, "null"] }
+
+    ScheduleConflictError:
+      type: object
+      required: [error, conflicts]
+      properties:
+        error:
+          type: string
+          examples: ["timetable conflict with CS101 section 01 (Mon 07:30-09:30)"]
+        conflicts:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Conflict" }
+
+    TimetableEntry:
+      description: One weekly meeting of an active enrollment. `conflicts_with` lists the `id`s of other entries that overlap it.
+      allOf:
+        - $ref: "#/components/schemas/Meeting"
+        - type: object
+          required: [enrollment_id, section_id, section_code, term, course_code, course_name, lecturer_name, conflicts_with]
+          properties:
+            enrollment_id: { $ref: "#/components/schemas/Id" }
+            section_id: { $ref: "#/components/schemas/Id" }
+            section_code: { type: string }
+            term: { $ref: "#/components/schemas/Term" }
+            course_code: { type: string }
+            course_name: { type: string }
+            lecturer_name: { type: string }
+            conflicts_with:
+              type: array
+              items: { $ref: "#/components/schemas/Id" }
+
+    ExamEntry:
+      type: object
+      description: "`conflicts_with` lists the `id`s of other exams that overlap this one."
+      required: [id, label, starts_at, ends_at, room, section_id, section_code, term, course_code, course_name, conflicts_with]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        label: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        room: { type: [string, "null"] }
+        section_id: { $ref: "#/components/schemas/Id" }
+        section_code: { type: string }
+        term: { $ref: "#/components/schemas/Term" }
+        course_code: { type: string }
+        course_name: { type: string }
+        conflicts_with:
+          type: array
+          items: { $ref: "#/components/schemas/Id" }
+
+    # ---------------------------------------------------------------- grades
+
+    CourseResult:
+      type: object
+      required: [enrollment_id, course, section_code, score, letter_grade, grade_points]
+      properties:
+        enrollment_id: { $ref: "#/components/schemas/Id" }
+        course: { $ref: "#/components/schemas/Course" }
+        section_code: { type: string }
+        score: { type: [number, "null"], minimum: 0, maximum: 10 }
+        letter_grade: { type: [string, "null"] }
+        grade_points: { type: [number, "null"] }
+
+    TermResults:
+      type: object
+      required: [term, courses, graded_credits, gpa]
+      properties:
+        term: { $ref: "#/components/schemas/Term" }
+        courses:
+          type: array
+          items: { $ref: "#/components/schemas/CourseResult" }
+        graded_credits: { type: integer }
+        gpa: { type: [number, "null"], description: "Null when no course in the term is graded." }
+
+    Results:
+      type: object
+      required: [terms, graded_credits, cumulative_gpa]
+      properties:
+        terms:
+          type: array
+          items: { $ref: "#/components/schemas/TermResults" }
+        graded_credits: { type: integer }
+        cumulative_gpa: { type: [number, "null"] }
+
+    RosterEntry:
+      type: object
+      required: [enrollment_id, student_id, institutional_id, full_name, email, score, graded_at]
+      properties:
+        enrollment_id: { $ref: "#/components/schemas/Id" }
+        student_id: { $ref: "#/components/schemas/Id" }
+        institutional_id: { type: [string, "null"] }
+        full_name: { type: string }
+        email: { type: string, format: email }
+        score: { type: [number, "null"], minimum: 0, maximum: 10 }
+        graded_at: { type: [string, "null"], format: date-time }
+
+    GradeInput:
+      type: object
+      additionalProperties: false
+      required: [enrollment_id, score]
+      properties:
+        enrollment_id: { $ref: "#/components/schemas/Id" }
+        score:
+          type: number
+          minimum: 0
+          maximum: 10
+          multipleOf: 0.01
+          description: At most two decimal places.
+
+    GradeRevision:
+      type: object
+      required: [id, enrollment_id, student_id, full_name, score, graded_by, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        enrollment_id: { $ref: "#/components/schemas/Id" }
+        student_id: { $ref: "#/components/schemas/Id" }
+        full_name: { type: string }
+        score: { type: number, minimum: 0, maximum: 10 }
+        graded_by: { $ref: "#/components/schemas/Person" }
+        created_at: { type: string, format: date-time }
+
+    # --------------------------------------------------------------- tuition
+
+    AmountVnd:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 1000000000
+      description: Whole Vietnamese dong.
+
+    BalanceStatus:
+      type: string
+      enum: [no_charges, unpaid, partial, paid, credit]
+      description: Derived from the totals; never stored.
+
+    Totals:
+      type: object
+      required: [charged_vnd, paid_vnd, balance_vnd, status]
+      properties:
+        charged_vnd: { type: integer, format: int64 }
+        paid_vnd: { type: integer, format: int64, description: Sum of `recorded` payments; voided ones are excluded. }
+        balance_vnd: { type: integer, format: int64, description: "`charged_vnd - paid_vnd`. Negative is a credit in the student's favour." }
+        status: { $ref: "#/components/schemas/BalanceStatus" }
+
+    Charge:
+      type: object
+      required: [id, student_id, term, description, amount_vnd, created_by, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        student_id: { $ref: "#/components/schemas/Id" }
+        term: { $ref: "#/components/schemas/TermSummary" }
+        description: { type: string }
+        amount_vnd: { $ref: "#/components/schemas/AmountVnd" }
+        created_by: { $ref: "#/components/schemas/Person" }
+        created_at: { type: string, format: date-time }
+
+    PaymentStatus:
+      type: string
+      enum: [recorded, voided]
+
+    PaymentAction:
+      type: string
+      enum: [snapshot, recorded, updated, voided]
+      description: "`snapshot` is the payment's state when history tracking began."
+
+    PaymentEvent:
+      type: object
+      description: The payment as it was right after one change.
+      required: [id, actor, action, amount_vnd, status, paid_at, note, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        actor: { $ref: "#/components/schemas/Person" }
+        action: { $ref: "#/components/schemas/PaymentAction" }
+        amount_vnd: { $ref: "#/components/schemas/AmountVnd" }
+        status: { $ref: "#/components/schemas/PaymentStatus" }
+        paid_at: { type: string, format: date-time }
+        note: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+
+    Payment:
+      type: object
+      required: [id, student_id, term, amount_vnd, status, paid_at, note, recorded_by, updated_by, updated_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        student_id: { $ref: "#/components/schemas/Id" }
+        term: { $ref: "#/components/schemas/TermSummary" }
+        amount_vnd: { $ref: "#/components/schemas/AmountVnd" }
+        status: { $ref: "#/components/schemas/PaymentStatus" }
+        paid_at: { type: string, format: date-time }
+        note: { type: [string, "null"] }
+        recorded_by: { $ref: "#/components/schemas/Person" }
+        updated_by: { $ref: "#/components/schemas/Person" }
+        updated_at: { type: string, format: date-time }
+        history:
+          type: array
+          description: Present only from `GET /api/staff/payments/{id}`, oldest first.
+          items: { $ref: "#/components/schemas/PaymentEvent" }
+
+    TermTuition:
+      allOf:
+        - type: object
+          required: [term, charges, payments]
+          properties:
+            term: { $ref: "#/components/schemas/TermSummary" }
+            charges:
+              type: array
+              items: { $ref: "#/components/schemas/Charge" }
+            payments:
+              type: array
+              items: { $ref: "#/components/schemas/Payment" }
+        - $ref: "#/components/schemas/Totals"
+
+    TuitionSummary:
+      description: All-term totals at the top level, plus one entry per term that has charges or payments.
+      allOf:
+        - type: object
+          required: [student, terms]
+          properties:
+            student: { $ref: "#/components/schemas/StudentRef" }
+            terms:
+              type: array
+              items: { $ref: "#/components/schemas/TermTuition" }
+        - $ref: "#/components/schemas/Totals"
+
+    ChargeInput:
+      type: object
+      additionalProperties: false
+      required: [student_id, term_id, description, amount_vnd]
+      properties:
+        student_id: { $ref: "#/components/schemas/Id" }
+        term_id: { $ref: "#/components/schemas/Id" }
+        description: { type: string, minLength: 1, maxLength: 500, description: Trimmed before saving. }
+        amount_vnd: { $ref: "#/components/schemas/AmountVnd" }
+
+    PaymentInput:
+      type: object
+      additionalProperties: false
+      required: [student_id, term_id, amount_vnd]
+      properties:
+        student_id: { $ref: "#/components/schemas/Id" }
+        term_id: { $ref: "#/components/schemas/Id" }
+        amount_vnd: { $ref: "#/components/schemas/AmountVnd" }
+        paid_at:
+          type: [string, "null"]
+          format: date-time
+          description: Defaults to now. Must not be in the future.
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Trimmed; blank becomes null.
+
+    PaymentUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: At least one field is required (`no fields to update`).
+      properties:
+        amount_vnd: { $ref: "#/components/schemas/AmountVnd" }
+        paid_at: { type: string, format: date-time, description: Must not be in the future. }
+        note: { type: string, maxLength: 500, description: Send an empty string to clear the note. }
+        status: { $ref: "#/components/schemas/PaymentStatus" }
+
+    # ------------------------------------------------------------- documents
+
+    DocumentType:
+      type: string
+      enum: [enrollment_confirmation, transcript, other]
+
+    DocumentStatus:
+      type: string
+      enum: [pending, approved, rejected]
+
+    DocumentEvent:
+      type: object
+      required: [id, actor, from_status, to_status, comment, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        actor:
+          type: object
+          required: [id, full_name, role]
+          properties:
+            id: { $ref: "#/components/schemas/Id" }
+            full_name: { type: string }
+            role: { $ref: "#/components/schemas/Role" }
+        from_status:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentStatus"
+            - type: "null"
+          description: Null for the submission event.
+        to_status: { $ref: "#/components/schemas/DocumentStatus" }
+        comment: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+
+    DocumentRequest:
+      type: object
+      required: [id, student, request_type, purpose, status, submitted_at, decided_at, decision_comment]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        student: { $ref: "#/components/schemas/StudentRef" }
+        request_type: { $ref: "#/components/schemas/DocumentType" }
+        purpose: { type: string }
+        status: { $ref: "#/components/schemas/DocumentStatus" }
+        submitted_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_comment: { type: [string, "null"] }
+        history:
+          type: array
+          description: Present only when a single request is returned, oldest first.
+          items: { $ref: "#/components/schemas/DocumentEvent" }
+
+    DocumentRequestInput:
+      type: object
+      additionalProperties: false
+      required: [request_type, purpose]
+      properties:
+        request_type: { $ref: "#/components/schemas/DocumentType" }
+        purpose: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
+
+    DocumentDecision:
+      type: object
+      additionalProperties: false
+      required: [status, comment]
+      properties:
+        status: { type: string, enum: [approved, rejected] }
+        comment: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
+
+    # ---------------------------------------------------------- notification
+
+    Notification:
+      type: object
+      required: [event_id, kind, subject_id, message, occurred_at]
+      properties:
+        event_id: { type: string, format: uuid }
+        kind:
+          type: string
+          description: Domain event type that produced the notification.
+          examples:
+            - registration.enrollment.created
+            - registration.enrollment.cancelled
+            - grades.grade.recorded
+            - grades.grade.orphaned
+            - affairs.document_request.submitted
+            - affairs.document_request.decided
+            - affairs.tuition.charge.added
+            - affairs.tuition.payment.recorded
+            - affairs.tuition.payment.updated
+            - affairs.tuition.payment.voided
+        subject_id:
+          type: string
+          description: ID of the record the event is about (enrollment, grade, request, charge or payment).
+        message: { type: string }
+        occurred_at: { type: string, format: date-time }

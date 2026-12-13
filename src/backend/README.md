@@ -6,7 +6,7 @@ The gateway exposes the existing Portal67 API. Academic serves terms and lecture
 
 1. Copy the repository-root `.env.example` to `.env`. Run `go run ./cmd/portalctl keygen` from `src/backend` and put the two generated values in the root `.env`. The gateway gets the signing key. Services get the corresponding public key.
 2. Set `REDIS_URL` in that file to the authenticated hosted endpoint `redis.ancon-pickerel.ts.net:6379`, with the password URL-encoded. Leave it blank to use the private Compose Redis. Choose a separate `REDIS_KEY_PREFIX` for each stack on shared Redis.
-3. From the repository root, run `docker compose --profile prototype-v2 up --build -d`. The migration job sets up the service roles and schemas. The gateway publishes only on loopback. Check `http://127.0.0.1:8080/api/ready` before starting the frontend.
+3. From the repository root, run `docker compose --profile prototype-v2 up --build -d`. The migration job sets up the service roles and schemas. The gateway publishes only on loopback. Check `http://127.0.0.1:8080/api/ready` before starting the frontend. The API reference is at `http://127.0.0.1:8080/api/docs`. Log in there with a demo account and "Test Request" reuses the session cookie for later calls.
 4. Set the SvelteKit server's `BACKEND_URL` to `http://127.0.0.1:8080` and start it normally. The sample login accounts are defined in [the demo seed](db/seeds/00001_demo_users.sql).
 
 Use PostgreSQL 18 for the split. Compose supplies demo database credentials for local use. For a shared deployment, configure the admin URL and distinct passwords for the six service roles in the ignored environment file. Set `GATEWAY_TRUSTED_PROXY_CIDRS` to the immediate BFF addresses if the gateway should accept the BFF's forwarded client IP.
@@ -15,7 +15,7 @@ Use PostgreSQL 18 for the split. Compose supplies demo database credentials for 
 
 From `src/backend`, run `go run ./cmd/portalctl migrate` with `PORTAL67_ADMIN_DATABASE_URL` and the six `<SERVICE>_DATABASE_URL` values. Set `PORTAL67_SEED_DEMO=1` for an empty demo database. Start a process with `go run ./cmd/<service>` for each of `identity-service`, `academic-service`, `affairs-service`, `notification-service`, `registration-service`, and `grades-service`. For each process, set `DATABASE_URL` to its own role URL and set `REDIS_URL`, `REDIS_KEY_PREFIX`, and `IDENTITY_PUBLIC_KEYS`. The services bind to loopback ports 8081 through 8086 in that order.
 
-Start `go run ./cmd/gateway` with `IDENTITY_SIGNING_KEY`, the same Redis settings, and `IDENTITY_URL`, `ACADEMIC_URL`, `AFFAIRS_URL`, `NOTIFICATION_URL`, `REGISTRATION_URL`, and `GRADES_URL` pointing to those services. Set `SERVICE_ADDR` per process to override its bind address.
+Start `go run ./cmd/gateway` with `IDENTITY_SIGNING_KEY`, the same Redis settings, and `IDENTITY_URL`, `ACADEMIC_URL`, `AFFAIRS_URL`, `NOTIFICATION_URL`, `REGISTRATION_URL`, and `GRADES_URL` pointing to those services. Set `SERVICE_ADDR` per process to override its bind address. Set `PORTAL67_DOCS=1` on the gateway to serve the API reference at `/api/docs` and the [OpenAPI contract](openapi/openapi.yaml) at `/api/openapi.yaml`. The page loads a pinned Scalar build from jsDelivr. Update [openapi.yaml](openapi/openapi.yaml) with any public route change; `TestSpecListsEveryGatewayRoute` fails when the two drift.
 
 ### Cutover and Redis recovery
 
