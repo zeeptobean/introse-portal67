@@ -39,10 +39,6 @@ func OpenDB(ctx context.Context, databaseURL, kind string) (*pgxpool.Pool, error
 		return nil, fmt.Errorf("DATABASE_URL must use the %s role", role)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = kind
-	if kind == routing.Grades {
-		// The grade API moves first. Its tables and roster projection still live in academic.
-		cfg.ConnConfig.RuntimeParams["search_path"] = routing.Academic
-	}
 	// Do not allow a DSN option to replace the service's configured search path.
 	delete(cfg.ConnConfig.RuntimeParams, "options")
 	return pgxpool.NewWithConfig(ctx, cfg)
@@ -90,8 +86,7 @@ func run(ctx context.Context, kind, defaultPort string) error {
 		stop()
 		workers.Wait()
 	}()
-	// Academic keeps publishing the shared outbox, including grade events.
-	if kind != routing.Notification && kind != routing.Grades {
+	if kind != routing.Notification {
 		workers.Go(func() { events.NewRelay(pool, broker).Run(workerCtx) })
 	}
 	host, _ := os.Hostname()
@@ -99,7 +94,7 @@ func run(ctx context.Context, kind, defaultPort string) error {
 	consumes := projections.For(kind)
 	if kind == routing.Notification {
 		consumes = map[string]events.Handler{
-			"identity": projections.User, "academic": notification.Project,
+			"identity": projections.User, "academic": notification.Project, "grades": notification.Project,
 			"affairs": notification.Project, "registration": notification.Project,
 		}
 	}

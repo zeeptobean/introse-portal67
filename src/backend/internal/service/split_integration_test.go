@@ -59,15 +59,29 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	}
 	for _, query := range []string{
 		"SELECT password_hash FROM identity.users LIMIT 1",
-		"UPDATE academic.sections SET capacity = capacity WHERE id = 9",
-		"INSERT INTO academic.outbox DEFAULT VALUES",
-		"UPDATE academic.outbox SET published_at = now()",
-		"DELETE FROM academic.grade_revisions",
+		"SELECT 1 FROM academic.sections LIMIT 1",
+		"SELECT 1 FROM academic.outbox LIMIT 1",
+		"SELECT 1 FROM registration.enrollments LIMIT 1",
 	} {
 		_, err := gradesPool.Exec(ctx, query)
 		if !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
 			t.Fatalf("grades role ran %q or returned wrong error: %v", query, err)
 		}
+	}
+	err = asRole("academic", func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "SELECT 1 FROM grades.grade_revisions LIMIT 1")
+		return err
+	})
+	if !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
+		t.Fatalf("academic role could read grade history or returned wrong error: %v", err)
+	}
+	var moved bool
+	if err := pool.QueryRow(ctx, `
+		SELECT to_regclass('academic.grades') IS NULL AND to_regclass('academic.grade_revisions') IS NULL
+			AND to_regclass('academic.grade_bands') IS NULL AND to_regclass('academic.grading_scales') IS NULL
+			AND (SELECT count(*) FROM grades.grade_bands) > 0
+			AND (SELECT count(*) FROM grades.enrollments) = (SELECT count(*) FROM academic.enrollments)`).Scan(&moved); err != nil || !moved {
+		t.Fatalf("gradebook moved to the grades schema = %t, err = %v", moved, err)
 	}
 	var foreignKeys int
 	if err := pool.QueryRow(ctx, `
@@ -81,21 +95,25 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		UPDATE registration.terms SET registration_opens_at = now() - interval '1 day',
 			registration_closes_at = now() + interval '1 day', grading_closes_at = now() + interval '2 days';
-		UPDATE academic.terms SET grading_closes_at = greatest(grading_closes_at, now() + interval '2 days')
-		WHERE id = (SELECT term_id FROM academic.sections WHERE id = 9);
+		UPDATE grades.terms SET grading_closes_at = greatest(grading_closes_at, now() + interval '2 days')
+		WHERE id = (SELECT term_id FROM grades.sections WHERE id = 9);
 		UPDATE academic.sections SET capacity = capacity + 1 WHERE id = 9`); err != nil {
 		t.Fatal(err)
 	}
 	catalog := loadEvent(t, ctx, pool, "academic", "academic.section.upserted")
-	if err := asRole("registration", func(tx pgx.Tx) error {
-		return projections.For("registration")["academic"](ctx, tx, catalog)
-	}); err != nil {
-		t.Fatal(err)
+	for _, service := range []string{"registration", "grades"} {
+		if err := asRole(service, func(tx pgx.Tx) error {
+			return projections.For(service)["academic"](ctx, tx, catalog)
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var synced bool
 	if err := pool.QueryRow(ctx, `
-		SELECT a.capacity = r.capacity FROM academic.sections a
-		JOIN registration.section_seats r ON r.section_id = a.id WHERE a.id = 9`).Scan(&synced); err != nil || !synced {
+		SELECT a.capacity = r.capacity AND a.capacity = g.capacity AND a.version = g.version
+		FROM academic.sections a
+		JOIN registration.section_seats r ON r.section_id = a.id
+		JOIN grades.sections g ON g.id = a.id WHERE a.id = 9`).Scan(&synced); err != nil || !synced {
 		t.Fatalf("catalog capacity synced = %t, err = %v", synced, err)
 	}
 
@@ -118,15 +136,17 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	applyRoster := func(kind string) {
 		t.Helper()
 		event := loadEvent(t, ctx, pool, "registration", kind)
-		if err := asRole("academic", func(tx pgx.Tx) error {
-			return projections.For("academic")["registration"](ctx, tx, event)
-		}); err != nil {
-			t.Fatal(err)
+		for _, service := range []string{"academic", "grades"} {
+			if err := asRole(service, func(tx pgx.Tx) error {
+				return projections.For(service)["registration"](ctx, tx, event)
+			}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	applyRoster("registration.enrollment.created")
 	var lecturerID int64
-	if err := pool.QueryRow(ctx, "SELECT lecturer_id FROM academic.sections WHERE id = 9").Scan(&lecturerID); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT lecturer_id FROM grades.sections WHERE id = 9").Scan(&lecturerID); err != nil {
 		t.Fatal(err)
 	}
 	for _, score := range []float64{7, 8, 8} {
@@ -146,12 +166,12 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	if err := queueReady(gradesPool)(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// Delay the grade event in transit, then deliver cancellation to academic.
+	// Delay the grade event in transit, then deliver cancellation to grades.
 	if _, err := api.Cancel(ctx, 1, enrollment.ID); err != nil {
 		t.Fatal(err)
 	}
 	applyRoster("registration.enrollment.cancelled")
-	orphan := loadEvent(t, ctx, pool, "academic", "academic.grade.orphaned")
+	orphan := loadEvent(t, ctx, pool, "grades", "grades.grade.orphaned")
 	if orphan.Aggregate.ID != strconv.FormatInt(enrollment.ID, 10) {
 		t.Fatalf("orphan event refers to %s", orphan.Aggregate.ID)
 	}
@@ -239,25 +259,30 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	if winner.student == 0 {
 		t.Fatal("nobody won the final seat")
 	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO academic.users SELECT * FROM registration.users WHERE id = $1`, winner.student); err != nil {
-		t.Fatal(err)
+	for _, schema := range []string{"academic", "grades"} {
+		query := "INSERT INTO " + pgx.Identifier{schema, "users"}.Sanitize() + " SELECT * FROM registration.users WHERE id = $1"
+		if _, err := pool.Exec(ctx, query, winner.student); err != nil {
+			t.Fatal(err)
+		}
 	}
 	applyRoster("registration.enrollment.created")
-	if err := asRole("academic", func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO grades (enrollment_id, score, graded_by) SELECT $1, 8, lecturer_id FROM sections WHERE id = 9", winner.enrollment.ID)
-		return err
-	}); err != nil {
+	if _, err := gradesAPI.SaveGrades(ctx, lecturerID, 9, []academics.GradeInput{{EnrollmentID: winner.enrollment.ID, Score: 8}}); err != nil {
 		t.Fatal(err)
 	}
-	grade := loadEvent(t, ctx, pool, "academic", "academic.grade.recorded")
+	grade := loadEvent(t, ctx, pool, "grades", "grades.grade.recorded")
 	if err := asRole("registration", func(tx pgx.Tx) error {
-		return projections.For("registration")["academic"](ctx, tx, grade)
+		return projections.For("registration")["grades"](ctx, tx, grade)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := api.Cancel(ctx, winner.student, winner.enrollment.ID); !errors.Is(err, academics.ErrAlreadyGraded) {
 		t.Fatalf("cancelling a projected graded enrollment = %v, want ErrAlreadyGraded", err)
+	}
+	if err := Republish(ctx, gradesPool, routing.Grades); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := loadEvent(t, ctx, pool, "grades", "grades.grade.snapshot"); snapshot.Producer != "grades-service" {
+		t.Fatalf("grade snapshot producer = %q", snapshot.Producer)
 	}
 
 	if _, err := pool.Exec(ctx, `

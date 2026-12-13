@@ -2,7 +2,7 @@
 
 ## Run prototype v2
 
-The gateway exposes the existing Portal67 API. Academic serves terms and lecturer sections. Grades serves student results and GPA, lecturer grade entry, rosters, and grade history. Identity owns sessions and accounts, registration owns enrollment and seat counts, affairs owns tuition and document requests, and notification exposes `GET /api/me/notifications`. Services use separate PostgreSQL roles and exchange changes through Redis Streams. During the grade API split, the grades role accesses the existing grade tables and projected roster in the academic schema.
+The gateway exposes the existing Portal67 API. Academic serves terms and lecturer sections. Grades serves student results and GPA, lecturer grade entry, rosters, and grade history. Identity owns sessions and accounts, registration owns enrollment and seat counts, affairs owns tuition and document requests, and notification exposes `GET /api/me/notifications`. Each service runs with its own PostgreSQL role and schema. Services exchange changes through Redis Streams. Grades owns the gradebook, grading scales, and grade history in the `grades` schema, and publishes grade events on the `grades` stream. It projects users, terms, courses, sections, and enrollments from the identity, academic, and registration streams.
 
 1. Copy the repository-root `.env.example` to `.env`. Run `go run ./cmd/portalctl keygen` from `src/backend` and put the two generated values in the root `.env`. The gateway gets the signing key. Services get the corresponding public key.
 2. Set `REDIS_URL` in that file to the authenticated hosted endpoint `redis.ancon-pickerel.ts.net:6379`, with the password URL-encoded. Leave it blank to use the private Compose Redis. Choose a separate `REDIS_KEY_PREFIX` for each stack on shared Redis.
@@ -21,19 +21,17 @@ Start `go run ./cmd/gateway` with `IDENTITY_SIGNING_KEY`, the same Redis setting
 
 Stop legacy API writers before the first split migration. The migration copies the current data, including sessions and enrollment history, into the split schemas. The old `public` schema is a pre-cutover checkpoint. Preserve the split schemas and reconcile their newer writes before rolling back to the legacy API.
 
-For an existing prototype-v2 stack, set `GRADES_DATABASE_URL` and apply the service migrations before starting `grades-service`. Switch the gateway and academic binaries together so the gateway signs grade requests for the new service. To roll back this stage, switch both binaries back and stop `grades-service`. The earlier binaries read the same grade and revision tables, including writes made after cutover. The grades role migration can stay applied.
+For an existing prototype-v2 stack, set `GRADES_DATABASE_URL`. Stop `academic-service` and `grades-service`, then apply the service migrations. Migration `00006_grades_schema.sql` moves the grade, revision, and grading scale tables from `academic` to `grades` and seeds the grades projections from academic's copies. Start the gateway, `academic-service`, `grades-service`, `registration-service`, and `notification-service` from the same build. The new grades consumer groups read each stream from the start, and version checks make that replay safe. To roll back, stop the same services, let the grades outbox publish, roll back `00006_grades_schema.sql` with goose using `db/services` and the `portal67_services_migrations` version table, and start the earlier binaries. Rollback discards the grades projections and any unpublished grade events.
 
-Outbox rows remain available for replay. The relay retries Redis delivery, and consumers apply an event and its receipt in a single database transaction. Seat accounting stays in PostgreSQL. If a cancellation and grade cross in transit, academic preserves the grade, removes it from active results, and notifies staff for review. The event wire format is defined in the [v1 contract](contracts/events/v1.schema.json).
-
-Academic still applies roster updates and relays the grade outbox during this stage. Use the academic role and `SERVICE=academic` to replay or republish grade events.
+Outbox rows remain available for replay. The relay retries Redis delivery, and consumers apply an event and its receipt in a single database transaction. Seat accounting stays in PostgreSQL. If a cancellation and grade cross in transit, grades preserves the grade, removes it from active results, and notifies staff for review. The event wire format is defined in the [v1 contract](contracts/events/v1.schema.json). Grade events published before the schema split use the `academic.grade.*` names on the `academic` stream. Registration and notification still accept them, so replaying old academic events is safe.
 
 - Requeue an outbox window with `go run ./cmd/portalctl replay <RFC3339>`, using the owning `SERVICE` and its `DATABASE_URL`.
-- Republish current owner state with `go run ./cmd/portalctl republish` for `identity`, `academic`, or `registration`. Use this to seed newly created projections.
+- Republish current owner state with `go run ./cmd/portalctl republish` for `identity`, `academic`, `grades`, or `registration`. Use this to seed newly created projections.
 - Retry an entry from `<prefix>:dlq:<group>` with `go run ./cmd/portalctl dlq-retry <stream> <group> <entry-id>`, using the environment's Redis settings. This publishes a new Redis entry with the original event ID.
 
 ### Verify
 
-Run `go test ./...` from `src/backend`. Set `PORTAL67_TEST_DATABASE_URL` and `PORTAL67_TEST_REDIS_URL` to run the outbox and Redis integration tests. Set `PORTAL67_SPLIT_TEST_ADMIN_URL` to an isolated PostgreSQL 18 cluster to run the split migration, permission, seat-capacity, and grade/cancellation checks. The split test creates and drops a disposable database. Run the frontend Playwright suite against a production SvelteKit build backed by the gateway and an isolated seeded stack.
+Run `go test ./...` from `src/backend`. Set `PORTAL67_TEST_DATABASE_URL` and `PORTAL67_TEST_REDIS_URL` to run the outbox and Redis integration tests. Set `PORTAL67_SPLIT_TEST_ADMIN_URL` to an isolated PostgreSQL 18 cluster to run the split migration, permission, seat-capacity, grade projection, and grade/cancellation checks. The split test creates and drops a disposable database. Run the frontend Playwright suite against a production SvelteKit build backed by the gateway and an isolated seeded stack.
 
 ## Legacy single-process API
 

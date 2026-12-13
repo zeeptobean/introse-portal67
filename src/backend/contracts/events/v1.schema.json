@@ -11,6 +11,7 @@
         "academic.term.upserted", "academic.course.upserted", "academic.section.upserted",
         "academic.meeting.upserted", "academic.meeting.deleted", "academic.exam.upserted", "academic.exam.deleted",
         "academic.grade.recorded", "academic.grade.orphaned", "academic.grade.snapshot",
+        "grades.grade.recorded", "grades.grade.orphaned", "grades.grade.snapshot",
         "registration.enrollment.created", "registration.enrollment.cancelled", "registration.enrollment.snapshot",
         "affairs.document_request.submitted", "affairs.document_request.decided", "affairs.tuition.charge.added",
         "affairs.tuition.payment.recorded", "affairs.tuition.payment.updated", "affairs.tuition.payment.voided"
@@ -18,7 +19,7 @@
     },
     "schema_version": { "const": 1 },
     "occurred_at": { "type": "string", "format": "date-time" },
-    "producer": { "enum": ["identity-service", "academic-service", "registration-service", "affairs-service"] },
+    "producer": { "enum": ["identity-service", "academic-service", "grades-service", "registration-service", "affairs-service"] },
     "aggregate": {
       "type": "object",
       "required": ["type", "id", "version"],
@@ -99,11 +100,15 @@
       "then": { "properties": { "data": { "required": ["course_id", "term_id", "lecturer_id", "section_code", "capacity", "course_code", "course_name", "credits", "lecturer_name", "meetings"] } } }
     },
     {
-      "if": { "properties": { "type": { "pattern": "^academic[.]grade[.]" } } },
+      "if": { "properties": { "type": { "pattern": "^grades[.]" } } },
+      "then": { "properties": { "producer": { "const": "grades-service" } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^(academic|grades)[.]grade[.]" } } },
       "then": { "properties": { "data": { "required": ["enrollment_id"], "properties": { "enrollment_id": { "$ref": "#/$defs/positiveInteger" } } } } }
     },
     {
-      "if": { "properties": { "type": { "enum": ["academic.grade.recorded", "academic.grade.orphaned"] } } },
+      "if": { "properties": { "type": { "enum": ["academic.grade.recorded", "academic.grade.orphaned", "grades.grade.recorded", "grades.grade.orphaned"] } } },
       "then": { "properties": { "data": { "required": ["student_id", "section_id", "score", "letter_grade", "graded_by", "version"] } } }
     },
     {

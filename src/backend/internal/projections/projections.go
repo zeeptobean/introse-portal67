@@ -17,9 +17,11 @@ import (
 func For(service string) map[string]events.Handler {
 	switch service {
 	case routing.Academic:
-		return map[string]events.Handler{"identity": User, "registration": roster}
+		return map[string]events.Handler{"identity": User, "registration": academicRoster}
+	case routing.Grades:
+		return map[string]events.Handler{"identity": User, "academic": gradesCatalog, "registration": gradesRoster}
 	case routing.Registration:
-		return map[string]events.Handler{"identity": User, "academic": registrationCatalog}
+		return map[string]events.Handler{"identity": User, "academic": registrationCatalog, "grades": registrationGrade}
 	case routing.Affairs:
 		return map[string]events.Handler{"identity": User, "academic": affairsTerm}
 	default:
@@ -46,13 +48,35 @@ func User(ctx context.Context, tx pgx.Tx, event events.Event) error {
 	return err
 }
 
-func roster(ctx context.Context, tx pgx.Tx, event events.Event) error {
+// academicRoster keeps the enrollment counts shown to lecturers.
+func academicRoster(ctx context.Context, tx pgx.Tx, event events.Event) error {
+	_, err := roster(ctx, tx, event)
+	return err
+}
+
+// gradesRoster also flags a saved grade when its enrollment is cancelled, so
+// staff can review it.
+func gradesRoster(ctx context.Context, tx pgx.Tx, event events.Event) error {
+	cancelled, err := roster(ctx, tx, event)
+	if err != nil || cancelled == 0 {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('portal67.trace_id', $1, true)", event.TraceID); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "UPDATE grades SET orphaned_at = now() WHERE enrollment_id = $1 AND orphaned_at IS NULL", cancelled)
+	return err
+}
+
+// roster applies an enrollment change. It returns the enrollment ID when the
+// change newly cancelled the enrollment, and 0 otherwise.
+func roster(ctx context.Context, tx pgx.Tx, event events.Event) (int64, error) {
 	if event.Type != "registration.enrollment.created" && event.Type != "registration.enrollment.cancelled" &&
 		event.Type != "registration.enrollment.snapshot" {
-		return nil
+		return 0, nil
 	}
 	if err := versionOne(event); err != nil {
-		return err
+		return 0, err
 	}
 	var row struct {
 		ID           int64      `json:"enrollment_id"`
@@ -64,7 +88,7 @@ func roster(ctx context.Context, tx pgx.Tx, event events.Event) error {
 		Version      int64      `json:"version"`
 	}
 	if err := json.Unmarshal(event.Data, &row); err != nil {
-		return err
+		return 0, err
 	}
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO enrollments (id, student_id, section_id, status, registered_at, cancelled_at, version)
@@ -74,13 +98,9 @@ func roster(ctx context.Context, tx pgx.Tx, event events.Event) error {
 		WHERE enrollments.version < excluded.version`, row.ID, row.StudentID, row.SectionID,
 		row.Status, row.RegisteredAt, row.CancelledAt, row.Version)
 	if err != nil || tag.RowsAffected() == 0 || row.Status != "cancelled" {
-		return err
+		return 0, err
 	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('portal67.trace_id', $1, true)", event.TraceID); err != nil {
-		return err
-	}
-	_, err = tx.Exec(ctx, "UPDATE grades SET orphaned_at = now() WHERE enrollment_id = $1 AND orphaned_at IS NULL", row.ID)
-	return err
+	return row.ID, nil
 }
 
 var term = catalogRow{"terms", "code name starts_on ends_on grading_scale_id registration_opens_at registration_closes_at grading_closes_at version"}
@@ -105,20 +125,44 @@ var catalog = map[string]catalogRow{
 	"exam":    {"exams", "section_id label starts_at ends_at room version"},
 }
 
-func registrationCatalog(ctx context.Context, tx pgx.Tx, event events.Event) error {
-	if event.Type == "academic.grade.recorded" || event.Type == "academic.grade.snapshot" {
-		if err := versionOne(event); err != nil {
-			return err
-		}
-		id, err := strconv.ParseInt(event.Aggregate.ID, 10, 64)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `
-			INSERT INTO grades (enrollment_id, version) VALUES ($1, $2)
-			ON CONFLICT (enrollment_id) DO UPDATE SET version = excluded.version
-			WHERE grades.version < excluded.version`, id, event.Aggregate.Version)
+// registrationGrade records which enrollments have a grade, so registration
+// refuses to cancel them. Academic published grade events before the grades
+// schema split, and replays of its stream still carry the academic names.
+func registrationGrade(ctx context.Context, tx pgx.Tx, event events.Event) error {
+	switch event.Type {
+	case "grades.grade.recorded", "grades.grade.snapshot", "academic.grade.recorded", "academic.grade.snapshot":
+	default:
+		return nil
+	}
+	if err := versionOne(event); err != nil {
 		return err
+	}
+	id, err := strconv.ParseInt(event.Aggregate.ID, 10, 64)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO grades (enrollment_id, version) VALUES ($1, $2)
+		ON CONFLICT (enrollment_id) DO UPDATE SET version = excluded.version
+		WHERE grades.version < excluded.version`, id, event.Aggregate.Version)
+	return err
+}
+
+// gradesCatalog keeps the terms, courses and sections that grading reads.
+func gradesCatalog(ctx context.Context, tx pgx.Tx, event events.Event) error {
+	entity := event.Aggregate.Type
+	if (entity != "term" && entity != "course" && entity != "section") || event.Type != "academic."+entity+".upserted" {
+		return nil
+	}
+	if err := versionOne(event); err != nil {
+		return err
+	}
+	return catalog[entity].upsert(ctx, tx, event.Data, "")
+}
+
+func registrationCatalog(ctx context.Context, tx pgx.Tx, event events.Event) error {
+	if strings.HasPrefix(event.Type, "academic.grade.") {
+		return registrationGrade(ctx, tx, event)
 	}
 	entity := event.Aggregate.Type
 	row, ok := catalog[entity]
