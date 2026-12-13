@@ -19,10 +19,25 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/projections"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/routing"
 )
+
+const testGradesPassword = "grades_test"
 
 func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	ctx, pool, dsn := serviceTestDB(t)
+	gradesDSN, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal("invalid split test database configuration")
+	}
+	gradesDSN.User = url.UserPassword("portal67_grades", testGradesPassword)
+	gradesPool, err := OpenDB(ctx, gradesDSN.String(), routing.Grades)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(gradesPool.Close)
+	gradesAPI := academics.NewService(academics.NewStore(gradesPool))
+
 	asRole := func(service string, apply func(pgx.Tx) error) error {
 		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+pgx.Identifier{"portal67_" + service}.Sanitize()); err != nil {
@@ -34,13 +49,25 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 			return apply(tx)
 		})
 	}
-	err := asRole("registration", func(tx pgx.Tx) error {
+	err = asRole("registration", func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, "SELECT password_hash FROM identity.users LIMIT 1")
 		return err
 	})
 	var permissionErr *pgconn.PgError
 	if !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
 		t.Fatalf("registration role could read identity credentials or returned wrong error: %v", err)
+	}
+	for _, query := range []string{
+		"SELECT password_hash FROM identity.users LIMIT 1",
+		"UPDATE academic.sections SET capacity = capacity WHERE id = 9",
+		"INSERT INTO academic.outbox DEFAULT VALUES",
+		"UPDATE academic.outbox SET published_at = now()",
+		"DELETE FROM academic.grade_revisions",
+	} {
+		_, err := gradesPool.Exec(ctx, query)
+		if !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
+			t.Fatalf("grades role ran %q or returned wrong error: %v", query, err)
+		}
 	}
 	var foreignKeys int
 	if err := pool.QueryRow(ctx, `
@@ -54,6 +81,8 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		UPDATE registration.terms SET registration_opens_at = now() - interval '1 day',
 			registration_closes_at = now() + interval '1 day', grading_closes_at = now() + interval '2 days';
+		UPDATE academic.terms SET grading_closes_at = greatest(grading_closes_at, now() + interval '2 days')
+		WHERE id = (SELECT term_id FROM academic.sections WHERE id = 9);
 		UPDATE academic.sections SET capacity = capacity + 1 WHERE id = 9`); err != nil {
 		t.Fatal(err)
 	}
@@ -96,10 +125,25 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		}
 	}
 	applyRoster("registration.enrollment.created")
-	if err := asRole("academic", func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO grades (enrollment_id, score, graded_by) SELECT $1, 8, lecturer_id FROM sections WHERE id = 9", enrollment.ID)
-		return err
-	}); err != nil {
+	var lecturerID int64
+	if err := pool.QueryRow(ctx, "SELECT lecturer_id FROM academic.sections WHERE id = 9").Scan(&lecturerID); err != nil {
+		t.Fatal(err)
+	}
+	for _, score := range []float64{7, 8, 8} {
+		roster, err := gradesAPI.SaveGrades(ctx, lecturerID, 9, []academics.GradeInput{{EnrollmentID: enrollment.ID, Score: score}})
+		if err != nil || len(roster) != 1 || roster[0].Score == nil || *roster[0].Score != score {
+			t.Fatalf("save score %g returned roster %+v, err = %v", score, roster, err)
+		}
+	}
+	history, err := gradesAPI.GradeHistory(ctx, lecturerID, 9)
+	if err != nil || len(history) != 2 || history[0].Score != 7 || history[1].Score != 8 {
+		t.Fatalf("grade history = %+v, err = %v", history, err)
+	}
+	results, err := gradesAPI.Results(ctx, 1)
+	if err != nil || results.CumulativeGPA == nil {
+		t.Fatalf("student results = %+v, err = %v", results, err)
+	}
+	if err := queueReady(gradesPool)(ctx); err != nil {
 		t.Fatal(err)
 	}
 	// Delay the grade event in transit, then deliver cancellation to academic.
@@ -268,7 +312,9 @@ func serviceTestDB(t *testing.T) (context.Context, *pgxpool.Pool, string) {
 		}
 	})
 	dsn.Path = "/" + name
-	if err := Migrate(ctx, dsn.String(), "../../db", true, nil); err != nil {
+	gradesDSN := *dsn
+	gradesDSN.User = url.UserPassword("portal67_grades", testGradesPassword)
+	if err := Migrate(ctx, dsn.String(), "../../db", true, map[string]string{routing.Grades: gradesDSN.String()}); err != nil {
 		t.Fatal(err)
 	}
 	pool, err := pgxpool.New(ctx, dsn.String())
