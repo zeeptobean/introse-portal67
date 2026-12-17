@@ -61,15 +61,15 @@ func TestGatewayResolvesSessionAndSignsForTheRouteOwner(t *testing.T) {
 		code   int
 		owner  string
 	}{
-		{http.MethodGet, "/api/me/results", "valid", http.StatusNoContent, routing.Grades},
-		{http.MethodGet, "/api/sections/9/grades", "valid", http.StatusNoContent, routing.Grades},
-		{http.MethodPut, "/api/sections/9/grades", "valid", http.StatusNoContent, routing.Grades},
-		{http.MethodGet, "/api/sections/9/grade-history", "valid", http.StatusNoContent, routing.Grades},
-		{http.MethodGet, "/api/terms", "valid", http.StatusNoContent, routing.Academic},
-		{http.MethodGet, "/api/lecturer/sections", "valid", http.StatusNoContent, routing.Academic},
-		{http.MethodGet, "/api/me/results", "expired", http.StatusUnauthorized, ""},
-		{http.MethodGet, "/api/me/results", "", http.StatusUnauthorized, ""},
-		{http.MethodGet, "/api/sections", "", http.StatusUnauthorized, ""},
+		{http.MethodGet, "/api/grades/me/results", "valid", http.StatusNoContent, routing.Grades},
+		{http.MethodGet, "/api/grades/sections/9/grades", "valid", http.StatusNoContent, routing.Grades},
+		{http.MethodPut, "/api/grades/sections/9/grades", "valid", http.StatusNoContent, routing.Grades},
+		{http.MethodGet, "/api/grades/sections/9/grade-history", "valid", http.StatusNoContent, routing.Grades},
+		{http.MethodGet, "/api/academic/terms", "valid", http.StatusNoContent, routing.Academic},
+		{http.MethodGet, "/api/academic/lecturer/sections", "valid", http.StatusNoContent, routing.Academic},
+		{http.MethodGet, "/api/grades/me/results", "expired", http.StatusUnauthorized, ""},
+		{http.MethodGet, "/api/grades/me/results", "", http.StatusUnauthorized, ""},
+		{http.MethodGet, "/api/registration/sections", "", http.StatusUnauthorized, ""},
 		{http.MethodGet, "/internal/sessions/resolve", "valid", http.StatusNotFound, ""},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, nil)

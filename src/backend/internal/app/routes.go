@@ -52,7 +52,7 @@ func NewDomainHandler(service string, pool *pgxpool.Pool, keys []ed25519.PublicK
 	case routing.Affairs:
 		routes.mountAffairs(pool)
 	case routing.Notification:
-		routes.protected("GET /api/me/notifications", notification.Handler(pool))
+		routes.protected("GET /api/notifications/mine", notification.Handler(pool))
 	}
 	return requestTrace(mux)
 }
@@ -73,45 +73,45 @@ func (r serviceRoutes) protected(pattern string, handler http.HandlerFunc, role 
 func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 	r.mux.HandleFunc("POST /api/auth/login", h.Login)
 	r.protected("POST /api/auth/logout", h.Logout)
-	r.protected("GET /api/me", h.Me)
-	r.protected("GET /api/staff/students", h.ListStudents, auth.RoleStaff)
+	r.protected("GET /api/auth/me", h.Me)
+	r.protected("GET /api/auth/staff/students", h.ListStudents, auth.RoleStaff)
 }
 
 func (r serviceRoutes) mountAcademic(h *academics.Handler) {
-	r.protected("GET /api/terms", h.ListTerms)
-	r.protected("GET /api/lecturer/sections", h.LecturerSections, auth.RoleLecturer)
+	r.protected("GET /api/academic/terms", h.ListTerms)
+	r.protected("GET /api/academic/lecturer/sections", h.LecturerSections, auth.RoleLecturer)
 }
 
 func (r serviceRoutes) mountGrades(h *academics.Handler) {
-	r.protected("GET /api/me/results", h.Results, auth.RoleStudent)
-	r.protected("GET /api/sections/{id}/grades", h.Roster, auth.RoleLecturer)
-	r.protected("PUT /api/sections/{id}/grades", h.SaveGrades, auth.RoleLecturer)
-	r.protected("GET /api/sections/{id}/grade-history", h.GradeHistory, auth.RoleLecturer)
+	r.protected("GET /api/grades/me/results", h.Results, auth.RoleStudent)
+	r.protected("GET /api/grades/sections/{id}/grades", h.Roster, auth.RoleLecturer)
+	r.protected("PUT /api/grades/sections/{id}/grades", h.SaveGrades, auth.RoleLecturer)
+	r.protected("GET /api/grades/sections/{id}/grade-history", h.GradeHistory, auth.RoleLecturer)
 }
 
 func (r serviceRoutes) mountRegistration(h *academics.Handler) {
-	r.protected("GET /api/sections", h.ListSections)
-	r.protected("POST /api/enrollments", h.Register, auth.RoleStudent)
-	r.protected("DELETE /api/enrollments/{id}", h.Cancel, auth.RoleStudent)
-	r.protected("GET /api/me/enrollments", h.Enrollments, auth.RoleStudent)
-	r.protected("GET /api/me/timetable", h.Timetable, auth.RoleStudent)
-	r.protected("GET /api/me/exams", h.Exams, auth.RoleStudent)
+	r.protected("GET /api/registration/sections", h.ListSections)
+	r.protected("POST /api/registration/enrollments", h.Register, auth.RoleStudent)
+	r.protected("DELETE /api/registration/enrollments/{id}", h.Cancel, auth.RoleStudent)
+	r.protected("GET /api/registration/me/enrollments", h.Enrollments, auth.RoleStudent)
+	r.protected("GET /api/registration/me/timetable", h.Timetable, auth.RoleStudent)
+	r.protected("GET /api/registration/me/exams", h.Exams, auth.RoleStudent)
 }
 
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	fees := tuition.NewHandler(tuition.NewService(tuition.NewStore(pool)))
-	r.protected("GET /api/me/tuition", fees.Summary, auth.RoleStudent)
-	r.protected("GET /api/staff/students/{id}/tuition", fees.StudentSummary, auth.RoleStaff)
-	r.protected("POST /api/staff/charges", fees.AddCharge, auth.RoleStaff)
-	r.protected("POST /api/staff/payments", fees.RecordPayment, auth.RoleStaff)
-	r.protected("GET /api/staff/payments/{id}", fees.Payment, auth.RoleStaff)
-	r.protected("PATCH /api/staff/payments/{id}", fees.UpdatePayment, auth.RoleStaff)
+	r.protected("GET /api/affairs/me/tuition", fees.Summary, auth.RoleStudent)
+	r.protected("GET /api/affairs/staff/students/{id}/tuition", fees.StudentSummary, auth.RoleStaff)
+	r.protected("POST /api/affairs/staff/charges", fees.AddCharge, auth.RoleStaff)
+	r.protected("POST /api/affairs/staff/payments", fees.RecordPayment, auth.RoleStaff)
+	r.protected("GET /api/affairs/staff/payments/{id}", fees.Payment, auth.RoleStaff)
+	r.protected("PATCH /api/affairs/staff/payments/{id}", fees.UpdatePayment, auth.RoleStaff)
 
 	docs := documents.NewHandler(documents.NewService(documents.NewStore(pool)))
-	r.protected("POST /api/document-requests", docs.Submit, auth.RoleStudent)
-	r.protected("GET /api/document-requests", docs.List)
-	r.protected("GET /api/document-requests/{id}", docs.Get)
-	r.protected("PATCH /api/document-requests/{id}", docs.Decide, auth.RoleStaff)
+	r.protected("POST /api/affairs/document-requests", docs.Submit, auth.RoleStudent)
+	r.protected("GET /api/affairs/document-requests", docs.List)
+	r.protected("GET /api/affairs/document-requests/{id}", docs.Get)
+	r.protected("PATCH /api/affairs/document-requests/{id}", docs.Decide, auth.RoleStaff)
 }
 
 func requestTrace(next http.Handler) http.Handler {

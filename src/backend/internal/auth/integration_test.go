@@ -113,8 +113,8 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/auth/login", h.Login)
 	mux.Handle("POST /api/auth/logout", h.RequireLogin(http.HandlerFunc(h.Logout)))
-	mux.Handle("GET /api/me", h.RequireLogin(http.HandlerFunc(h.Me)))
-	mux.Handle("GET /api/staff/students", h.RequireLogin(http.HandlerFunc(h.ListStudents)))
+	mux.Handle("GET /api/auth/me", h.RequireLogin(http.HandlerFunc(h.Me)))
+	mux.Handle("GET /api/auth/staff/students", h.RequireLogin(http.HandlerFunc(h.ListStudents)))
 	serverHandler := sessions.LoadAndSave(mux)
 
 	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"auth-active@example.test","password":"portal67"}`))
@@ -129,7 +129,7 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 		t.Fatal("expected session cookie after login")
 	}
 
-	meReq := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	meReq := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
 	meReq.AddCookie(cookies[0])
 	meRec := httptest.NewRecorder()
 	serverHandler.ServeHTTP(meRec, meReq)
@@ -137,7 +137,7 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Handler.Me status = %d, want 200", meRec.Code)
 	}
 
-	listReq := httptest.NewRequest(http.MethodGet, "/api/staff/students?q=Renamed", nil)
+	listReq := httptest.NewRequest(http.MethodGet, "/api/auth/staff/students?q=Renamed", nil)
 	listReq.AddCookie(cookies[0])
 	listRec := httptest.NewRecorder()
 	serverHandler.ServeHTTP(listRec, listReq)
@@ -157,7 +157,7 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Handler.Logout status = %d, want 200", logoutRec.Code)
 	}
 
-	afterLogout := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	afterLogout := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
 	afterLogout.AddCookie(cookies[0])
 	afterRec := httptest.NewRecorder()
 	serverHandler.ServeHTTP(afterRec, afterLogout)

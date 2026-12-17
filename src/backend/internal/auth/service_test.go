@@ -148,7 +148,7 @@ func TestUserContextAndMiddleware(t *testing.T) {
 func TestHandlerValidationAndRateLimits(t *testing.T) {
 	h := NewHandler(nil, nil)
 
-	r := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	r := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
 	r.RemoteAddr = "198.51.100.1:4321"
 	if got := ClientIP(r); got != "198.51.100.1" {
 		t.Errorf("ClientIP(host:port) = %q, want %q", got, "198.51.100.1")
@@ -159,13 +159,13 @@ func TestHandlerValidationAndRateLimits(t *testing.T) {
 	}
 
 	w := httptest.NewRecorder()
-	h.Me(w, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	h.Me(w, httptest.NewRequest(http.MethodGet, "/api/auth/me", nil))
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("Me(no user) status = %d, want 401", w.Code)
 	}
 
 	w = httptest.NewRecorder()
-	meReq := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	meReq := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
 	meReq = meReq.WithContext(withUser(meReq.Context(), User{ID: 42, Email: "me@portal67.test", Role: RoleStudent}))
 	h.Me(w, meReq)
 	if w.Code != http.StatusOK {

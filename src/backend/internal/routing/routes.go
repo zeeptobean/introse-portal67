@@ -12,23 +12,23 @@ const (
 // Routes declares the public API ownership used by the gateway.
 var Routes = map[string][]string{
 	Identity: {
-		"POST /api/auth/login", "POST /api/auth/logout", "GET /api/me", "GET /api/staff/students",
+		"POST /api/auth/login", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/staff/students",
 	},
 	Academic: {
-		"GET /api/terms", "GET /api/lecturer/sections",
+		"GET /api/academic/terms", "GET /api/academic/lecturer/sections",
 	},
 	Grades: {
-		"GET /api/me/results",
-		"GET /api/sections/{id}/grades", "PUT /api/sections/{id}/grades", "GET /api/sections/{id}/grade-history",
+		"GET /api/grades/me/results",
+		"GET /api/grades/sections/{id}/grades", "PUT /api/grades/sections/{id}/grades", "GET /api/grades/sections/{id}/grade-history",
 	},
 	Registration: {
-		"GET /api/sections", "POST /api/enrollments", "DELETE /api/enrollments/{id}",
-		"GET /api/me/enrollments", "GET /api/me/timetable", "GET /api/me/exams",
+		"GET /api/registration/sections", "POST /api/registration/enrollments", "DELETE /api/registration/enrollments/{id}",
+		"GET /api/registration/me/enrollments", "GET /api/registration/me/timetable", "GET /api/registration/me/exams",
 	},
 	Affairs: {
-		"GET /api/me/tuition", "GET /api/staff/students/{id}/tuition", "POST /api/staff/charges",
-		"POST /api/staff/payments", "GET /api/staff/payments/{id}", "PATCH /api/staff/payments/{id}",
-		"GET /api/document-requests", "POST /api/document-requests", "GET /api/document-requests/{id}", "PATCH /api/document-requests/{id}",
+		"GET /api/affairs/me/tuition", "GET /api/affairs/staff/students/{id}/tuition", "POST /api/affairs/staff/charges",
+		"POST /api/affairs/staff/payments", "GET /api/affairs/staff/payments/{id}", "PATCH /api/affairs/staff/payments/{id}",
+		"GET /api/affairs/document-requests", "POST /api/affairs/document-requests", "GET /api/affairs/document-requests/{id}", "PATCH /api/affairs/document-requests/{id}",
 	},
-	Notification: {"GET /api/me/notifications"},
+	Notification: {"GET /api/notifications/mine"},
 }

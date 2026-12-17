@@ -174,7 +174,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/me:
+  /api/auth/me:
     get:
       tags: [identity]
       x-service: identity
@@ -190,7 +190,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/staff/students:
+  /api/auth/staff/students:
     get:
       tags: [identity]
       x-service: identity
@@ -219,7 +219,7 @@ paths:
 
   # ---------------------------------------------------------------- academic
 
-  /api/terms:
+  /api/academic/terms:
     get:
       tags: [academic]
       x-service: academic
@@ -237,7 +237,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/lecturer/sections:
+  /api/academic/lecturer/sections:
     get:
       tags: [academic]
       x-service: academic
@@ -259,7 +259,7 @@ paths:
 
   # ------------------------------------------------------------ registration
 
-  /api/sections:
+  /api/registration/sections:
     get:
       tags: [registration]
       x-service: registration
@@ -290,7 +290,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/enrollments:
+  /api/registration/enrollments:
     post:
       tags: [registration]
       x-service: registration
@@ -343,7 +343,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/enrollments/{id}:
+  /api/registration/enrollments/{id}:
     delete:
       tags: [registration]
       x-service: registration
@@ -379,7 +379,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/me/enrollments:
+  /api/registration/me/enrollments:
     get:
       tags: [registration]
       x-service: registration
@@ -402,7 +402,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/me/timetable:
+  /api/registration/me/timetable:
     get:
       tags: [registration]
       x-service: registration
@@ -425,7 +425,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/me/exams:
+  /api/registration/me/exams:
     get:
       tags: [registration]
       x-service: registration
@@ -450,7 +450,7 @@ paths:
 
   # ------------------------------------------------------------------ grades
 
-  /api/me/results:
+  /api/grades/me/results:
     get:
       tags: [grades]
       x-service: grades
@@ -468,7 +468,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/sections/{id}/grades:
+  /api/grades/sections/{id}/grades:
     parameters:
       - $ref: "#/components/parameters/IdPath"
     get:
@@ -543,7 +543,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/sections/{id}/grade-history:
+  /api/grades/sections/{id}/grade-history:
     get:
       tags: [grades]
       x-service: grades
@@ -569,7 +569,7 @@ paths:
 
   # ----------------------------------------------------------------- affairs
 
-  /api/me/tuition:
+  /api/affairs/me/tuition:
     get:
       tags: [affairs]
       x-service: affairs
@@ -591,7 +591,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/staff/students/{id}/tuition:
+  /api/affairs/staff/students/{id}/tuition:
     get:
       tags: [affairs]
       x-service: affairs
@@ -614,7 +614,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/staff/charges:
+  /api/affairs/staff/charges:
     post:
       tags: [affairs]
       x-service: affairs
@@ -639,7 +639,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/staff/payments:
+  /api/affairs/staff/payments:
     post:
       tags: [affairs]
       x-service: affairs
@@ -664,7 +664,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/staff/payments/{id}:
+  /api/affairs/staff/payments/{id}:
     parameters:
       - $ref: "#/components/parameters/IdPath"
     get:
@@ -715,7 +715,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/document-requests:
+  /api/affairs/document-requests:
     get:
       tags: [affairs]
       x-service: affairs
@@ -764,7 +764,7 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/document-requests/{id}:
+  /api/affairs/document-requests/{id}:
     parameters:
       - $ref: "#/components/parameters/IdPath"
     get:
@@ -817,7 +817,7 @@ paths:
 
   # ------------------------------------------------------------ notification
 
-  /api/me/notifications:
+  /api/notifications/mine:
     get:
       tags: [notification]
       x-service: notification

@@ -31,7 +31,7 @@ export function setup() {
 }
 
 export default function (data) {
-  const res = http.get(`${BASE}/api/terms`, {
+  const res = http.get(`${BASE}/api/academic/terms`, {
     cookies: { session: data.cookie },
   });
   check(res, { "status 200": (r) => r.status === 200 });

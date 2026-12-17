@@ -198,32 +198,32 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 	}{
 		{
 			name: "ListSections invalid term_id",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/sections?term_id=abc", nil) },
+			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/sections?term_id=abc", nil) },
 			call: h.ListSections,
 		},
 		{
 			name: "ListSections invalid kind",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/sections?kind=seminar", nil) },
+			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/sections?kind=seminar", nil) },
 			call: h.ListSections,
 		},
 		{
 			name: "Register invalid JSON",
 			req: func() *http.Request {
-				return httptest.NewRequest(http.MethodPost, "/api/enrollments", bytes.NewBufferString("{bad"))
+				return httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString("{bad"))
 			},
 			call: h.Register,
 		},
 		{
 			name: "Register missing section_id",
 			req: func() *http.Request {
-				return httptest.NewRequest(http.MethodPost, "/api/enrollments", bytes.NewBufferString(`{"section_id":"0"}`))
+				return httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString(`{"section_id":"0"}`))
 			},
 			call: h.Register,
 		},
 		{
 			name: "Cancel invalid id",
 			req: func() *http.Request {
-				r := httptest.NewRequest(http.MethodDelete, "/api/enrollments/bad", nil)
+				r := httptest.NewRequest(http.MethodDelete, "/api/registration/enrollments/bad", nil)
 				r.SetPathValue("id", "bad")
 				return r
 			},
@@ -231,23 +231,23 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 		},
 		{
 			name: "Enrollments invalid term_id",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/me/enrollments?term_id=0", nil) },
+			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/me/enrollments?term_id=0", nil) },
 			call: h.Enrollments,
 		},
 		{
 			name: "Timetable invalid term_id",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/me/timetable?term_id=bad", nil) },
+			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/me/timetable?term_id=bad", nil) },
 			call: h.Timetable,
 		},
 		{
 			name: "Exams invalid term_id",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/me/exams?term_id=-1", nil) },
+			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/me/exams?term_id=-1", nil) },
 			call: h.Exams,
 		},
 		{
 			name: "Roster invalid id",
 			req: func() *http.Request {
-				r := httptest.NewRequest(http.MethodGet, "/api/sections/bad/grades", nil)
+				r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/bad/grades", nil)
 				r.SetPathValue("id", "bad")
 				return r
 			},
@@ -256,7 +256,7 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 		{
 			name: "GradeHistory invalid id",
 			req: func() *http.Request {
-				r := httptest.NewRequest(http.MethodGet, "/api/sections/bad/grade-history", nil)
+				r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/bad/grade-history", nil)
 				r.SetPathValue("id", "bad")
 				return r
 			},
@@ -265,7 +265,7 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 		{
 			name: "SaveGrades invalid id",
 			req: func() *http.Request {
-				r := httptest.NewRequest(http.MethodPut, "/api/sections/bad/grades", bytes.NewBufferString(`{}`))
+				r := httptest.NewRequest(http.MethodPut, "/api/grades/sections/bad/grades", bytes.NewBufferString(`{}`))
 				r.SetPathValue("id", "bad")
 				return r
 			},
@@ -274,7 +274,7 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 		{
 			name: "SaveGrades invalid JSON",
 			req: func() *http.Request {
-				r := httptest.NewRequest(http.MethodPut, "/api/sections/1/grades", bytes.NewBufferString("{bad"))
+				r := httptest.NewRequest(http.MethodPut, "/api/grades/sections/1/grades", bytes.NewBufferString("{bad"))
 				r.SetPathValue("id", "1")
 				return r
 			},
@@ -283,7 +283,7 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 		{
 			name: "SaveGrades empty grades",
 			req: func() *http.Request {
-				r := httptest.NewRequest(http.MethodPut, "/api/sections/1/grades", bytes.NewBufferString(`{"grades":[]}`))
+				r := httptest.NewRequest(http.MethodPut, "/api/grades/sections/1/grades", bytes.NewBufferString(`{"grades":[]}`))
 				r.SetPathValue("id", "1")
 				return r
 			},
@@ -315,7 +315,7 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 			{errors.New("db down"), http.StatusInternalServerError},
 		} {
 			w := httptest.NewRecorder()
-			r := httptest.NewRequest(http.MethodGet, "/api/sections", nil)
+			r := httptest.NewRequest(http.MethodGet, "/api/registration/sections", nil)
 			h.fail(w, r, "test", tc.err)
 			if w.Code != tc.want {
 				t.Errorf("fail(%v) status = %d, want %d", tc.err, w.Code, tc.want)

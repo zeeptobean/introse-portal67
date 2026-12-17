@@ -324,12 +324,12 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		return w
 	}
 
-	if w := serveAs(auth.RoleStudent, studentID, h.ListTerms, httptest.NewRequest(http.MethodGet, "/api/terms", nil)); w.Code != http.StatusOK {
+	if w := serveAs(auth.RoleStudent, studentID, h.ListTerms, httptest.NewRequest(http.MethodGet, "/api/academic/terms", nil)); w.Code != http.StatusOK {
 		t.Fatalf("ListTerms status = %d, want 200", w.Code)
 	}
 
 	termIDStr := strconv.FormatInt(termID, 10)
-	secReq := httptest.NewRequest(http.MethodGet, "/api/sections?term_id="+termIDStr+"&kind=course&q=CSC", nil)
+	secReq := httptest.NewRequest(http.MethodGet, "/api/registration/sections?term_id="+termIDStr+"&kind=course&q=CSC", nil)
 	w := serveAs(auth.RoleStudent, studentID, h.ListSections, secReq)
 	if w.Code != http.StatusOK {
 		t.Fatalf("ListSections status = %d, want 200", w.Code)
@@ -340,7 +340,7 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	}
 
 	regBody := `{"section_id":"` + strconv.FormatInt(sec1ID, 10) + `"}`
-	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/enrollments", bytes.NewBufferString(regBody)))
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString(regBody)))
 	if w.Code != http.StatusCreated {
 		t.Fatalf("Register status = %d, want 201 (%s)", w.Code, w.Body.String())
 	}
@@ -360,11 +360,11 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if w := serveAs(auth.RoleStudent, studentID, h.Enrollments, httptest.NewRequest(http.MethodGet, "/api/me/enrollments?term_id="+termIDStr, nil)); w.Code != http.StatusOK {
+	if w := serveAs(auth.RoleStudent, studentID, h.Enrollments, httptest.NewRequest(http.MethodGet, "/api/registration/me/enrollments?term_id="+termIDStr, nil)); w.Code != http.StatusOK {
 		t.Fatalf("Enrollments status = %d, want 200", w.Code)
 	}
 
-	w = serveAs(auth.RoleStudent, studentID, h.Timetable, httptest.NewRequest(http.MethodGet, "/api/me/timetable?term_id="+termIDStr, nil))
+	w = serveAs(auth.RoleStudent, studentID, h.Timetable, httptest.NewRequest(http.MethodGet, "/api/registration/me/timetable?term_id="+termIDStr, nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("Timetable status = %d, want 200", w.Code)
 	}
@@ -373,7 +373,7 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Timetable = %+v, err = %v", timetable, err)
 	}
 
-	w = serveAs(auth.RoleStudent, studentID, h.Exams, httptest.NewRequest(http.MethodGet, "/api/me/exams?term_id="+termIDStr, nil))
+	w = serveAs(auth.RoleStudent, studentID, h.Exams, httptest.NewRequest(http.MethodGet, "/api/registration/me/exams?term_id="+termIDStr, nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("Exams status = %d, want 200", w.Code)
 	}
@@ -382,12 +382,12 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Exams = %+v, err = %v", exams, err)
 	}
 
-	if w := serveAs(auth.RoleLecturer, lecturerID, h.LecturerSections, httptest.NewRequest(http.MethodGet, "/api/lecturer/sections", nil)); w.Code != http.StatusOK {
+	if w := serveAs(auth.RoleLecturer, lecturerID, h.LecturerSections, httptest.NewRequest(http.MethodGet, "/api/academic/lecturer/sections", nil)); w.Code != http.StatusOK {
 		t.Fatalf("LecturerSections status = %d, want 200", w.Code)
 	}
 
 	sec1Str := strconv.FormatInt(sec1ID, 10)
-	r := httptest.NewRequest(http.MethodGet, "/api/sections/"+sec1Str+"/grades", nil)
+	r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sec1Str+"/grades", nil)
 	r.SetPathValue("id", sec1Str)
 	if w := serveAs(auth.RoleLecturer, lecturerID, h.Roster, r); w.Code != http.StatusOK {
 		t.Fatalf("Roster status = %d, want 200", w.Code)
@@ -401,19 +401,19 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	}
 
 	gradeBody := `{"grades":[{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `","score":8.5}]}`
-	r = httptest.NewRequest(http.MethodPut, "/api/sections/"+sec1Str+"/grades", bytes.NewBufferString(gradeBody))
+	r = httptest.NewRequest(http.MethodPut, "/api/grades/sections/"+sec1Str+"/grades", bytes.NewBufferString(gradeBody))
 	r.SetPathValue("id", sec1Str)
 	if w := serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r); w.Code != http.StatusOK {
 		t.Fatalf("SaveGrades status = %d, want 200 (%s)", w.Code, w.Body.String())
 	}
 
-	r = httptest.NewRequest(http.MethodGet, "/api/sections/"+sec1Str+"/grade-history", nil)
+	r = httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sec1Str+"/grade-history", nil)
 	r.SetPathValue("id", sec1Str)
 	if w := serveAs(auth.RoleLecturer, lecturerID, h.GradeHistory, r); w.Code != http.StatusOK {
 		t.Fatalf("GradeHistory status = %d, want 200", w.Code)
 	}
 
-	w = serveAs(auth.RoleStudent, studentID, h.Results, httptest.NewRequest(http.MethodGet, "/api/me/results", nil))
+	w = serveAs(auth.RoleStudent, studentID, h.Results, httptest.NewRequest(http.MethodGet, "/api/grades/me/results", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("Results status = %d, want 200", w.Code)
 	}
@@ -423,14 +423,14 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	}
 
 	e2Str := strconv.FormatInt(e2ID, 10)
-	r = httptest.NewRequest(http.MethodDelete, "/api/enrollments/"+e2Str, nil)
+	r = httptest.NewRequest(http.MethodDelete, "/api/registration/enrollments/"+e2Str, nil)
 	r.SetPathValue("id", e2Str)
 	if w := serveAs(auth.RoleStudent, studentID, h.Cancel, r); w.Code != http.StatusOK {
 		t.Fatalf("Cancel ungraded status = %d, want 200", w.Code)
 	}
 
 	e1Str := strconv.FormatInt(e1.ID, 10)
-	r = httptest.NewRequest(http.MethodDelete, "/api/enrollments/"+e1Str, nil)
+	r = httptest.NewRequest(http.MethodDelete, "/api/registration/enrollments/"+e1Str, nil)
 	r.SetPathValue("id", e1Str)
 	if w := serveAs(auth.RoleStudent, studentID, h.Cancel, r); w.Code != http.StatusConflict {
 		t.Fatalf("Cancel graded status = %d, want 409", w.Code)

@@ -39,9 +39,9 @@ export function setup() {
 }
 
 export function saturateRegistration(data) {
-  http.get(`${BASE}/api/sections`, { cookies: { session: data.cookie } });
+  http.get(`${BASE}/api/registration/sections`, { cookies: { session: data.cookie } });
   http.post(
-    `${BASE}/api/enrollments`,
+    `${BASE}/api/registration/enrollments`,
     JSON.stringify({ section_id: SECTION_ID }),
     {
       headers: { "Content-Type": "application/json" },
@@ -52,10 +52,10 @@ export function saturateRegistration(data) {
 }
 
 export function verifyIsolatedServices(data) {
-  const results = http.get(`${BASE}/api/me/results`, {
+  const results = http.get(`${BASE}/api/grades/me/results`, {
     cookies: { session: data.cookie },
   });
-  const docs = http.get(`${BASE}/api/document-requests`, {
+  const docs = http.get(`${BASE}/api/affairs/document-requests`, {
     cookies: { session: data.cookie },
   });
   check(results, { "grades results 200": (r) => r.status === 200 });

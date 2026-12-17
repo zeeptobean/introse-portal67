@@ -47,7 +47,7 @@ export function setup() {
 export default function (data) {
   const session = data.cookies[(__VU - 1) % data.cookies.length];
   const res = http.post(
-    `${BASE}/api/enrollments`,
+    `${BASE}/api/registration/enrollments`,
     JSON.stringify({ section_id: SECTION_ID }),
     {
       headers: { "Content-Type": "application/json" },

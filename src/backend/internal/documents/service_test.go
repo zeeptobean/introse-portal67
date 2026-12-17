@@ -173,34 +173,34 @@ func TestDocumentHandlerValidationAndErrorMapping(t *testing.T) {
 	}
 
 	t.Run("Submit bad JSON and validation error", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodPost, "/api/document-requests", bytes.NewBufferString("{bad"))
+		r := httptest.NewRequest(http.MethodPost, "/api/affairs/document-requests", bytes.NewBufferString("{bad"))
 		if w := serveAs(auth.RoleStudent, 1, h.Submit, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Submit bad JSON status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodPost, "/api/document-requests", bytes.NewBufferString(`{"request_type":"bad","purpose":"ok"}`))
+		r = httptest.NewRequest(http.MethodPost, "/api/affairs/document-requests", bytes.NewBufferString(`{"request_type":"bad","purpose":"ok"}`))
 		if w := serveAs(auth.RoleStudent, 1, h.Submit, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Submit validation status = %d, want 400", w.Code)
 		}
 	})
 
 	t.Run("List invalid status and forbidden lecturer", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "/api/document-requests?status=bad", nil)
+		r := httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests?status=bad", nil)
 		if w := serveAs(auth.RoleStudent, 1, h.List, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("List invalid status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodGet, "/api/document-requests", nil)
+		r = httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests", nil)
 		if w := serveAs(auth.RoleLecturer, 3, h.List, r); w.Code != http.StatusForbidden {
 			t.Fatalf("List lecturer status = %d, want 403", w.Code)
 		}
 	})
 
 	t.Run("Get invalid ID and forbidden lecturer", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "/api/document-requests/abc", nil)
+		r := httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests/abc", nil)
 		r.SetPathValue("id", "abc")
 		if w := serveAs(auth.RoleStudent, 1, h.Get, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Get bad id status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodGet, "/api/document-requests/1", nil)
+		r = httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests/1", nil)
 		r.SetPathValue("id", "1")
 		if w := serveAs(auth.RoleLecturer, 3, h.Get, r); w.Code != http.StatusForbidden {
 			t.Fatalf("Get lecturer status = %d, want 403", w.Code)
@@ -208,22 +208,22 @@ func TestDocumentHandlerValidationAndErrorMapping(t *testing.T) {
 	})
 
 	t.Run("Decide invalid ID, JSON, role, and validation", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodPatch, "/api/document-requests/0", bytes.NewBufferString(`{}`))
+		r := httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/0", bytes.NewBufferString(`{}`))
 		r.SetPathValue("id", "0")
 		if w := serveAs(auth.RoleStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Decide bad id status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodPatch, "/api/document-requests/1", bytes.NewBufferString("{bad"))
+		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString("{bad"))
 		r.SetPathValue("id", "1")
 		if w := serveAs(auth.RoleStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Decide bad JSON status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodPatch, "/api/document-requests/1", bytes.NewBufferString(`{"status":"approved","comment":"ok"}`))
+		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString(`{"status":"approved","comment":"ok"}`))
 		r.SetPathValue("id", "1")
 		if w := serveAs(auth.RoleStudent, 1, h.Decide, r); w.Code != http.StatusForbidden {
 			t.Fatalf("Decide non-staff status = %d, want 403", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodPatch, "/api/document-requests/1", bytes.NewBufferString(`{"status":"pending","comment":"ok"}`))
+		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString(`{"status":"pending","comment":"ok"}`))
 		r.SetPathValue("id", "1")
 		if w := serveAs(auth.RoleStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Decide validation status = %d, want 400", w.Code)
@@ -242,7 +242,7 @@ func TestDocumentHandlerValidationAndErrorMapping(t *testing.T) {
 			{errors.New("unexpected"), http.StatusInternalServerError},
 		} {
 			w := httptest.NewRecorder()
-			r := httptest.NewRequest(http.MethodGet, "/api/document-requests", nil)
+			r := httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests", nil)
 			h.fail(w, r, "test", tc.err)
 			if w.Code != tc.want {
 				t.Errorf("fail(%v) status = %d, want %d", tc.err, w.Code, tc.want)

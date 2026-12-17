@@ -113,7 +113,7 @@ func TestDocumentsServiceAndHandlerLifecycle(t *testing.T) {
 		return w
 	}
 
-	r := httptest.NewRequest(http.MethodPost, "/api/document-requests", bytes.NewBufferString(`{"request_type":"other","purpose":"Visa support"}`))
+	r := httptest.NewRequest(http.MethodPost, "/api/affairs/document-requests", bytes.NewBufferString(`{"request_type":"other","purpose":"Visa support"}`))
 	w := serveAs(auth.RoleStudent, student2ID, h.Submit, r)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("Handler.Submit status = %d, want 201", w.Code)
@@ -123,19 +123,19 @@ func TestDocumentsServiceAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r = httptest.NewRequest(http.MethodGet, "/api/document-requests", nil)
+	r = httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests", nil)
 	if w := serveAs(auth.RoleStudent, student2ID, h.List, r); w.Code != http.StatusOK {
 		t.Fatalf("Handler.List status = %d, want 200", w.Code)
 	}
 
 	idStr := strconv.FormatInt(submitted.ID, 10)
-	r = httptest.NewRequest(http.MethodGet, "/api/document-requests/"+idStr, nil)
+	r = httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests/"+idStr, nil)
 	r.SetPathValue("id", idStr)
 	if w := serveAs(auth.RoleStaff, staffID, h.Get, r); w.Code != http.StatusOK {
 		t.Fatalf("Handler.Get status = %d, want 200", w.Code)
 	}
 
-	r = httptest.NewRequest(http.MethodPatch, "/api/document-requests/"+idStr, bytes.NewBufferString(`{"status":"rejected","comment":"Need letter"}`))
+	r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/"+idStr, bytes.NewBufferString(`{"status":"rejected","comment":"Need letter"}`))
 	r.SetPathValue("id", idStr)
 	if w := serveAs(auth.RoleStaff, staffID, h.Decide, r); w.Code != http.StatusOK {
 		t.Fatalf("Handler.Decide status = %d, want 200", w.Code)

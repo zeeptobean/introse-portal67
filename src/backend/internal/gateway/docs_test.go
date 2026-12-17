@@ -27,7 +27,7 @@ func TestDocsServesReferenceAndSpecAndFallsThrough(t *testing.T) {
 		{http.MethodGet, "/api/docs", http.StatusOK, "text/html; charset=utf-8", scalarScript},
 		{http.MethodGet, "/api/openapi.yaml", http.StatusOK, "application/yaml", "openapi: 3.1.0"},
 		{http.MethodPost, "/api/docs", http.StatusTeapot, "", ""},
-		{http.MethodGet, "/api/terms", http.StatusTeapot, "", ""},
+		{http.MethodGet, "/api/academic/terms", http.StatusTeapot, "", ""},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
