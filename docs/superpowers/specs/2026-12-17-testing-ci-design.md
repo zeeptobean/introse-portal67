@@ -15,8 +15,8 @@ Design a 4-tier testing pipeline (`Unit -> Integration -> Combined System/E2E ->
 - **CI Trigger & Image Build Policy:**
   - Personal/feature branch pushes touching only `docs/`, `pa/`, or markdown files trigger **no** code/test workflows.
   - Code pushes on feature branches run only fast checks (`backend.yml` / `frontend.yml` via `paths` filters).
-  - Heavy **Combined System / E2E** (`e2e.yml`) runs only on **Pull Requests** targeting `main` or `prototype-v2` (when `src/**` or `compose.yaml` changes) and on **merges (`push`)** into `main` / `prototype-v2`.
-  - **Docker Image Build/Publish:** Only runs after all test gates pass on merge (`push`) to `main` or `prototype-v2` (or via manual `workflow_dispatch`), building and tagging backend + frontend images with Buildx cache (and optionally pushing to GHCR when enabled).
+  - Heavy **Combined System / E2E** (`e2e.yml`) runs only on **Pull Requests** targeting `main` (when `src/**` or `compose.yaml` changes) and on **merges (`push`)** into `main`.
+  - **Docker Image Build/Publish:** Only runs after all test gates pass on merge (`push`) to `main` (or via manual `workflow_dispatch`), building and tagging backend + frontend images with Buildx cache (and optionally pushing to GHCR when enabled).
 
 ### Known Coverage Gaps (PA4 vs `prototype-v2`)
 Per PA4 §2.1, features specified in PA4 that are not yet implemented in `prototype-v2` are explicitly tracked as **Coverage Gaps** for PA5 rather than blocked or faked:
@@ -100,11 +100,11 @@ Add `frontend` service under `profiles: [prototype-v2]`:
 | :--- | :--- | :--- |
 | **`.github/workflows/backend.yml`** *(updated)* | `push` (any branch) & `pull_request` when `src/backend/**`, `compose.yaml`, or `backend.yml` changes | Postgres 18 + Redis 7.2 services; `go test -race -coverprofile`; >= 70% domain coverage gate; `go vet`; `docker compose --profile prototype-v2 config --quiet`. |
 | **`.github/workflows/frontend.yml`** *(new)* | `push` (any branch) & `pull_request` when `src/frontend/**` or `frontend.yml` changes | Node 22 + pnpm 10.33.0 (cached); `pnpm install --frozen-lockfile`; `pnpm lint`; `pnpm check`; `pnpm test`; `pnpm build` + bundle size check. |
-| **`.github/workflows/e2e.yml`** *(new)* | `pull_request` & `push` to `[main, prototype-v2]` when `src/**`, `compose.yaml`, or `e2e.yml` changes | **Job 1 (`e2e`):** `portalctl keygen` -> `docker compose --profile prototype-v2 up --build -d` -> `NFR-14`/`NFR-12` checks -> Playwright E2E + Axe-core -> upload Playwright report on failure.<br>**Job 2 (`build-images`, `needs: e2e`, only on `push` to `main`/`prototype-v2`):** build & tag all 7 backend images + `frontend` image with Docker Buildx GHA cache (ready for GHCR push). |
+| **`.github/workflows/e2e.yml`** *(new)* | `pull_request` & `push` to `[main]` when `src/**`, `compose.yaml`, or `e2e.yml` changes | **Job 1 (`e2e`):** `portalctl keygen` -> `docker compose --profile prototype-v2 up --build -d` -> `NFR-14`/`NFR-12` checks -> Playwright E2E + Axe-core -> upload Playwright report on failure.<br>**Job 2 (`build-images`, `needs: e2e`, only on `push` to `main`):** build & tag all 7 backend images + `frontend` image with Docker Buildx GHA cache (ready for GHCR push). |
 | **`.github/workflows/perf.yml`** *(new)* | `workflow_dispatch` & weekly `schedule` | Boot Compose stack -> run `k6` (`TC-15`, `TC-36`, `TC-37`) + Lighthouse CI (`TC-44`) -> upload report artifacts for PA5. |
 
 ### Why this Trigger Matrix Fits
 - **Docs-only commits (`docs/`, `pa/`, `*.md`):** Zero code/E2E workflows run.
 - **Personal feature branches:** Only the fast workflow (`backend.yml` or `frontend.yml`) matching changed files runs (~1–2 min).
-- **Pull Requests to `main` / `prototype-v2`:** Full `backend.yml` + `frontend.yml` + `e2e.yml` gate must pass before merge.
-- **Merge (`push`) to `main` / `prototype-v2`:** Runs tests and builds final Docker images only after E2E passes.
+- **Pull Requests to `main`:** Full `backend.yml` + `frontend.yml` + `e2e.yml` gate must pass before merge.
+- **Merge (`push`) to `main`:** Runs tests and builds final Docker images only after E2E passes.
