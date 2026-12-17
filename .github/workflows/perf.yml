@@ -1,0 +1,62 @@
+name: Performance & Lighthouse
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/backend/go.mod
+          cache-dependency-path: src/backend/go.sum
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Boot Docker Compose stack
+        run: |
+          cp .env.example .env
+          KEYS=$(cd src/backend && go run ./cmd/portalctl keygen)
+          SIGNING=$(echo "$KEYS" | awk -F= '/^IDENTITY_SIGNING_KEY=/{print $2}')
+          PUBLIC=$(echo "$KEYS" | awk -F= '/^IDENTITY_PUBLIC_KEYS=/{print $2}')
+          sed -i "s|^IDENTITY_SIGNING_KEY=.*|IDENTITY_SIGNING_KEY=${SIGNING}|" .env
+          sed -i "s|^IDENTITY_PUBLIC_KEYS=.*|IDENTITY_PUBLIC_KEYS=${PUBLIC}|" .env
+          docker compose --profile prototype-v2 up --build -d
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/ready >/dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/sign-in >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+
+      - name: Run k6 load & concurrency checks
+        run: |
+          mkdir -p perf-results
+          k6 run --summary-export=perf-results/load-latency.json tests/k6/load-latency.js
+          k6 run --summary-export=perf-results/registration-race.json tests/k6/registration-race.js
+
+      - name: Run Lighthouse CI on sign-in
+        uses: treosh/lighthouse-ci-action@v12
+        with:
+          urls: |
+            http://127.0.0.1:3000/sign-in
+          uploadArtifacts: true
+          temporaryPublicStorage: false
+
+      - name: Upload k6 results for PA5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-k6-results
+          path: perf-results/
+
+      - name: Tear down Compose stack
+        if: always()
+        run: docker compose --profile prototype-v2 down -v
