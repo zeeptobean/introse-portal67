@@ -13,34 +13,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: src/backend/go.mod
-          cache-dependency-path: src/backend/go.sum
       - uses: grafana/setup-k6-action@v1
 
       - name: Boot Docker Compose stack
         run: |
-          cp .env.example .env
-          KEYS=$(cd src/backend && go run ./cmd/portalctl keygen)
-          SIGNING=$(echo "$KEYS" | awk -F= '/^IDENTITY_SIGNING_KEY=/{print $2}')
-          PUBLIC=$(echo "$KEYS" | awk -F= '/^IDENTITY_PUBLIC_KEYS=/{print $2}')
-          sed -i "s|^IDENTITY_SIGNING_KEY=.*|IDENTITY_SIGNING_KEY=${SIGNING}|" .env
-          sed -i "s|^IDENTITY_PUBLIC_KEYS=.*|IDENTITY_PUBLIC_KEYS=${PUBLIC}|" .env
-          docker compose --profile prototype-v2 up --build -d
+          docker compose up --build -d
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8080/api/ready >/dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/sign-in >/dev/null 2>&1; then
               exit 0
             fi
             sleep 1
           done
-          docker compose --profile prototype-v2 logs --tail=80
+          docker compose logs --tail=80
           exit 1
 
       - name: Prepare open 1-seat section for concurrency race
         id: seed-race-section
         run: |
-          docker compose --profile prototype-v2 exec -T db psql -U portal67 -d portal67 -v ON_ERROR_STOP=1 <<'SQL'
+          docker compose exec -T db psql -U portal67 -d portal67 -v ON_ERROR_STOP=1 <<'SQL'
           UPDATE academic.sections s
           SET capacity = 1
           FROM academic.courses c, academic.terms t
@@ -61,7 +51,7 @@ jobs:
           WHERE seats.section_id = s.id
             AND c.code = 'CSC14005' AND t.code = '2026-2' AND s.section_code = '01';
           SQL
-          SECTION_ID=$(docker compose --profile prototype-v2 exec -T db psql -U portal67 -d portal67 -t -A -c "
+          SECTION_ID=$(docker compose exec -T db psql -U portal67 -d portal67 -t -A -c "
             SELECT s.id
             FROM registration.sections s
             JOIN registration.courses c ON c.id = s.course_id
@@ -101,4 +91,4 @@ jobs:
 
       - name: Tear down Compose stack
         if: always()
-        run: docker compose --profile prototype-v2 down -v
+        run: docker compose down -v

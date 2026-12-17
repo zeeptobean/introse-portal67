@@ -38,7 +38,7 @@ info:
     listed in each operation's `x-service` field and its tag.
 servers:
   - url: http://127.0.0.1:8080
-    description: Local gateway (docker compose profile `prototype-v2`)
+    description: Local Docker Compose gateway
 security:
   - sessionCookie: []
 tags:

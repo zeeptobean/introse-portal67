@@ -4,36 +4,37 @@ SvelteKit 3, Svelte 5, TypeScript, Vite+, Zod 4, and Superforms 3. Pages render 
 
 ## Run locally
 
-Prerequisites: Node matching `package.json`, pnpm 10, Go matching `../backend/go.mod`, PostgreSQL, and [goose](https://github.com/pressly/goose) for migrations. The repository's Compose file provides PostgreSQL if Docker is available.
+For the full demo, run `docker compose up --build -d` from the repository root and open [Portal67](http://127.0.0.1:3000/sign-in).
 
-From the repository root:
+For live frontend edits, use the Node.js and pnpm versions in [package.json](package.json). Start the [backend](../backend/README.md) in one terminal from the repository root.
 
 ```sh
-docker compose up -d db
+cd src/backend
+docker compose up --build -d
 ```
 
-From `src/backend`, copy `.env.example` to `.env`. Set `DATABASE_URL` to your local database. For the default Compose database, run these commands once:
+Once [the gateway is ready](http://127.0.0.1:8080/api/ready), open a second terminal at the repository root.
 
 ```sh
-goose -dir db/migrations postgres 'postgres://portal67:portal67_dev@127.0.0.1:5432/portal67?sslmode=disable' up
-goose -dir db/seeds -no-versioning postgres 'postgres://portal67:portal67_dev@127.0.0.1:5432/portal67?sslmode=disable' up
-go run ./cmd/api
-```
-
-The seed files contain synthetic demo accounts and their shared password. See [`00001_demo_users.sql`](../backend/db/seeds/00001_demo_users.sql). Use a separate sample database; the prototype writes actual enrollments, grades, requests, charges, and payments to that database.
-
-In another terminal, from `src/frontend`:
-
-```sh
+cd src/frontend
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-The frontend runs at http://localhost:5173. Copy `.env.example` to `.env` to change the private `BACKEND_URL` (default `http://127.0.0.1:8080`). There is no browser `/api` proxy. Browser forms submit to SvelteKit actions, which validate input and call Go. `BACKEND_URL` must be an HTTP(S) origin without credentials, a path, or a query.
+Open [the sign-in page](http://localhost:5173/sign-in). Sign in with `student1@portal67.test`, `lecturer1@portal67.test` or `staff1@portal67.test`. All [demo accounts](../backend/db/seeds/00001_demo_users.sql) use the password `portal67`. Stop the dev server with Ctrl+C and run `docker compose down` in the backend terminal when finished.
 
-The Go session remains authoritative. SvelteKit forwards only its `session` cookie to Go and relays rotation/expiry to the browser as HttpOnly, Secure, SameSite=Strict. Use `localhost` for local HTTP demonstrations; deployment requires HTTPS. Existing sample data and database migrations are unchanged.
+### Frontend configuration
 
-For per-client login rate limits, configure Go's `TRUSTED_PROXY_CIDRS` with only the SvelteKit server's immediate address. The example uses `127.0.0.1/32,::1/128` for same-machine development. Leave it empty for direct API use. SvelteKit overwrites `X-Forwarded-For`; Go ignores this header from untrusted peers or when it contains multiple addresses.
+To override defaults, copy [`.env.example`](.env.example) to `src/frontend/.env`. Keep the backend credentials in `src/backend/.env`.
+
+- **Local dev server** — `BACKEND_URL` defaults to `http://127.0.0.1:8080`. Change it if you publish the gateway on another port. Use an HTTP(S) origin without credentials, a path or a query.
+- **Full Compose stack** — [the frontend service](compose.full.yaml) uses `http://gateway:8080` internally. `FRONTEND_PORT` defaults to `3000` and `FRONTEND_ORIGIN` defaults to `http://127.0.0.1:<port>`. Rebuild from the root after changing either. The browser origin must match the build.
+
+Browser forms submit to SvelteKit actions, which validate input and call Go. The Go session remains authoritative. SvelteKit forwards only the `session` cookie and relays rotation and expiry as HttpOnly, Secure, SameSite=Strict. Use `localhost` for local development and HTTPS for deployment.
+
+For per-client login rate limits, set `GATEWAY_TRUSTED_PROXY_CIDRS` in the backend Compose configuration to the immediate SvelteKit server addresses. For a gateway running directly on the host, use `TRUSTED_PROXY_CIDRS`. SvelteKit overwrites `X-Forwarded-For`. Go ignores this header from untrusted peers or when it contains multiple addresses.
+
+### Checks and builds
 
 ```sh
 pnpm check       # Svelte and TypeScript diagnostics

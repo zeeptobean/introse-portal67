@@ -10,3 +10,4 @@
 !db/
 !db/**
 !Dockerfile
+!compose-entrypoint.sh

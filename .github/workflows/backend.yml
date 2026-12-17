@@ -2,9 +2,9 @@ name: Backend
 
 on:
   push:
-    paths: [src/backend/**, compose.yaml, .github/workflows/backend.yml]
+    paths: [src/backend/**, src/frontend/compose.full.yaml, compose.yaml, .github/workflows/backend.yml]
   pull_request:
-    paths: [src/backend/**, compose.yaml, .github/workflows/backend.yml]
+    paths: [src/backend/**, src/frontend/compose.full.yaml, compose.yaml, .github/workflows/backend.yml]
 
 permissions:
   contents: read
@@ -59,4 +59,6 @@ jobs:
         working-directory: src/backend
         run: go vet ./...
       - name: Validate Compose config
-        run: docker compose --profile prototype-v2 config --quiet
+        run: |
+          docker compose config --quiet
+          (cd src/backend && docker compose config --quiet)

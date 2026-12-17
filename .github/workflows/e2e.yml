@@ -16,10 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: src/backend/go.mod
-          cache-dependency-path: src/backend/go.sum
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: src/frontend/package.json
@@ -29,19 +25,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: src/frontend/pnpm-lock.yaml
 
-      - name: Generate .env and signing keys
-        run: |
-          cp .env.example .env
-          KEYS=$(cd src/backend && go run ./cmd/portalctl keygen)
-          SIGNING=$(echo "$KEYS" | awk -F= '/^IDENTITY_SIGNING_KEY=/{print $2}')
-          PUBLIC=$(echo "$KEYS" | awk -F= '/^IDENTITY_PUBLIC_KEYS=/{print $2}')
-          sed -i "s|^IDENTITY_SIGNING_KEY=.*|IDENTITY_SIGNING_KEY=${SIGNING}|" .env
-          sed -i "s|^IDENTITY_PUBLIC_KEYS=.*|IDENTITY_PUBLIC_KEYS=${PUBLIC}|" .env
-
       - name: Boot full Docker Compose stack and verify <= 60s startup (NFR-14)
         run: |
           START=$(date +%s)
-          docker compose --profile prototype-v2 up --build -d
+          docker compose up --build -d
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8080/api/ready >/dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/sign-in >/dev/null 2>&1; then
               END=$(date +%s)
@@ -51,7 +38,7 @@ jobs:
             fi
             sleep 1
           done
-          docker compose --profile prototype-v2 logs --tail=80
+          docker compose logs --tail=80
           exit 1
 
       - name: Verify /api/health latency <= 50ms (NFR-12)
@@ -81,7 +68,7 @@ jobs:
 
       - name: Tear down Compose stack
         if: always()
-        run: docker compose --profile prototype-v2 down -v
+        run: docker compose down -v
 
   build-images:
     needs: e2e
@@ -95,4 +82,4 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Build and verify all service Docker images
         run: |
-          docker compose --profile prototype-v2 build
+          docker compose build
