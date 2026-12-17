@@ -1,0 +1,95 @@
+name: E2E & Release Images
+
+on:
+  pull_request:
+    branches: [main]
+    paths: [src/**, compose.yaml, .github/workflows/e2e.yml]
+  push:
+    branches: [main]
+    paths: [src/**, compose.yaml, .github/workflows/e2e.yml]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/backend/go.mod
+          cache-dependency-path: src/backend/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: src/frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: src/frontend/pnpm-lock.yaml
+
+      - name: Generate .env and signing keys
+        run: |
+          cp .env.example .env
+          KEYS=$(cd src/backend && go run ./cmd/portalctl keygen)
+          SIGNING=$(echo "$KEYS" | awk -F= '/^IDENTITY_SIGNING_KEY=/{print $2}')
+          PUBLIC=$(echo "$KEYS" | awk -F= '/^IDENTITY_PUBLIC_KEYS=/{print $2}')
+          sed -i "s|^IDENTITY_SIGNING_KEY=.*|IDENTITY_SIGNING_KEY=${SIGNING}|" .env
+          sed -i "s|^IDENTITY_PUBLIC_KEYS=.*|IDENTITY_PUBLIC_KEYS=${PUBLIC}|" .env
+
+      - name: Boot full Docker Compose stack and verify <= 60s startup (NFR-14)
+        run: |
+          START=$(date +%s)
+          docker compose --profile prototype-v2 up --build -d
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/ready >/dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/sign-in >/dev/null 2>&1; then
+              END=$(date +%s)
+              ELAPSED=$((END - START))
+              echo "Stack ready in ${ELAPSED}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose --profile prototype-v2 logs --tail=80
+          exit 1
+
+      - name: Verify /api/health latency <= 50ms (NFR-12)
+        run: |
+          MS=$(curl -o /dev/null -s -w '%{time_total}' http://127.0.0.1:8080/api/health | awk '{printf "%d", $1 * 1000}')
+          echo "/api/health latency: ${MS}ms"
+          test "$MS" -le 50
+
+      - name: Install Playwright and run browser E2E suite
+        working-directory: src/frontend
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:browser
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            src/frontend/test-results/
+            src/frontend/playwright-report/
+
+      - name: Tear down Compose stack
+        if: always()
+        run: docker compose --profile prototype-v2 down -v
+
+  build-images:
+    needs: e2e
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and verify all service Docker images
+        run: |
+          docker compose --profile prototype-v2 build
