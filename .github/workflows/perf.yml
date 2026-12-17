@@ -34,6 +34,7 @@ jobs:
             fi
             sleep 1
           done
+          docker compose --profile prototype-v2 logs --tail=80
           exit 1
 
       - name: Run k6 load & concurrency checks

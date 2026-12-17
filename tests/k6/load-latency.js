@@ -18,7 +18,21 @@ export const options = {
 
 const BASE = __ENV.GATEWAY_URL || "http://127.0.0.1:8080";
 
-export default function () {
-  const res = http.get(`${BASE}/api/terms`);
+export function setup() {
+  const res = http.post(
+    `${BASE}/api/auth/login`,
+    JSON.stringify({ email: "student1@portal67.test", password: "portal67" }),
+    { headers: { "Content-Type": "application/json" } },
+  );
+  if (res.status !== 200 || !res.cookies.session || !res.cookies.session.length) {
+    throw new Error(`setup login failed with status ${res.status}`);
+  }
+  return { cookie: res.cookies.session[0].value };
+}
+
+export default function (data) {
+  const res = http.get(`${BASE}/api/terms`, {
+    cookies: { session: data.cookie },
+  });
   check(res, { "status 200": (r) => r.status === 200 });
 }

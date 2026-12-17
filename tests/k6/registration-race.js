@@ -14,23 +14,45 @@ export const options = {
       maxDuration: "30s",
     },
   },
+  thresholds: {
+    checks: ["rate==1"],
+    enrolled_200_201: ["count<=1"],
+  },
 };
 
 const BASE = __ENV.GATEWAY_URL || "http://127.0.0.1:8080";
-const SECTION_ID = Number(__ENV.SECTION_ID || 1);
+const SECTION_ID = String(__ENV.SECTION_ID || "1");
 
-export default function () {
-  const login = http.post(
+function loginSession(email) {
+  const res = http.post(
     `${BASE}/api/auth/login`,
-    JSON.stringify({ email: "student1@portal67.test", password: "portal67" }),
+    JSON.stringify({ email, password: "portal67" }),
     { headers: { "Content-Type": "application/json" } },
   );
-  if (login.status !== 200) return;
+  if (res.status !== 200 || !res.cookies.session || !res.cookies.session.length) {
+    throw new Error(`setup login failed for ${email} with status ${res.status}`);
+  }
+  return res.cookies.session[0].value;
+}
 
+export function setup() {
+  return {
+    cookies: [
+      loginSession("student1@portal67.test"),
+      loginSession("student2@portal67.test"),
+    ],
+  };
+}
+
+export default function (data) {
+  const session = data.cookies[(__VU - 1) % data.cookies.length];
   const res = http.post(
     `${BASE}/api/enrollments`,
     JSON.stringify({ section_id: SECTION_ID }),
-    { headers: { "Content-Type": "application/json" } },
+    {
+      headers: { "Content-Type": "application/json" },
+      cookies: { session },
+    },
   );
   if (res.status === 200 || res.status === 201) enrolled.add(1);
   if (res.status === 409) rejected.add(1);
