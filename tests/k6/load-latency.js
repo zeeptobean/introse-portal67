@@ -5,13 +5,13 @@ export const options = {
   scenarios: {
     sustained_reads: {
       executor: "shared-iterations",
-      vus: 20,
+      vus: 100,
       iterations: 1000,
       maxDuration: "60s",
     },
   },
   thresholds: {
-    http_req_duration: ["p(95)<300"],
+    http_req_duration: ["p(95)<300", "p(99)<800"],
     http_req_failed: ["rate<0.01"],
   },
 };

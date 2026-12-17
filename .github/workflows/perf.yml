@@ -37,17 +37,58 @@ jobs:
           docker compose --profile prototype-v2 logs --tail=80
           exit 1
 
+      - name: Prepare open 1-seat section for concurrency race
+        id: seed-race-section
+        run: |
+          docker compose --profile prototype-v2 exec -T db psql -U portal67 -d portal67 -v ON_ERROR_STOP=1 <<'SQL'
+          UPDATE academic.sections s
+          SET capacity = 1
+          FROM academic.courses c, academic.terms t
+          WHERE s.course_id = c.id AND s.term_id = t.id
+            AND c.code = 'CSC14005' AND t.code = '2026-2' AND s.section_code = '01';
+
+          UPDATE registration.sections s
+          SET capacity = 1
+          FROM registration.courses c, registration.terms t
+          WHERE s.course_id = c.id AND s.term_id = t.id
+            AND c.code = 'CSC14005' AND t.code = '2026-2' AND s.section_code = '01';
+
+          UPDATE registration.section_seats seats
+          SET capacity = 1
+          FROM registration.sections s
+          JOIN registration.courses c ON c.id = s.course_id
+          JOIN registration.terms t ON t.id = s.term_id
+          WHERE seats.section_id = s.id
+            AND c.code = 'CSC14005' AND t.code = '2026-2' AND s.section_code = '01';
+          SQL
+          SECTION_ID=$(docker compose --profile prototype-v2 exec -T db psql -U portal67 -d portal67 -t -A -c "
+            SELECT s.id
+            FROM registration.sections s
+            JOIN registration.courses c ON c.id = s.course_id
+            JOIN registration.terms t ON t.id = s.term_id
+            JOIN registration.section_seats seats ON seats.section_id = s.id
+            WHERE t.code = '2026-2' AND c.code = 'CSC14005' AND s.section_code = '01' AND seats.active_count = 0
+            LIMIT 1;
+          ")
+          test -n "${SECTION_ID}"
+          echo "section_id=${SECTION_ID}" >> "$GITHUB_OUTPUT"
+          echo "Prepared 1-seat open section ID: ${SECTION_ID}"
+
       - name: Run k6 load & concurrency checks
+        env:
+          SECTION_ID: ${{ steps.seed-race-section.outputs.section_id }}
         run: |
           mkdir -p perf-results
           k6 run --summary-export=perf-results/load-latency.json tests/k6/load-latency.js
-          k6 run --summary-export=perf-results/registration-race.json tests/k6/registration-race.js
+          k6 run -e SECTION_ID="${SECTION_ID}" --summary-export=perf-results/registration-race.json tests/k6/registration-race.js
+          k6 run -e SECTION_ID="${SECTION_ID}" --summary-export=perf-results/fault-isolation.json tests/k6/fault-isolation.js
 
       - name: Run Lighthouse CI on sign-in
         uses: treosh/lighthouse-ci-action@v12
         with:
           urls: |
             http://127.0.0.1:3000/sign-in
+          configPath: .github/lighthouse/lighthouserc.json
           uploadArtifacts: true
           temporaryPublicStorage: false
 

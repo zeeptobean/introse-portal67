@@ -16,7 +16,7 @@ export const options = {
   },
   thresholds: {
     checks: ["rate==1"],
-    enrolled_200_201: ["count<=1"],
+    enrolled_200_201: ["count==1"],
   },
 };
 
