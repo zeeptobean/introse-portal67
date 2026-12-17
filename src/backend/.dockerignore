@@ -5,6 +5,8 @@
 !cmd/**
 !internal/
 !internal/**
+!openapi/
+!openapi/**
 !db/
 !db/**
 !Dockerfile

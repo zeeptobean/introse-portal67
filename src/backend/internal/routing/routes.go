@@ -3,6 +3,7 @@ package routing
 const (
 	Identity     = "identity"
 	Academic     = "academic"
+	Grades       = "grades"
 	Registration = "registration"
 	Affairs      = "affairs"
 	Notification = "notification"
@@ -14,7 +15,10 @@ var Routes = map[string][]string{
 		"POST /api/auth/login", "POST /api/auth/logout", "GET /api/me", "GET /api/staff/students",
 	},
 	Academic: {
-		"GET /api/terms", "GET /api/me/results", "GET /api/lecturer/sections",
+		"GET /api/terms", "GET /api/lecturer/sections",
+	},
+	Grades: {
+		"GET /api/me/results",
 		"GET /api/sections/{id}/grades", "PUT /api/sections/{id}/grades", "GET /api/sections/{id}/grade-history",
 	},
 	Registration: {

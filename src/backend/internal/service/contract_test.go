@@ -31,7 +31,7 @@ func checkEventContracts(t *testing.T, ctx context.Context, pool *pgxpool.Pool) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, owner := range []string{"identity", "academic", "registration", "affairs"} {
+	for _, owner := range []string{"identity", "academic", "grades", "registration", "affairs"} {
 		query := "SELECT type, payload FROM " + pgx.Identifier{owner, "outbox"}.Sanitize()
 		rows, err := pool.Query(ctx, query)
 		if err != nil {

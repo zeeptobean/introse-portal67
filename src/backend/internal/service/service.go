@@ -94,7 +94,7 @@ func run(ctx context.Context, kind, defaultPort string) error {
 	consumes := projections.For(kind)
 	if kind == routing.Notification {
 		consumes = map[string]events.Handler{
-			"identity": projections.User, "academic": notification.Project,
+			"identity": projections.User, "academic": notification.Project, "grades": notification.Project,
 			"affairs": notification.Project, "registration": notification.Project,
 		}
 	}

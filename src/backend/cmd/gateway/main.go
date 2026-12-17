@@ -63,6 +63,9 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if os.Getenv("PORTAL67_DOCS") == "1" {
+		handler = gateway.Docs(handler)
+	}
 	addr := os.Getenv("SERVICE_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"

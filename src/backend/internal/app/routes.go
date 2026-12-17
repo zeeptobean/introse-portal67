@@ -32,6 +32,7 @@ func NewHandler(pool *pgxpool.Pool, trustedProxies []netip.Prefix, pingRedis fun
 	routes.mountIdentity(identity)
 	academic := academics.NewHandler(academics.NewService(academics.NewStore(pool)))
 	routes.mountAcademic(academic)
+	routes.mountGrades(academic)
 	routes.mountRegistration(academic)
 	routes.mountAffairs(pool)
 	return auth.TrustClientIP(trustedProxies, sessions.LoadAndSave(requestTrace(mux)))
@@ -44,6 +45,8 @@ func NewDomainHandler(service string, pool *pgxpool.Pool, keys []ed25519.PublicK
 	switch service {
 	case routing.Academic:
 		routes.mountAcademic(academics.NewHandler(academics.NewService(academics.NewStore(pool))))
+	case routing.Grades:
+		routes.mountGrades(academics.NewHandler(academics.NewService(academics.NewStore(pool))))
 	case routing.Registration:
 		routes.mountRegistration(academics.NewHandler(academics.NewService(academics.NewRegistrationStore(pool))))
 	case routing.Affairs:
@@ -76,8 +79,11 @@ func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 
 func (r serviceRoutes) mountAcademic(h *academics.Handler) {
 	r.protected("GET /api/terms", h.ListTerms)
-	r.protected("GET /api/me/results", h.Results, auth.RoleStudent)
 	r.protected("GET /api/lecturer/sections", h.LecturerSections, auth.RoleLecturer)
+}
+
+func (r serviceRoutes) mountGrades(h *academics.Handler) {
+	r.protected("GET /api/me/results", h.Results, auth.RoleStudent)
 	r.protected("GET /api/sections/{id}/grades", h.Roster, auth.RoleLecturer)
 	r.protected("PUT /api/sections/{id}/grades", h.SaveGrades, auth.RoleLecturer)
 	r.protected("GET /api/sections/{id}/grade-history", h.GradeHistory, auth.RoleLecturer)

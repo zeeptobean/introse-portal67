@@ -34,33 +34,45 @@ func TestGatewayResolvesSessionAndSignsForTheRouteOwner(t *testing.T) {
 		fmt.Fprintf(w, `{"user_id":42,"role":"student","expires_at":%q}`, time.Now().Add(time.Hour).Format(time.RFC3339))
 	}))
 	defer identity.Close()
-	academic := httptest.NewServer(auth.RequireServiceIdentity(keys, routing.Academic)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, _ := auth.UserFromContext(r.Context())
-		if u.ID != 42 || u.Role != auth.RoleStudent || r.Header.Get("Cookie") != "" {
-			t.Error("gateway forwarded the wrong identity or session")
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})))
-	defer academic.Close()
+	backend := func(service string) string {
+		upstream := httptest.NewServer(auth.RequireServiceIdentity(keys, service)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			u, _ := auth.UserFromContext(r.Context())
+			if u.ID != 42 || u.Role != auth.RoleStudent || r.Header.Get("Cookie") != "" {
+				t.Error("gateway forwarded the wrong identity or session")
+			}
+			w.Header().Set("X-Test-Service", service)
+			w.WriteHeader(http.StatusNoContent)
+		})))
+		t.Cleanup(upstream.Close)
+		return upstream.URL
+	}
+	academic := backend(routing.Academic)
 	gateway, err := New(private, map[string]string{
-		routing.Identity: identity.URL, routing.Academic: academic.URL, routing.Registration: academic.URL,
-		routing.Affairs: academic.URL, routing.Notification: academic.URL,
+		routing.Identity: identity.URL, routing.Academic: academic, routing.Registration: academic,
+		routing.Affairs: academic, routing.Notification: academic, routing.Grades: backend(routing.Grades),
 	}, nil, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
+		method string
 		path   string
 		cookie string
 		code   int
+		owner  string
 	}{
-		{"/api/me/results", "valid", http.StatusNoContent},
-		{"/api/me/results", "expired", http.StatusUnauthorized},
-		{"/api/me/results", "", http.StatusUnauthorized},
-		{"/api/sections", "", http.StatusUnauthorized},
-		{"/internal/sessions/resolve", "valid", http.StatusNotFound},
+		{http.MethodGet, "/api/me/results", "valid", http.StatusNoContent, routing.Grades},
+		{http.MethodGet, "/api/sections/9/grades", "valid", http.StatusNoContent, routing.Grades},
+		{http.MethodPut, "/api/sections/9/grades", "valid", http.StatusNoContent, routing.Grades},
+		{http.MethodGet, "/api/sections/9/grade-history", "valid", http.StatusNoContent, routing.Grades},
+		{http.MethodGet, "/api/terms", "valid", http.StatusNoContent, routing.Academic},
+		{http.MethodGet, "/api/lecturer/sections", "valid", http.StatusNoContent, routing.Academic},
+		{http.MethodGet, "/api/me/results", "expired", http.StatusUnauthorized, ""},
+		{http.MethodGet, "/api/me/results", "", http.StatusUnauthorized, ""},
+		{http.MethodGet, "/api/sections", "", http.StatusUnauthorized, ""},
+		{http.MethodGet, "/internal/sessions/resolve", "valid", http.StatusNotFound, ""},
 	} {
-		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		r := httptest.NewRequest(tc.method, tc.path, nil)
 		r.Header.Set(authn.IdentityHeader, authn.Sign(private, authn.Identity{UserID: 9, Role: "staff"}, routing.Academic))
 		if tc.cookie != "" {
 			r.AddCookie(&http.Cookie{Name: "session", Value: tc.cookie})
@@ -68,7 +80,10 @@ func TestGatewayResolvesSessionAndSignsForTheRouteOwner(t *testing.T) {
 		w := httptest.NewRecorder()
 		gateway.ServeHTTP(w, r)
 		if w.Code != tc.code {
-			t.Errorf("%s with %q: status = %d, want %d", tc.path, tc.cookie, w.Code, tc.code)
+			t.Errorf("%s %s with %q: status = %d, want %d", tc.method, tc.path, tc.cookie, w.Code, tc.code)
+		}
+		if owner := w.Header().Get("X-Test-Service"); owner != tc.owner {
+			t.Errorf("%s %s with %q: owner = %q, want %q", tc.method, tc.path, tc.cookie, owner, tc.owner)
 		}
 	}
 }

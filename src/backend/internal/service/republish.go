@@ -24,10 +24,12 @@ func Republish(ctx context.Context, pool *pgxpool.Pool, name string) error {
 			"SELECT academic.emit_catalog('section', to_jsonb(s)) FROM sections s ORDER BY id",
 			"SELECT academic.emit_catalog('meeting', to_jsonb(m)) FROM class_meetings m ORDER BY id",
 			"SELECT academic.emit_catalog('exam', to_jsonb(e)) FROM exams e ORDER BY id",
-			`SELECT portal67_events.emit('academic', 'academic.grade.snapshot', 'grade',
-				enrollment_id, version, graded_by, jsonb_build_object('enrollment_id', enrollment_id))
-			  FROM grades WHERE orphaned_at IS NULL ORDER BY enrollment_id`,
 		}
+	case routing.Grades:
+		queries = []string{`
+			SELECT portal67_events.emit('grades', 'grades.grade.snapshot', 'grade',
+				enrollment_id, version, graded_by, jsonb_build_object('enrollment_id', enrollment_id))
+			FROM grades WHERE orphaned_at IS NULL ORDER BY enrollment_id`}
 	case routing.Registration:
 		queries = []string{`
 			SELECT portal67_events.emit('registration', 'registration.enrollment.snapshot', 'enrollment',
