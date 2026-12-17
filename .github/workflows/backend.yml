@@ -2,7 +2,6 @@ name: Backend
 
 on:
   push:
-    branches: [prototype-v2]
     paths: [src/backend/**, compose.yaml, .github/workflows/backend.yml]
   pull_request:
     paths: [src/backend/**, compose.yaml, .github/workflows/backend.yml]
@@ -42,8 +41,18 @@ jobs:
         with:
           go-version-file: src/backend/go.mod
           cache-dependency-path: src/backend/go.sum
-      - run: go test -mod=readonly ./...
+      - name: Run tests with race detector and coverage
         working-directory: src/backend
-      - run: go vet ./...
+        run: go test -mod=readonly -race -coverprofile=coverage.out ./...
+      - name: Enforce >= 70% core domain statement coverage (NFR-13)
         working-directory: src/backend
-      - run: docker compose --profile prototype-v2 config --quiet
+        run: |
+          go test -mod=readonly -coverprofile=domain.out ./internal/auth/... ./internal/academics/... ./internal/documents/... ./internal/gateway/... ./internal/service/...
+          TOTAL=$(go tool cover -func=domain.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          echo "Core domain statement coverage: ${TOTAL}%"
+          awk -v cov="$TOTAL" 'BEGIN { if (cov + 0 < 70.0) { print "Coverage below 70% threshold"; exit 1 } }'
+      - name: Go vet
+        working-directory: src/backend
+        run: go vet ./...
+      - name: Validate Compose config
+        run: docker compose --profile prototype-v2 config --quiet
