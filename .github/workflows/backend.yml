@@ -43,13 +43,17 @@ jobs:
           cache-dependency-path: src/backend/go.sum
       - name: Run tests with race detector and coverage
         working-directory: src/backend
-        run: go test -mod=readonly -race -coverprofile=coverage.out ./...
+        run: go test -mod=readonly -race -coverprofile=coverage.out -coverpkg=./internal/auth,./internal/academics,./internal/documents,./internal/gateway,./internal/service ./...
       - name: Enforce >= 70% core domain statement coverage (NFR-13)
         working-directory: src/backend
         run: |
-          go test -mod=readonly -coverprofile=domain.out ./internal/auth/... ./internal/academics/... ./internal/documents/... ./internal/gateway/... ./internal/service/...
-          TOTAL=$(go tool cover -func=domain.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          set -euo pipefail
+          TOTAL=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
           echo "Core domain statement coverage: ${TOTAL}%"
+          if [ -z "${TOTAL}" ]; then
+            echo "Failed to parse coverage total"
+            exit 1
+          fi
           awk -v cov="$TOTAL" 'BEGIN { if (cov + 0 < 70.0) { print "Coverage below 70% threshold"; exit 1 } }'
       - name: Go vet
         working-directory: src/backend

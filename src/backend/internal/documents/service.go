@@ -81,6 +81,9 @@ func (s *Service) Get(ctx context.Context, viewer auth.User, id int64) (Request,
 // history event are written in the same transaction while the request row is
 // locked, so a request is decided at most once.
 func (s *Service) Decide(ctx context.Context, staff auth.User, id int64, in DecisionInput) (Request, error) {
+	if staff.Role != auth.RoleStaff {
+		return Request{}, ErrForbidden
+	}
 	in.Comment = strings.TrimSpace(in.Comment)
 	if in.Status != StatusApproved && in.Status != StatusRejected {
 		return Request{}, &ValidationError{Message: "status must be approved or rejected"}

@@ -1,0 +1,228 @@
+package auth
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
+)
+
+func TestNormalizeEmail(t *testing.T) {
+	tests := []struct {
+		in, want string
+	}{
+		{"Student1@Portal67.TEST", "student1@portal67.test"},
+		{"  \t Student1@Portal67.Test \n ", "student1@portal67.test"},
+		{"already@lower.test", "already@lower.test"},
+		{"", ""},
+	}
+	for _, tc := range tests {
+		if got := NormalizeEmail(tc.in); got != tc.want {
+			t.Errorf("NormalizeEmail(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestNewServiceAndHasher(t *testing.T) {
+	svc := NewService(nil)
+	if svc == nil || svc.hasher == nil || svc.dummyHash == "" {
+		t.Fatal("NewService(nil) did not initialize hasher and dummyHash")
+	}
+	if needsRehash(svc.dummyHash) {
+		t.Fatal("dummyHash unexpectedly requires rehash")
+	}
+
+	ok, err := svc.hasher.compare(t.Context(), "portal67-dummy-password", svc.dummyHash)
+	if err != nil || !ok {
+		t.Fatalf("compare(correct) = (%v, %v), want (true, nil)", ok, err)
+	}
+	ok, err = svc.hasher.compare(t.Context(), "wrong-password", svc.dummyHash)
+	if err != nil || ok {
+		t.Fatalf("compare(wrong) = (%v, %v), want (false, nil)", ok, err)
+	}
+
+	// Fill all hashing slots first so acquire deterministically waits on ctx.Done().
+	for range maxConcurrentHashes {
+		if err := svc.hasher.acquire(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() {
+		for range maxConcurrentHashes {
+			svc.hasher.release()
+		}
+	}()
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := svc.hasher.compare(canceled, "x", svc.dummyHash); err == nil {
+		t.Fatal("compare(canceled ctx) = nil, want context cancellation error")
+	}
+	if _, err := svc.hasher.create(canceled, "x"); err == nil {
+		t.Fatal("create(canceled ctx) = nil, want context cancellation error")
+	}
+}
+
+func TestUserContextAndMiddleware(t *testing.T) {
+	if _, ok := UserFromContext(t.Context()); ok {
+		t.Fatal("UserFromContext(empty) = true, want false")
+	}
+
+	u := User{ID: 7, Email: "u@portal67.test", FullName: "Test User", Role: RoleStudent, IsActive: true}
+	got, ok := UserFromContext(withUser(t.Context(), u))
+	if !ok || got.ID != u.ID || got.Role != u.Role {
+		t.Fatalf("UserFromContext() = (%+v, %v), want (%+v, true)", got, ok, u)
+	}
+
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	roleMW := RequireRole(RoleStaff)(okHandler)
+
+	w := httptest.NewRecorder()
+	roleMW.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("RequireRole(no user) status = %d, want 401", w.Code)
+	}
+
+	w = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req = req.WithContext(withUser(req.Context(), u))
+	roleMW.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("RequireRole(wrong role) status = %d, want 403", w.Code)
+	}
+
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req = req.WithContext(withUser(req.Context(), User{ID: 5, Role: RoleStaff}))
+	roleMW.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("RequireRole(allowed role) status = %d, want 200", w.Code)
+	}
+
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svcMW := RequireServiceIdentity([]ed25519.PublicKey{pub}, "academics")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cu, ok := UserFromContext(r.Context())
+		if !ok || cu.ID != 11 || cu.Role != RoleLecturer || !cu.IsActive {
+			t.Errorf("unexpected context user: %+v ok=%v", cu, ok)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	for _, tc := range []struct {
+		name  string
+		token string
+		want  int
+	}{
+		{"missing header", "", http.StatusUnauthorized},
+		{"wrong audience", authn.Sign(priv, authn.Identity{UserID: 11, Role: string(RoleLecturer)}, "affairs"), http.StatusUnauthorized},
+		{"non-positive user id", authn.Sign(priv, authn.Identity{UserID: 0, Role: string(RoleLecturer)}, "academics"), http.StatusUnauthorized},
+		{"invalid role", authn.Sign(priv, authn.Identity{UserID: 11, Role: "admin"}, "academics"), http.StatusUnauthorized},
+		{"valid token", authn.Sign(priv, authn.Identity{UserID: 11, Role: string(RoleLecturer)}, "academics"), http.StatusNoContent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			if tc.token != "" {
+				r.Header.Set(authn.IdentityHeader, tc.token)
+			}
+			svcMW.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("%s status = %d, want %d", tc.name, w.Code, tc.want)
+			}
+		})
+	}
+}
+
+func TestHandlerValidationAndRateLimits(t *testing.T) {
+	h := NewHandler(nil, nil)
+
+	r := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	r.RemoteAddr = "198.51.100.1:4321"
+	if got := ClientIP(r); got != "198.51.100.1" {
+		t.Errorf("ClientIP(host:port) = %q, want %q", got, "198.51.100.1")
+	}
+	r.RemoteAddr = "198.51.100.1"
+	if got := ClientIP(r); got != "198.51.100.1" {
+		t.Errorf("ClientIP(bare) = %q, want %q", got, "198.51.100.1")
+	}
+
+	w := httptest.NewRecorder()
+	h.Me(w, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("Me(no user) status = %d, want 401", w.Code)
+	}
+
+	w = httptest.NewRecorder()
+	meReq := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	meReq = meReq.WithContext(withUser(meReq.Context(), User{ID: 42, Email: "me@portal67.test", Role: RoleStudent}))
+	h.Me(w, meReq)
+	if w.Code != http.StatusOK {
+		t.Fatalf("Me(user) status = %d, want 200", w.Code)
+	}
+	var decoded User
+	if err := json.Unmarshal(w.Body.Bytes(), &decoded); err != nil || decoded.ID != 42 {
+		t.Fatalf("Me body = %s, err = %v", w.Body.String(), err)
+	}
+
+	w = httptest.NewRecorder()
+	tooManyAttempts(w, 2500*time.Millisecond)
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != strconv.Itoa(3) {
+		t.Fatalf("tooManyAttempts = (%d, Retry-After=%q), want (429, 3)", w.Code, w.Header().Get("Retry-After"))
+	}
+
+	// Bad JSON and missing fields return 400.
+	w = httptest.NewRecorder()
+	badJSON := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString("{bad"))
+	badJSON.RemoteAddr = "198.51.100.2:1111"
+	h.Login(w, badJSON)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("Login(bad JSON) status = %d, want 400", w.Code)
+	}
+
+	w = httptest.NewRecorder()
+	missingCreds := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"","password":""}`))
+	missingCreds.RemoteAddr = "198.51.100.3:1111"
+	h.Login(w, missingCreds)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("Login(empty creds) status = %d, want 400", w.Code)
+	}
+
+	// Pre-exhaust email limiter so Login returns 429 before invoking service.Authenticate.
+	for range loginAttemptsPerEmail {
+		h.loginByEmail.allow("student@portal67.test")
+	}
+	w = httptest.NewRecorder()
+	limitedEmail := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":" Student@Portal67.Test ","password":"secret"}`))
+	limitedEmail.RemoteAddr = "198.51.100.4:1111"
+	h.Login(w, limitedEmail)
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("Login(email rate limit) status = %d, want 429", w.Code)
+	}
+
+	// Exhaust IP limiter on a fresh handler and confirm 429.
+	ipHandler := NewHandler(nil, nil)
+	for range loginAttemptsPerIP {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString("{bad"))
+		req.RemoteAddr = "203.0.113.9:1234"
+		ipHandler.Login(httptest.NewRecorder(), req)
+	}
+	w = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString("{bad"))
+	req.RemoteAddr = "203.0.113.9:1234"
+	ipHandler.Login(w, req)
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("Login(IP rate limit) status = %d, want 429", w.Code)
+	}
+}

@@ -1,9 +1,14 @@
 package academics
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 )
 
@@ -241,4 +248,191 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		t.Fatal(err)
 	}
 	return sectionID, studentIDs
+}
+
+func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
+	ctx, pool := registrationTestDB(t)
+
+	var lecturerID, studentID, termID, sec1ID, sec2ID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
+		VALUES ('acad-lecturer@example.test', 'unused', 'GV9001', 'Acad Lecturer', '1985-01-01', 'lecturer')
+		RETURNING id`).Scan(&lecturerID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
+		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'student')
+		RETURNING id`).Scan(&studentID); err != nil {
+		t.Fatal(err)
+	}
+
+	var scaleID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO grading_scales (name) VALUES ('Acad 10-point') RETURNING id`).Scan(&scaleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO grade_bands (grading_scale_id, lower_bound, letter_grade, grade_points)
+		VALUES ($1, 0.00, 'F', 0.0), ($1, 6.50, 'B', 3.0), ($1, 8.00, 'A', 3.5)`, scaleID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO terms (code, name, starts_on, ends_on, grading_scale_id,
+			registration_opens_at, registration_closes_at, grading_closes_at)
+		VALUES ('2026-2', 'Semester 2, 2026', '2026-09-07', '2027-01-17', $1,
+			now() - interval '1 day', now() + interval '10 days', now() + interval '30 days')
+		RETURNING id`, scaleID).Scan(&termID); err != nil {
+		t.Fatal(err)
+	}
+
+	var c1ID, c2ID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO courses (code, name, credits) VALUES ('CSC10001', 'Intro Programming', 4) RETURNING id`).Scan(&c1ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO courses (code, name, credits) VALUES ('CSC10002', 'Programming Tech', 4) RETURNING id`).Scan(&c2ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO sections (course_id, term_id, lecturer_id, section_code, capacity) VALUES ($1, $2, $3, '01', 10) RETURNING id`, c1ID, termID, lecturerID).Scan(&sec1ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO sections (course_id, term_id, lecturer_id, section_code, capacity) VALUES ($1, $2, $3, '01', 10) RETURNING id`, c2ID, termID, lecturerID).Scan(&sec2ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO class_meetings (section_id, weekday, starts_at, ends_at, room) VALUES
+			($1, 1, '07:30', '09:30', 'E101'),
+			($2, 1, '08:30', '10:30', 'E102')`, sec1ID, sec2ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO exams (section_id, label, starts_at, ends_at, room) VALUES
+			($1, 'Final', '2027-01-05 08:00+07', '2027-01-05 10:00+07', 'E101'),
+			($2, 'Final', '2027-01-05 09:00+07', '2027-01-05 11:00+07', 'E102')`, sec1ID, sec2ID); err != nil {
+		t.Fatal(err)
+	}
+
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(NewStore(pool))
+	h := NewHandler(svc)
+	serveAs := func(role auth.Role, uid int64, fn http.HandlerFunc, r *http.Request) *httptest.ResponseRecorder {
+		r.Header.Set(authn.IdentityHeader, authn.Sign(priv, authn.Identity{UserID: uid, Role: string(role)}, "academics"))
+		w := httptest.NewRecorder()
+		auth.RequireServiceIdentity([]ed25519.PublicKey{pub}, "academics")(fn).ServeHTTP(w, r)
+		return w
+	}
+
+	if w := serveAs(auth.RoleStudent, studentID, h.ListTerms, httptest.NewRequest(http.MethodGet, "/api/terms", nil)); w.Code != http.StatusOK {
+		t.Fatalf("ListTerms status = %d, want 200", w.Code)
+	}
+
+	termIDStr := strconv.FormatInt(termID, 10)
+	secReq := httptest.NewRequest(http.MethodGet, "/api/sections?term_id="+termIDStr+"&kind=course&q=CSC", nil)
+	w := serveAs(auth.RoleStudent, studentID, h.ListSections, secReq)
+	if w.Code != http.StatusOK {
+		t.Fatalf("ListSections status = %d, want 200", w.Code)
+	}
+	var sections []Section
+	if err := json.Unmarshal(w.Body.Bytes(), &sections); err != nil || len(sections) != 2 {
+		t.Fatalf("ListSections = %+v, err = %v", sections, err)
+	}
+
+	regBody := `{"section_id":"` + strconv.FormatInt(sec1ID, 10) + `"}`
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/enrollments", bytes.NewBufferString(regBody)))
+	if w.Code != http.StatusCreated {
+		t.Fatalf("Register status = %d, want 201 (%s)", w.Code, w.Body.String())
+	}
+	var e1 Enrollment
+	if err := json.Unmarshal(w.Body.Bytes(), &e1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Attempting to register in the overlapping sec2 returns ScheduleConflictError.
+	if _, err := svc.Register(ctx, studentID, sec2ID); !errors.As(err, new(*ScheduleConflictError)) {
+		t.Fatalf("overlapping Register error = %v, want *ScheduleConflictError", err)
+	}
+
+	// Insert second active enrollment directly to test Timetable and Exams overlap detection.
+	var e2ID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO enrollments (student_id, section_id) VALUES ($1, $2) RETURNING id`, studentID, sec2ID).Scan(&e2ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if w := serveAs(auth.RoleStudent, studentID, h.Enrollments, httptest.NewRequest(http.MethodGet, "/api/me/enrollments?term_id="+termIDStr, nil)); w.Code != http.StatusOK {
+		t.Fatalf("Enrollments status = %d, want 200", w.Code)
+	}
+
+	w = serveAs(auth.RoleStudent, studentID, h.Timetable, httptest.NewRequest(http.MethodGet, "/api/me/timetable?term_id="+termIDStr, nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("Timetable status = %d, want 200", w.Code)
+	}
+	var timetable []TimetableEntry
+	if err := json.Unmarshal(w.Body.Bytes(), &timetable); err != nil || len(timetable) != 2 || len(timetable[0].ConflictsWith) != 1 {
+		t.Fatalf("Timetable = %+v, err = %v", timetable, err)
+	}
+
+	w = serveAs(auth.RoleStudent, studentID, h.Exams, httptest.NewRequest(http.MethodGet, "/api/me/exams?term_id="+termIDStr, nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("Exams status = %d, want 200", w.Code)
+	}
+	var exams []ExamEntry
+	if err := json.Unmarshal(w.Body.Bytes(), &exams); err != nil || len(exams) != 2 || len(exams[0].ConflictsWith) != 1 {
+		t.Fatalf("Exams = %+v, err = %v", exams, err)
+	}
+
+	if w := serveAs(auth.RoleLecturer, lecturerID, h.LecturerSections, httptest.NewRequest(http.MethodGet, "/api/lecturer/sections", nil)); w.Code != http.StatusOK {
+		t.Fatalf("LecturerSections status = %d, want 200", w.Code)
+	}
+
+	sec1Str := strconv.FormatInt(sec1ID, 10)
+	r := httptest.NewRequest(http.MethodGet, "/api/sections/"+sec1Str+"/grades", nil)
+	r.SetPathValue("id", sec1Str)
+	if w := serveAs(auth.RoleLecturer, lecturerID, h.Roster, r); w.Code != http.StatusOK {
+		t.Fatalf("Roster status = %d, want 200", w.Code)
+	}
+
+	if _, err := svc.Roster(ctx, studentID, sec1ID); !errors.Is(err, ErrNotAssigned) {
+		t.Fatalf("Roster non-lecturer error = %v, want ErrNotAssigned", err)
+	}
+	if _, err := svc.Roster(ctx, lecturerID, 999999); !errors.Is(err, ErrSectionNotFound) {
+		t.Fatalf("Roster missing section error = %v, want ErrSectionNotFound", err)
+	}
+
+	gradeBody := `{"grades":[{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `","score":8.5}]}`
+	r = httptest.NewRequest(http.MethodPut, "/api/sections/"+sec1Str+"/grades", bytes.NewBufferString(gradeBody))
+	r.SetPathValue("id", sec1Str)
+	if w := serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r); w.Code != http.StatusOK {
+		t.Fatalf("SaveGrades status = %d, want 200 (%s)", w.Code, w.Body.String())
+	}
+
+	r = httptest.NewRequest(http.MethodGet, "/api/sections/"+sec1Str+"/grade-history", nil)
+	r.SetPathValue("id", sec1Str)
+	if w := serveAs(auth.RoleLecturer, lecturerID, h.GradeHistory, r); w.Code != http.StatusOK {
+		t.Fatalf("GradeHistory status = %d, want 200", w.Code)
+	}
+
+	w = serveAs(auth.RoleStudent, studentID, h.Results, httptest.NewRequest(http.MethodGet, "/api/me/results", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("Results status = %d, want 200", w.Code)
+	}
+	var results Results
+	if err := json.Unmarshal(w.Body.Bytes(), &results); err != nil || results.CumulativeGPA == nil || *results.CumulativeGPA != 3.5 {
+		t.Fatalf("Results = %+v, err = %v", results, err)
+	}
+
+	e2Str := strconv.FormatInt(e2ID, 10)
+	r = httptest.NewRequest(http.MethodDelete, "/api/enrollments/"+e2Str, nil)
+	r.SetPathValue("id", e2Str)
+	if w := serveAs(auth.RoleStudent, studentID, h.Cancel, r); w.Code != http.StatusOK {
+		t.Fatalf("Cancel ungraded status = %d, want 200", w.Code)
+	}
+
+	e1Str := strconv.FormatInt(e1.ID, 10)
+	r = httptest.NewRequest(http.MethodDelete, "/api/enrollments/"+e1Str, nil)
+	r.SetPathValue("id", e1Str)
+	if w := serveAs(auth.RoleStudent, studentID, h.Cancel, r); w.Code != http.StatusConflict {
+		t.Fatalf("Cancel graded status = %d, want 409", w.Code)
+	}
 }
