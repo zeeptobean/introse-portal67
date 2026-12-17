@@ -12,6 +12,8 @@ import (
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -78,14 +80,63 @@ func New(key ed25519.PrivateKey, endpoints map[string]string, trusted []netip.Pr
 		}
 		return nil
 	})
+	allowedOrigins := parseAllowedOrigins(os.Getenv("CORS_ALLOWED_ORIGINS"))
 	return auth.TrustClientIP(trusted, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del(authn.IdentityHeader)
 		if len(r.Header.Get("X-Request-ID")) == 0 || len(r.Header.Get("X-Request-ID")) > 128 {
 			r.Header.Set("X-Request-ID", uuid.NewString())
 		}
 		w.Header().Set("X-Request-ID", r.Header.Get("X-Request-ID"))
+		if handleCORS(w, r, allowedOrigins) {
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})), nil
+}
+
+func parseAllowedOrigins(raw string) map[string]struct{} {
+	defaults := []string{
+		"http://localhost:5173",
+		"http://127.0.0.1:5173",
+		"http://localhost:4173",
+		"http://127.0.0.1:4173",
+		"http://localhost:3000",
+		"http://127.0.0.1:3000",
+	}
+	origins := make(map[string]struct{}, len(defaults))
+	if strings.TrimSpace(raw) == "" {
+		for _, o := range defaults {
+			origins[o] = struct{}{}
+		}
+		return origins
+	}
+	for _, part := range strings.Split(raw, ",") {
+		if o := strings.TrimSpace(part); o != "" {
+			origins[o] = struct{}{}
+		}
+	}
+	return origins
+}
+
+func handleCORS(w http.ResponseWriter, r *http.Request, allowed map[string]struct{}) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return false
+	}
+	w.Header().Add("Vary", "Origin")
+	if _, ok := allowed[origin]; !ok {
+		return false
+	}
+	w.Header().Set("Access-Control-Allow-Origin", origin)
+	w.Header().Set("Access-Control-Allow-Credentials", "true")
+	if r.Method == http.MethodOptions {
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID")
+		w.Header().Set("Access-Control-Max-Age", "600")
+		w.WriteHeader(http.StatusNoContent)
+		return true
+	}
+	return false
 }
 
 func parseOrigin(raw string) (*url.URL, error) {

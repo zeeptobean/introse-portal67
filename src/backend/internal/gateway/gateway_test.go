@@ -94,3 +94,57 @@ func TestRejectsUpstreamURLsWithCredentials(t *testing.T) {
 		t.Fatal("upstream credentials accepted")
 	}
 }
+
+func TestGatewayCORS(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer identity.Close()
+
+	gw, err := New(private, map[string]string{
+		routing.Identity: identity.URL, routing.Academic: identity.URL, routing.Registration: identity.URL,
+		routing.Affairs: identity.URL, routing.Notification: identity.URL, routing.Grades: identity.URL,
+	}, nil, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Allowed origin preflight OPTIONS
+	req := httptest.NewRequest(http.MethodOptions, "/api/auth/login", nil)
+	req.Header.Set("Origin", "http://localhost:5173")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	req.Header.Set("Access-Control-Request-Headers", "content-type")
+	w := httptest.NewRecorder()
+	gw.ServeHTTP(w, req)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("OPTIONS status = %d, want %d", w.Code, http.StatusNoContent)
+	}
+	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+		t.Fatalf("Allow-Origin = %q, want %q", got, "http://localhost:5173")
+	}
+	if got := w.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+		t.Fatalf("Allow-Credentials = %q, want true", got)
+	}
+
+	// Allowed origin actual POST
+	postReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	postReq.Header.Set("Origin", "http://localhost:5173")
+	postW := httptest.NewRecorder()
+	gw.ServeHTTP(postW, postReq)
+	if got := postW.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+		t.Fatalf("POST Allow-Origin = %q, want %q", got, "http://localhost:5173")
+	}
+
+	// Disallowed origin must not receive Allow-Origin
+	badReq := httptest.NewRequest(http.MethodOptions, "/api/auth/login", nil)
+	badReq.Header.Set("Origin", "https://evil.example")
+	badW := httptest.NewRecorder()
+	gw.ServeHTTP(badW, badReq)
+	if got := badW.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("disallowed origin got Allow-Origin = %q", got)
+	}
+}

@@ -47,7 +47,10 @@ export function createApi(call: Client) {
         call(`/affairs/me/tuition${query({ term_id: term })}`, t.tuitionSummarySchema),
       students: (q = "") => call(`/auth/staff/students${query({ q })}`, list(personSchema)),
       student: (id: string, term: string) =>
-        call(`/affairs/staff/students/${id}/tuition${query({ term_id: term })}`, t.tuitionSummarySchema),
+        call(
+          `/affairs/staff/students/${id}/tuition${query({ term_id: term })}`,
+          t.tuitionSummarySchema,
+        ),
       payment: (id: string) => call(`/affairs/staff/payments/${id}`, t.paymentSchema),
       record: (input: t.PaymentInput) =>
         call("/affairs/staff/payments", t.paymentSchema, "POST", input),
