@@ -9,23 +9,6 @@ This document serves as the authoritative source of truth for AI Agents (Copilot
 * **Project Name:** Portal67
 * **Pitch / Vision:** A modern, high-performance, and unified academic and administrative web portal that resolves key bottlenecks and enhances the student and faculty experience at HCMUS.
 * **Course:** Introduction to Software Engineering
-* **Department & University:** Software Engineering Department, Faculty of Information Technology, University of Science, VNU-HCM (HCMUS).
-* **Academic Term:** Semester 1 (HK1), Academic Year 2026 - 2027.
-* **Team Name:** Team 02 - **BDD**
-* **Repository:** `https://github.com/zeeptobean/introse-portal67.git`
-* **Communication Channels:** Discord (primary chat & team sync) & Messenger
-* **Task Board:** GitHub Projects
-* **Target Grade & Commitment:** 9.0+ score; each team member commits a minimum of 6 hours/week.
-
-### Team Roster & Role Assignments
-
-| Student ID | Full Name | Primary Role | Secondary (Backup) Role |
-| :--- | :--- | :--- | :--- |
-| **24127326** | **Đoàn Quốc Bảo** | **Team Lead / Project Manager** | Developer |
-| **24127025** | **Lê Minh Đức** | **Business Analyst (BA)** | UI/UX Designer |
-| **24127003** | **Vũ Trần Minh Hiếu** | **System Architect / UI Designer** | Developer |
-| **24127173** | **Nguyễn Tuấn Hùng** | **Lead Developer** | QA / Tester |
-| **24127008** | **Trương Nhật Phát** | **QA / Tester** | PM / Business Analyst |
 
 ---
 
@@ -93,6 +76,8 @@ The current university portal systems and administrative workflows face noticeab
                                 └───────────────────────────────┘
 ```
 
+For detailed reference refer to `docs/design` folder
+
 ### 4.2. Technology Stack Selection
 
 * **Frontend:**
@@ -126,70 +111,18 @@ introse-portal67/
 ├── docs/                               # All software engineering documentation
 │   ├── ai-usage/                       # AI usage tracking logs (mandatory for NMCNPM)
 │   ├── design/                         # C4 models, ERDs, class diagrams, wireframes
-│   │   ├── pa1-preliminary-architecture.png
-│   │   ├── pa1-schedule.png
-│   │   └── pa1-wbs.png
 │   ├── management/                     # Project plans, agendas, meeting minutes
 │   │   └── weekly/                     # Weekly progress status reports (e.g., W1-status.docx)
 │   ├── requirements/                   # PRS, SRS, use case models, user stories
 │   └── test/                           # Test plans, test cases, automated test reports
 ├── pa/                                 # Official submission deliverables per phase gate
-│   ├── PA0/                            # Project Idea & Team Contract (T02-PA0.pdf)
-│   ├── PA1/                            # Project Proposal & Plan (T02-PA1.pdf)
-│   ├── PA2/                            # Requirements Specification
-│   ├── PA3/                            # System & Architectural Design
-│   ├── PA4/                            # Test Planning & Test Strategy
-│   └── PA5/                            # Implementation, Testing & Deployment
+
 ├── src/                                # Source code root
 │   ├── backend/                        # Golang REST API backend
-│   └── frontend/                       # Svelte / Tailwind CSS web application
-├── .gitignore                          # Ignored artifacts, dependencies, and environment files
+│   └── frontend/                       # Svelte web application
 ├── AGENT.md                            # Comprehensive guidance for AI agents & developers
 └── README.md                           # Public repository introduction
 ```
-
----
-
-## 6. Project Lifecycle & Phase Gates (Waterfall Model)
-
-The project follows the classical Waterfall process model. Every phase concludes with an official deliverable (**PA**) serving as a project baseline:
-
-```
-  PA0: Team Contract & Idea (Week 2) [DONE]
-          │
-          ▼
-  PA1: Proposal & Work Plan (Week 3) [DONE]
-          │
-          ▼
-  PA2: Requirements Specification (Week 5) [CURRENT FOCUS]
-          │
-          ▼
-  PA3: Architecture & System Design (Week 7)
-          │
-          ▼
-  PA4: Test Strategy & Planning (Week 8)
-          │
-          ▼
-  PA5: Construction, Testing & Deployment (Week 10)
-          │
-          ▼
-  Final Presentation & Live Demo (Week 11)
-```
-
-### Detailed Phase Gates
-
-| Phase Gate | Milestone | Deadline | Required Exit Deliverables | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **PA0** | Initiation & Contract | End of W2 | Project pitch, target user definition, team contract, ground rules, signatures. | **Completed** |
-| **PA1** | Proposal & Project Plan | End of W3 | Problem statement, preliminary architecture, WBS, effort estimation, Gantt schedule. | **Completed** |
-| **PA2** | Requirements Engineering | End of W5 | PRS & SRS, functional & non-functional requirements, use case specifications, wireframes. | **In Progress** |
-| **PA3** | System Design | End of W7 | C4 architecture diagrams, DB schema (ERD), class diagrams, REST API specs, sequence diagrams. | Upcoming |
-| **PA4** | Test Planning | End of W8 | Comprehensive test plan, unit/integration/system test cases, test data sets, pass/fail metrics. | Upcoming |
-| **PA5** | Construction & Deploy | End of W10 | Full Golang + Svelte implementation of Must-have features, Docker deployment, test verification. | Upcoming |
-| **Final** | Final Demo & Presentation | W11 | Live demonstration of all core workflows, presentation slides, final project report. | Upcoming |
-
----
-
 ## 7. Development Guidelines & Team Policies
 
 ### 7.1. Git Branching & Pull Request (PR) Policy
@@ -204,7 +137,6 @@ The project follows the classical Waterfall process model. Every phase concludes
    * Every PR requires **at least one approving code review** from another team member before merging.
 4. **No Force Push:**
    * Never execute `git push --force` or `--force-with-lease` on shared collaborative branches.
-   * *(Violations incur an internal fine of 20,000 VND as agreed upon in the Team Contract).*
 
 ### 7.2. Conventional Commit Guidelines
 All commit messages must strictly adhere to the guidelines set in `.github/copilot-commit-instructions.md`:
@@ -228,18 +160,9 @@ All commit messages must strictly adhere to the guidelines set in `.github/copil
 * Provide an `.env.example` template with dummy placeholder values for team setup.
 
 ### 7.4. AI Usage Transparency & Logging
-* As required by HCMUS faculty policy, all AI-generated or AI-assisted contributions (code generation, refactoring, architectural documentation, test suites) must be logged in [`docs/ai-usage/`](docs/ai-usage/).
+* All AI-generated or AI-assisted contributions (code generation, refactoring, architectural documentation, test suites) must be logged in [`docs/ai-usage/`](docs/ai-usage/).
 * Each team member maintains their own logs when utilizing AI tools. Refer to [`docs/ai-usage/TEMPLATE.md`](docs/ai-usage/TEMPLATE.md) for the recommended entry format.
 * Log entries must specify: tool used, purpose/prompt, scope of code/docs produced, and human review/verification steps.
-
-### 7.5. Communication & Weekly Status Cadence
-* Team communications occur primarily via Discord (and Messenger). Team members are expected to respond within 24 hours on weekdays.
-* Weekly meetings are held on weekends.
-* **Weekly Status Report Deadline:** Every Wednesday at 23:59 (updated from PA0).
-* **3-Strike Accountability Rule:**
-  * Strike 1: Rescheduled deadline recorded in the weekly status report.
-  * Strike 2: Reported to Teaching Assistant (TA); individual contribution factor penalized.
-  * Strike 3: Escalated to TA with request to remove member from group.
 
 ---
 
@@ -263,10 +186,36 @@ When acting as an AI assistant within this repository:
 * **Testing:** Provide table-driven tests for Go business logic using the `testing` package.
 
 ### 8.2. Frontend Development (Svelte & Tailwind CSS)
-* **Reactivity:** Leverage Svelte's lightweight reactivity model (`$state`, `$derived`, or stores depending on Svelte version). Keep components small, modular, and single-purpose.
-* **Styling:** Use Tailwind CSS utility classes; avoid inline styles or custom ad-hoc CSS unless strictly necessary.
-* **UX & Accessibility:** Ensure all forms display clear loading indicators, disabled states during API calls, accessible labels, and actionable error messages.
-* **Type Safety:** Use TypeScript with Svelte for type-safe props and API response contracts.
+- **Primary Source of Truth:** 
+  - Inspect and follow `./src/frontend/llms/svelte-llms-small.md` for basic Svelte 5 reference
+  - Inspect and follow other .md file in `./src/frontend/llms/*` for more concrete references
+  - Always make careful confirmation to the human on architectural change
+- **Code preference**
+  - Strictly avoid nested ternary
+  - Strictly adhere to Svelte 5 and newest version of SvelteKit. Do not use Svelte 4 
+  - Use Tailwind CSS utility classes; avoid inline styles or custom ad-hoc CSS unless strictly necessary.
+  - Use phosphor-svelte for icons
+  - Use Bits UI 
+
+- **phosphor-svelte Preference**
+  - Naming Convention: Always import components using the Icon suffix (e.g., FolderIcon, BellIcon). Unprefixed names are deprecated in v3.
+  - Catalog & Weights: Includes 1,512 icons across 6 weights (thin, light, regular, bold, fill, duotone). Browse exact icon names on Phosphor Icons.
+  - Component Props: Every icon accepts color (CSS color string), size (number or string), weight (one of the 6 weights), and mirrored (boolean).
+  Usage Example:
+  ```svelte
+  <script>
+    import BellIcon from "phosphor-svelte/lib/BellIcon";
+    import IconContext from "phosphor-svelte/lib/IconContext";
+  </script>
+
+  <IconContext values={{ size: 24, weight: "duotone", color: "currentColor" }}>
+    <BellIcon />
+  </IconContext>
+  ```
+
+  - Performance & Vite Optimization: 
+    + Direct Imports: Import icons from `phosphor-svelte/lib/<Name>Icon` rather than barrel imports (import { ... } from "phosphor-svelte") to avoid slow dev-server compilation.
+    + Vite Plugin: Add sveltePhosphorOptimize() from phosphor-svelte/vite to your Vite plugins array to automatically rewrite barrel imports into direct imports during builds.
 
 ### 8.3. Human-in-the-Loop & Verification
 * Never delete existing working files, documentation, or git keeps without explicit confirmation.
