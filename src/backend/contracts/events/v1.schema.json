@@ -14,7 +14,7 @@
         "academic.grade.recorded", "academic.grade.orphaned", "academic.grade.snapshot",
         "grades.grade.recorded", "grades.grade.orphaned", "grades.grade.snapshot",
         "registration.enrollment.created", "registration.enrollment.cancelled", "registration.enrollment.snapshot",
-        "affairs.document_request.submitted", "affairs.document_request.decided", "affairs.tuition.charge.added",
+        "affairs.document_request.submitted", "affairs.document_request.decided", "affairs.document_request.status_changed", "affairs.tuition.charge.added",
         "affairs.tuition.payment.recorded", "affairs.tuition.payment.updated", "affairs.tuition.payment.voided"
       ]
     },

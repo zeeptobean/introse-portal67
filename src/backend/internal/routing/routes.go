@@ -29,7 +29,8 @@ var Routes = map[string][]string{
 	Affairs: {
 		"GET /api/affairs/me/tuition", "GET /api/affairs/staff/students/{id}/tuition", "POST /api/affairs/staff/charges",
 		"POST /api/affairs/staff/payments", "GET /api/affairs/staff/payments/{id}", "PATCH /api/affairs/staff/payments/{id}",
-		"GET /api/affairs/document-requests", "POST /api/affairs/document-requests", "GET /api/affairs/document-requests/{id}", "PATCH /api/affairs/document-requests/{id}",
+		"POST /api/affairs/requests", "GET /api/affairs/requests", "GET /api/affairs/requests/mine", "GET /api/affairs/requests/queue",
+		"GET /api/affairs/requests/{id}", "PUT /api/affairs/requests/{id}", "PATCH /api/affairs/requests/{id}",
 	},
 	Notification: {"GET /api/notifications/mine"},
 }

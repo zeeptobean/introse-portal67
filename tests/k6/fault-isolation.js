@@ -55,9 +55,9 @@ export function verifyIsolatedServices(data) {
   const results = http.get(`${BASE}/api/grades/me/results`, {
     headers: { Authorization: data.authorization },
   });
-  const docs = http.get(`${BASE}/api/affairs/document-requests`, {
+  const docs = http.get(`${BASE}/api/affairs/requests/mine`, {
     headers: { Authorization: data.authorization },
   });
   check(results, { "grades results 200": (r) => r.status === 200 });
-  check(docs, { "document requests 200": (r) => r.status === 200 });
+  check(docs, { "student requests 200": (r) => r.status === 200 });
 }

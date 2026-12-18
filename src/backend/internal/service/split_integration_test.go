@@ -290,10 +290,13 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		UPDATE academic.exams SET label = label || ' revised' WHERE id = (SELECT min(id) FROM academic.exams);
 		WITH request AS (
 			INSERT INTO affairs.document_requests (student_id, request_type, purpose)
-			VALUES (1, 'transcript', 'Contract check') RETURNING id
+			VALUES (1, 'OFFICIAL_TRANSCRIPT', 'Contract check') RETURNING id
+		), submitted AS (
+			INSERT INTO affairs.document_request_events (document_request_id, actor_id, to_status)
+			SELECT id, 1, 'SUBMITTED' FROM request
 		)
-		INSERT INTO affairs.document_request_events (document_request_id, actor_id, to_status)
-		SELECT id, 1, 'pending' FROM request;
+		INSERT INTO affairs.document_request_events (document_request_id, actor_id, from_status, to_status)
+		SELECT id, 5, 'SUBMITTED', 'UNDER_REVIEW' FROM request;
 		INSERT INTO affairs.tuition_charges (student_id, term_id, description, amount_vnd, created_by)
 		VALUES (1, 1, 'Contract fixture', 10000, 5);
 		WITH payment AS (

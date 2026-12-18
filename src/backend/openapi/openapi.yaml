@@ -60,7 +60,7 @@ tags:
   - name: grades
     description: Results and gradebooks (grades-service).
   - name: affairs
-    description: Tuition and document requests (affairs-service).
+    description: Tuition and student requests (affairs-service).
   - name: notification
     description: In-app notifications (notification-service).
   - name: ops
@@ -853,19 +853,19 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/affairs/document-requests:
+  /api/affairs/requests:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [STUDENT, AFFAIRS_STAFF]
-      operationId: listDocumentRequests
-      summary: List document requests
-      description: A student sees only their own requests; student affairs staff see all. Other roles get 403. `history` is not included.
+      x-roles: [AFFAIRS_STAFF]
+      operationId: listRequests
+      summary: List every student request
+      description: Newest first, optionally in one status. `history` and `revisions` are not included.
       parameters:
         - name: status
           in: query
           required: false
-          schema: { $ref: "#/components/schemas/DocumentStatus" }
+          schema: { $ref: "#/components/schemas/RequestStatus" }
       responses:
         "200":
           description: Requests.
@@ -873,7 +873,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: "#/components/schemas/DocumentRequest" }
+                items: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -883,73 +883,143 @@ paths:
       tags: [affairs]
       x-service: affairs
       x-roles: [STUDENT]
-      operationId: submitDocumentRequest
-      summary: Submit a document request
+      operationId: submitRequest
+      summary: Submit a request
+      description: The purpose becomes revision 1 (BR-16).
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/DocumentRequestInput" }
+            schema: { $ref: "#/components/schemas/RequestInput" }
       responses:
         "201":
-          description: Created as `pending`, with `history`.
+          description: Created as `SUBMITTED` at version 1, with `history` and `revisions`.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DocumentRequest" }
+              schema: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/affairs/document-requests/{id}:
+  /api/affairs/requests/mine:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT]
+      operationId: listMyRequests
+      summary: The caller's own requests
+      description: Newest first. `history` and `revisions` are not included.
+      responses:
+        "200":
+          description: Requests.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StudentRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/affairs/requests/queue:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [AFFAIRS_STAFF]
+      operationId: listRequestQueue
+      summary: Requests waiting for staff
+      description: "`SUBMITTED` and `UNDER_REVIEW` requests, oldest first."
+      responses:
+        "200":
+          description: Requests.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StudentRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/affairs/requests/{id}:
     parameters:
       - $ref: "#/components/parameters/IdPath"
     get:
       tags: [affairs]
       x-service: affairs
       x-roles: [STUDENT, AFFAIRS_STAFF]
-      operationId: getDocumentRequest
-      summary: A document request with its history
-      description: A student asking for another student's request gets 404.
+      operationId: getRequest
+      summary: A request with its history and revisions
+      description: A student asking for another student's request gets 403.
       responses:
         "200":
-          description: Request, with `history`.
+          description: Request, with `history` and `revisions`.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DocumentRequest" }
+              schema: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/DocumentNotFound" }
+        "404": { $ref: "#/components/responses/RequestNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    put:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT]
+      operationId: reviseRequest
+      summary: Send the information staff asked for
+      description: >-
+        Only the request's owner, and only while it is `REQUIRES_INFORMATION`. The purpose becomes the next
+        revision, earlier revisions are kept, and the request returns to `SUBMITTED` (BR-16).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RequestRevisionInput" }
+      responses:
+        "200":
+          description: Revised request, with `history` and `revisions`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudentRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RequestNotFound" }
+        "409": { $ref: "#/components/responses/RequestConflict" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
     patch:
       tags: [affairs]
       x-service: affairs
       x-roles: [AFFAIRS_STAFF]
-      operationId: decideDocumentRequest
-      summary: Approve or reject a pending request
+      operationId: reviewRequest
+      summary: Move a request through review
+      description: >-
+        Allowed changes (SM-03): `SUBMITTED` to `UNDER_REVIEW`; `UNDER_REVIEW` to `REQUIRES_INFORMATION`,
+        `APPROVED` or `REJECTED`; `APPROVED` to `COMPLETED`. `REJECTED` and `COMPLETED` are final. Each change
+        increments `version`.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/DocumentDecision" }
+            schema: { $ref: "#/components/schemas/RequestReview" }
       responses:
         "200":
-          description: Decided request, with `history`.
+          description: Request after the change, with `history` and `revisions`.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DocumentRequest" }
+              schema: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/DocumentNotFound" }
-        "409":
-          description: "`document request has already been decided`"
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/RequestNotFound" }
+        "409": { $ref: "#/components/responses/RequestConflict" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
@@ -1029,11 +1099,16 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-    DocumentNotFound:
-      description: "`document request not found`"
+    RequestNotFound:
+      description: "`request not found`"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    RequestConflict:
+      description: The request changed since the caller read it, or its state does not allow the change.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/RequestConflict" }
     InternalError:
       description: "`internal server error`"
       content:
@@ -1548,19 +1623,35 @@ components:
         note: { type: string, maxLength: 500, description: Send an empty string to clear the note. }
         status: { $ref: "#/components/schemas/PaymentStatus" }
 
-    # ------------------------------------------------------------- documents
+    # ------------------------------------------------------------- requests
 
-    DocumentType:
+    RequestType:
       type: string
-      enum: [enrollment_confirmation, transcript, other]
+      description: A code from `affairs.request_types`, the 14 request types of PA3 UI-07.
+      enum:
+        - ENROLLMENT_VERIFICATION
+        - MILITARY_POSTPONEMENT
+        - BANK_LOAN_CONFIRMATION
+        - VISA_SUPPORT_LETTER
+        - INTRODUCTION_LETTER
+        - ACHIEVEMENT_CONFIRMATION
+        - TRAINING_POINT_CONFIRMATION
+        - HEALTH_INSURANCE_CONFIRMATION
+        - OFFICIAL_TRANSCRIPT
+        - ENGLISH_CERTIFICATE
+        - IT_CERTIFICATE
+        - TUITION_EXTENSION
+        - EXAM_POSTPONEMENT
+        - OTHER
 
-    DocumentStatus:
+    RequestStatus:
       type: string
-      enum: [pending, approved, rejected]
+      description: A state of the request lifecycle SM-03.
+      enum: [SUBMITTED, UNDER_REVIEW, REQUIRES_INFORMATION, APPROVED, REJECTED, COMPLETED]
 
-    DocumentEvent:
+    RequestEvent:
       type: object
-      required: [id, actor, from_status, to_status, comment, created_at]
+      required: [id, actor, from_status, to_status, reason, created_at]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         actor:
@@ -1572,45 +1663,78 @@ components:
             role: { $ref: "#/components/schemas/Role" }
         from_status:
           oneOf:
-            - $ref: "#/components/schemas/DocumentStatus"
+            - $ref: "#/components/schemas/RequestStatus"
             - type: "null"
           description: Null for the submission event.
-        to_status: { $ref: "#/components/schemas/DocumentStatus" }
-        comment: { type: [string, "null"] }
+        to_status: { $ref: "#/components/schemas/RequestStatus" }
+        reason: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
 
-    DocumentRequest:
+    RequestRevision:
       type: object
-      required: [id, student, request_type, purpose, status, submitted_at, decided_at, decision_comment]
+      required: [revision_number, purpose, submitted_at]
+      properties:
+        revision_number: { type: integer, minimum: 1 }
+        purpose: { type: string }
+        submitted_at: { type: string, format: date-time }
+
+    StudentRequest:
+      type: object
+      required: [id, student, request_type_code, purpose, status, version, submitted_at, updated_at, staff_reason]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         student: { $ref: "#/components/schemas/StudentRef" }
-        request_type: { $ref: "#/components/schemas/DocumentType" }
-        purpose: { type: string }
-        status: { $ref: "#/components/schemas/DocumentStatus" }
+        request_type_code: { $ref: "#/components/schemas/RequestType" }
+        purpose: { type: string, description: The latest revision's purpose. }
+        status: { $ref: "#/components/schemas/RequestStatus" }
+        version: { type: integer, minimum: 1, description: Counts the request's status changes. }
         submitted_at: { type: string, format: date-time }
-        decided_at: { type: [string, "null"], format: date-time }
-        decision_comment: { type: [string, "null"] }
+        updated_at: { type: string, format: date-time, description: Time of the latest status change. }
+        staff_reason: { type: [string, "null"], description: The latest reason or question from staff. }
         history:
           type: array
           description: Present only when a single request is returned, oldest first.
-          items: { $ref: "#/components/schemas/DocumentEvent" }
+          items: { $ref: "#/components/schemas/RequestEvent" }
+        revisions:
+          type: array
+          description: Present only when a single request is returned, oldest first.
+          items: { $ref: "#/components/schemas/RequestRevision" }
 
-    DocumentRequestInput:
+    RequestInput:
       type: object
       additionalProperties: false
-      required: [request_type, purpose]
+      required: [request_type_code, purpose]
       properties:
-        request_type: { $ref: "#/components/schemas/DocumentType" }
+        request_type_code: { $ref: "#/components/schemas/RequestType" }
         purpose: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
 
-    DocumentDecision:
+    RequestRevisionInput:
       type: object
       additionalProperties: false
-      required: [status, comment]
+      required: [purpose, version]
       properties:
-        status: { type: string, enum: [approved, rejected] }
-        comment: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
+        purpose: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
+        version: { type: integer, minimum: 1, description: The version the student read. }
+
+    RequestReview:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status: { $ref: "#/components/schemas/RequestStatus" }
+        version: { type: integer, minimum: 1, description: The version the staff member reviewed. }
+        reason:
+          type: string
+          maxLength: 1000
+          description: Required for `REQUIRES_INFORMATION`, `APPROVED` and `REJECTED`. Trimmed before saving.
+
+    RequestConflict:
+      type: object
+      required: [error, status, version]
+      properties:
+        error: { type: string }
+        status: { $ref: "#/components/schemas/RequestStatus" }
+        version: { type: integer, minimum: 1 }
 
     # ---------------------------------------------------------- notification
 
@@ -1629,6 +1753,7 @@ components:
             - grades.grade.orphaned
             - affairs.document_request.submitted
             - affairs.document_request.decided
+            - affairs.document_request.status_changed
             - affairs.tuition.charge.added
             - affairs.tuition.payment.recorded
             - affairs.tuition.payment.updated

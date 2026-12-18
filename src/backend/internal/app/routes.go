@@ -113,10 +113,13 @@ func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	r.protected("PATCH /api/affairs/staff/payments/{id}", fees.UpdatePayment, auth.RoleAffairsStaff)
 
 	docs := documents.NewHandler(documents.NewService(documents.NewStore(pool)))
-	r.protected("POST /api/affairs/document-requests", docs.Submit, auth.RoleStudent)
-	r.protected("GET /api/affairs/document-requests", docs.List)
-	r.protected("GET /api/affairs/document-requests/{id}", docs.Get)
-	r.protected("PATCH /api/affairs/document-requests/{id}", docs.Decide, auth.RoleAffairsStaff)
+	r.protected("POST /api/affairs/requests", docs.Submit, auth.RoleStudent)
+	r.protected("GET /api/affairs/requests", docs.List, auth.RoleAffairsStaff)
+	r.protected("GET /api/affairs/requests/mine", docs.Mine, auth.RoleStudent)
+	r.protected("GET /api/affairs/requests/queue", docs.Queue, auth.RoleAffairsStaff)
+	r.protected("GET /api/affairs/requests/{id}", docs.Get)
+	r.protected("PUT /api/affairs/requests/{id}", docs.Revise, auth.RoleStudent)
+	r.protected("PATCH /api/affairs/requests/{id}", docs.Review, auth.RoleAffairsStaff)
 }
 
 func requestTrace(next http.Handler) http.Handler {
