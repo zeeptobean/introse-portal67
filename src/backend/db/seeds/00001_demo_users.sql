@@ -19,6 +19,10 @@ VALUES
         'QT0001', 'Do Thi Hoa', '1987-09-30', 'SYSTEM_ADMIN')
 ON CONFLICT DO NOTHING;
 
+-- Both demo students joined in 2024 on the standard track.
+UPDATE users SET program_track = 'STANDARD', cohort_year = 2024
+WHERE institutional_id IN ('24120001', '24120002') AND program_track IS NULL;
+
 -- +goose Down
 DELETE FROM users WHERE email IN (
     'student1@portal67.test', 'student2@portal67.test',

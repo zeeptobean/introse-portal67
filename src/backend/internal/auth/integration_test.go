@@ -40,8 +40,8 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 
 	var activeID, legacyID int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, is_active)
-		VALUES ('auth-active@example.test', $1, '24127001', 'Active Student', '2006-01-01', 'STUDENT', true)
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, is_active, program_track, cohort_year)
+		VALUES ('auth-active@example.test', $1, '24127001', 'Active Student', '2006-01-01', 'STUDENT', true, 'PROJECT_BASED', 2024)
 		RETURNING id`, currentHash).Scan(&activeID); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,8 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Authenticate(inactive) = %v, want ErrInactive", err)
 	}
 
-	if got, err := svc.UserByID(ctx, activeID); err != nil || got.ID != activeID {
+	if got, err := svc.UserByID(ctx, activeID); err != nil || got.ID != activeID ||
+		got.ProgramTrack == nil || *got.ProgramTrack != TrackProjectBased || got.CohortYear == nil || *got.CohortYear != 2024 {
 		t.Fatalf("UserByID(active) = (%+v, %v)", got, err)
 	}
 	if _, err := svc.UserByID(ctx, 999999); !errors.Is(err, ErrUserNotFound) {

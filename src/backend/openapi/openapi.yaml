@@ -1073,6 +1073,14 @@ components:
         full_name: { type: string }
         date_of_birth: { type: string, format: date-time }
         role: { $ref: "#/components/schemas/Role" }
+        program_track:
+          type: string
+          enum: [STANDARD, PROJECT_BASED]
+          description: Study track of a student. Absent for other roles.
+        cohort:
+          type: integer
+          examples: [2024]
+          description: Intake year of a student. Absent for other roles.
         is_active: { type: boolean }
         created_at: { type: string, format: date-time }
 

@@ -19,7 +19,12 @@ export const personSchema = z.object({
   email: z.string(),
   institutional_id: z.string().nullish(),
 });
-export const userSchema = personSchema.extend({ role: roleSchema, is_active: z.boolean() });
+export const userSchema = personSchema.extend({
+  role: roleSchema,
+  is_active: z.boolean(),
+  program_track: z.enum(["STANDARD", "PROJECT_BASED"]).optional(),
+  cohort: z.number().int().optional(),
+});
 export const actorSchema = z.object({ id: idSchema, full_name: z.string() });
 export const termSummarySchema = z.object({
   id: idSchema,

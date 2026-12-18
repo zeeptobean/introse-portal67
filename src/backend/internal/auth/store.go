@@ -12,7 +12,7 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 )
 
-const userColumns = "id, email, institutional_id, full_name, date_of_birth, role, is_active, created_at"
+const userColumns = "id, email, institutional_id, full_name, date_of_birth, role, program_track, cohort_year, is_active, created_at"
 
 // Store holds the database dependency for account and credential queries.
 type Store struct {

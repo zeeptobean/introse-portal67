@@ -32,8 +32,11 @@ type User struct {
 	FullName        string    `json:"full_name"`
 	DateOfBirth     time.Time `json:"date_of_birth"`
 	Role            Role      `json:"role"`
-	IsActive        bool      `json:"is_active"`
-	CreatedAt       time.Time `json:"created_at"`
+	// ProgramTrack and CohortYear are set for students only (BR-06, ADR-008).
+	ProgramTrack *ProgramTrack `json:"program_track,omitempty"`
+	CohortYear   *int16        `json:"cohort,omitempty"`
+	IsActive     bool          `json:"is_active"`
+	CreatedAt    time.Time     `json:"created_at"`
 }
 
 // UserUpdate holds the profile fields that may change. The institutional
@@ -42,3 +45,11 @@ type UserUpdate struct {
 	FullName    *string    `json:"full_name"`
 	DateOfBirth *time.Time `json:"date_of_birth"`
 }
+
+// ProgramTrack is the study track of a student (BR-06, ADR-008).
+type ProgramTrack string
+
+const (
+	TrackStandard     ProgramTrack = "STANDARD"
+	TrackProjectBased ProgramTrack = "PROJECT_BASED"
+)
