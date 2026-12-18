@@ -58,6 +58,22 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		t.Fatalf("registration role could read identity credentials or returned wrong error: %v", err)
 	}
 	for _, query := range []string{
+		"UPDATE request_revisions SET purpose = 'rewritten'",
+		"DELETE FROM request_revisions",
+		"UPDATE document_request_events SET comment = 'rewritten'",
+		"DELETE FROM document_request_events",
+		"TRUNCATE document_request_events",
+		"UPDATE request_types SET is_active = false",
+	} {
+		err := asRole("affairs", func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, query)
+			return err
+		})
+		if !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
+			t.Fatalf("affairs role ran %q or returned wrong error: %v", query, err)
+		}
+	}
+	for _, query := range []string{
 		"SELECT password_hash FROM identity.users LIMIT 1",
 		"SELECT 1 FROM academic.sections LIMIT 1",
 		"SELECT 1 FROM academic.outbox LIMIT 1",

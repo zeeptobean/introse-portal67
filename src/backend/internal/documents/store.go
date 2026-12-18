@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/dbx"
@@ -130,6 +131,10 @@ func (s *Store) insertRequest(ctx context.Context, tx pgx.Tx, studentID int64, i
 		INSERT INTO document_requests (student_id, request_type, purpose)
 		VALUES ($1, $2, $3)
 		RETURNING id`, studentID, in.RequestType, in.Purpose).Scan(&id)
+	var constraint *pgconn.PgError
+	if errors.As(err, &constraint) && constraint.ConstraintName == "document_requests_active_type_check" {
+		return 0, &ValidationError{Message: "request_type_code must be active"}
+	}
 	if err != nil {
 		return 0, fmt.Errorf("insert request: %w", err)
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
@@ -213,10 +214,22 @@ func TestDocumentsServiceAndHandlerLifecycle(t *testing.T) {
 	}
 
 	// The database refuses a transition SM-03 does not allow.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO document_request_events (document_request_id, actor_id, from_status, to_status)
-		VALUES ($1, $2, 'REJECTED', 'APPROVED')`, submitted.ID, staffID); err == nil {
-		t.Fatal("database accepted REJECTED -> APPROVED")
+	for _, from := range []*string{nil, new("SUBMITTED"), new("REJECTED")} {
+		_, err := pool.Exec(ctx, `
+			INSERT INTO document_request_events (document_request_id, actor_id, from_status, to_status, comment)
+			VALUES ($1, $2, $3, 'APPROVED', 'valid reason')`, submitted.ID, staffID, from)
+		var constraint *pgconn.PgError
+		if !errors.As(err, &constraint) || constraint.ConstraintName != "document_request_events_new_transition_check" {
+			t.Fatalf("database accepted or misclassified invalid history transition: %v", err)
+		}
+	}
+	if _, err := pool.Exec(ctx, "UPDATE request_types SET is_active = false WHERE code = 'OFFICIAL_TRANSCRIPT'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Submit(ctx, student1, SubmitInput{RequestType: TypeOfficialTranscript, Purpose: "Inactive type"}); err == nil {
+		t.Fatal("submitted an inactive request type")
+	} else if validation := new(ValidationError); !errors.As(err, &validation) {
+		t.Fatalf("inactive type error = %v, want a validation error", err)
 	}
 }
 
