@@ -2,8 +2,6 @@ package documents
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
 )
 
 func TestDocumentModelHelpers(t *testing.T) {
@@ -161,16 +159,13 @@ func TestDecideValidationAndAccess(t *testing.T) {
 }
 
 func TestDocumentHandlerValidationAndErrorMapping(t *testing.T) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signer, verifier := authntest.Keys(t)
 	h := NewHandler(NewService(nil))
 
 	serveAs := func(role auth.Role, userID int64, fn http.HandlerFunc, r *http.Request) *httptest.ResponseRecorder {
-		r.Header.Set(authn.IdentityHeader, authn.Sign(priv, authn.Identity{UserID: userID, Role: string(role)}, "affairs"))
+		r.Header.Set("Authorization", authntest.Bearer(t, signer, userID, string(role)))
 		w := httptest.NewRecorder()
-		auth.RequireServiceIdentity([]ed25519.PublicKey{pub}, "affairs")(fn).ServeHTTP(w, r)
+		auth.RequireAccessToken(verifier)(fn).ServeHTTP(w, r)
 		return w
 	}
 

@@ -27,10 +27,19 @@ info:
 
     ## Authentication
 
-    `POST /api/auth/login` sets an HttpOnly, Secure, SameSite=Strict cookie
-    named `session`. Send it on every other call. A missing, expired or
-    revoked session returns `401 {"error": "not logged in"}`. A route called
-    with the wrong role returns `403 {"error": "permission denied"}`.
+    Authentication is stateless (ADR-003). `POST /api/auth/login` returns an
+    RS256 JWT access token that lasts 15 minutes and an opaque refresh token
+    that lasts 7 days. Send the access token as `Authorization: Bearer <token>`
+    on every other call. The gateway and every service verify it locally.
+    Exchange the refresh token at `POST /api/auth/refresh` for a new pair
+    before the access token expires; each refresh token works once.
+
+    The access token carries `sub` (user ID), `role`, `student_id` or
+    `staff_id`, and for students `program_track` and `cohort`. A missing,
+    expired or revoked token returns `401 {"error": "not logged in"}`. Tokens
+    issued before a change to the account, and tokens of a logged-out session,
+    are refused. A route called with the wrong role returns
+    `403 {"error": "permission denied"}`.
 
     ## Ownership
 
@@ -40,10 +49,10 @@ servers:
   - url: http://127.0.0.1:8080
     description: Local Docker Compose gateway
 security:
-  - sessionCookie: []
+  - bearerAuth: []
 tags:
   - name: identity
-    description: Login, session and user lookup (identity-service).
+    description: Login, tokens and user lookup (identity-service).
   - name: academic
     description: Terms and lecturer teaching load (academic-service).
   - name: registration
@@ -114,7 +123,7 @@ paths:
         Users sign in with their institutional identifier: the student ID
         (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
         outer whitespace and converting it to upper case.
-        On success, sets a fresh `session` cookie and returns the user.
+        On success, returns a new access and refresh token and the user.
         Limits: 30 attempts per client IP and 5 failed attempts per identifier
         in a 15-minute window. A successful login clears the identifier counter.
       security: []
@@ -127,12 +136,11 @@ paths:
         "200":
           description: Logged in.
           headers:
-            Set-Cookie:
-              description: "`session=<token>; Path=/; HttpOnly; Secure; SameSite=Strict`"
-              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/TokenPair" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
           description: "`invalid student/staff ID or password`"
@@ -156,16 +164,59 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
+  /api/auth/refresh:
+    post:
+      tags: [identity]
+      x-service: identity
+      operationId: refreshTokens
+      summary: Exchange a refresh token for new tokens
+      description: |
+        Each refresh token works once and is replaced by the one returned.
+        The new refresh token expires with the first one of the login, 7 days
+        after it. A used refresh token presented again more than 30 seconds
+        later revokes every token of the login.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "200":
+          description: New tokens.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: "`invalid or expired refresh token`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
   /api/auth/logout:
     post:
       tags: [identity]
       x-service: identity
       operationId: logout
       summary: Log out
-      description: Destroys the session. The gateway also revokes its cached copy.
+      description: |
+        Revokes the refresh token in the body, or every refresh token of the
+        user when the body is empty. The gateway refuses the access token from
+        now on.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
       responses:
         "200":
-          description: Logged out. The `session` cookie is cleared.
+          description: Logged out.
           content:
             application/json:
               schema:
@@ -926,11 +977,11 @@ paths:
 
 components:
   securitySchemes:
-    sessionCookie:
-      type: apiKey
-      in: cookie
-      name: session
-      description: Opaque session token set by `POST /api/auth/login`.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256 access token from `POST /api/auth/login` or `POST /api/auth/refresh`. It expires after 15 minutes.
 
   parameters:
     IdPath:
@@ -1060,6 +1111,24 @@ components:
           description: Student ID (MSSV) or staff ID (MSCB).
           examples: ["24120001", "GV0001"]
         password: { type: string, minLength: 1 }
+
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string, minLength: 1 }
+
+    TokenPair:
+      type: object
+      required: [access_token, token_type, expires_in, refresh_token, refresh_expires_in, user]
+      properties:
+        access_token: { type: string, description: RS256 JWT. }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds until the access token expires., examples: [900] }
+        refresh_token: { type: string, description: Opaque token for `POST /api/auth/refresh`. }
+        refresh_expires_in: { type: integer, description: Seconds until the refresh token expires. }
+        user: { $ref: "#/components/schemas/User" }
 
     User:
       type: object

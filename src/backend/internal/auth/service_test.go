@@ -3,16 +3,18 @@ package auth
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
+
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
 )
 
 func TestNormalizeIdentifier(t *testing.T) {
@@ -108,13 +110,20 @@ func TestUserContextAndMiddleware(t *testing.T) {
 		t.Fatalf("RequireRole(allowed role) status = %d, want 200", w.Code)
 	}
 
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
+	signer, verifier := authntest.Keys(t)
+	other, _ := authntest.Keys(t)
+	expired := *signer
+	expired.Now = func() time.Time { return time.Now().Add(-authn.AccessTTL - time.Second) }
+	sign := func(s *authn.Signer, subject, role string) string {
+		token, _, err := s.Sign(authn.Claims{RegisteredClaims: jwt.RegisteredClaims{Subject: subject}, Role: role, StaffID: "GV0001"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "Bearer " + token
 	}
-	svcMW := RequireServiceIdentity([]ed25519.PublicKey{pub}, "academics")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svcMW := RequireAccessToken(verifier)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cu, ok := UserFromContext(r.Context())
-		if !ok || cu.ID != 11 || cu.Role != RoleLecturer || !cu.IsActive {
+		if !ok || cu.ID != 11 || cu.Role != RoleLecturer || !cu.IsActive || cu.InstitutionalID != "GV0001" {
 			t.Errorf("unexpected context user: %+v ok=%v", cu, ok)
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -126,16 +135,18 @@ func TestUserContextAndMiddleware(t *testing.T) {
 		want  int
 	}{
 		{"missing header", "", http.StatusUnauthorized},
-		{"wrong audience", authn.Sign(priv, authn.Identity{UserID: 11, Role: string(RoleLecturer)}, "affairs"), http.StatusUnauthorized},
-		{"non-positive user id", authn.Sign(priv, authn.Identity{UserID: 0, Role: string(RoleLecturer)}, "academics"), http.StatusUnauthorized},
-		{"invalid role", authn.Sign(priv, authn.Identity{UserID: 11, Role: "staff"}, "academics"), http.StatusUnauthorized},
-		{"valid token", authn.Sign(priv, authn.Identity{UserID: 11, Role: string(RoleLecturer)}, "academics"), http.StatusNoContent},
+		{"other key", sign(other, "11", string(RoleLecturer)), http.StatusUnauthorized},
+		{"expired", sign(&expired, "11", string(RoleLecturer)), http.StatusUnauthorized},
+		{"not bearer", strings.TrimPrefix(sign(signer, "11", string(RoleLecturer)), "Bearer "), http.StatusUnauthorized},
+		{"non-positive user id", sign(signer, "0", string(RoleLecturer)), http.StatusUnauthorized},
+		{"invalid role", sign(signer, "11", "staff"), http.StatusUnauthorized},
+		{"valid token", sign(signer, "11", string(RoleLecturer)), http.StatusNoContent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
 			if tc.token != "" {
-				r.Header.Set(authn.IdentityHeader, tc.token)
+				r.Header.Set("Authorization", tc.token)
 			}
 			svcMW.ServeHTTP(w, r)
 			if w.Code != tc.want {
@@ -146,7 +157,7 @@ func TestUserContextAndMiddleware(t *testing.T) {
 }
 
 func TestHandlerValidationAndRateLimits(t *testing.T) {
-	h := NewHandler(nil, nil)
+	h := testHandler(t)
 
 	r := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
 	r.RemoteAddr = "198.51.100.1:4321"
@@ -212,7 +223,7 @@ func TestHandlerValidationAndRateLimits(t *testing.T) {
 	}
 
 	// Exhaust IP limiter on a fresh handler and confirm 429.
-	ipHandler := NewHandler(nil, nil)
+	ipHandler := testHandler(t)
 	for range loginAttemptsPerIP {
 		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString("{bad"))
 		req.RemoteAddr = "203.0.113.9:1234"
@@ -238,4 +249,14 @@ func TestRoleValid(t *testing.T) {
 			t.Errorf("Role(%q).Valid() = true, want false", role)
 		}
 	}
+}
+
+func testHandler(t *testing.T) *Handler {
+	t.Helper()
+	signer, _ := authntest.Keys(t)
+	h, err := NewHandler(NewService(nil), signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
 }

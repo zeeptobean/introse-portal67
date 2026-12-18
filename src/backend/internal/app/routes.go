@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/ed25519"
 	"net/http"
 	"net/netip"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/documents"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/server"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/routing"
@@ -19,9 +19,11 @@ import (
 )
 
 // NewHandler wires the legacy single-process entry point.
-func NewHandler(pool *pgxpool.Pool, trustedProxies []netip.Prefix, pingRedis func(context.Context) error) http.Handler {
-	sessions := newSessionManager(pool)
-	identity := auth.NewHandler(auth.NewService(auth.NewStore(pool)), sessions)
+func NewHandler(pool *pgxpool.Pool, trustedProxies []netip.Prefix, signer *authn.Signer, pingRedis func(context.Context) error) (http.Handler, error) {
+	identity, err := auth.NewHandler(auth.NewService(auth.NewStore(pool)), signer)
+	if err != nil {
+		return nil, err
+	}
 	mux := http.NewServeMux()
 	checks := []func(context.Context) error{pool.Ping}
 	if pingRedis != nil {
@@ -35,13 +37,13 @@ func NewHandler(pool *pgxpool.Pool, trustedProxies []netip.Prefix, pingRedis fun
 	routes.mountGrades(academic)
 	routes.mountRegistration(academic)
 	routes.mountAffairs(pool)
-	return auth.TrustClientIP(trustedProxies, sessions.LoadAndSave(requestTrace(mux)))
+	return auth.TrustClientIP(trustedProxies, requestTrace(mux)), nil
 }
 
-func NewDomainHandler(service string, pool *pgxpool.Pool, keys []ed25519.PublicKey, checks ...func(context.Context) error) http.Handler {
+func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifier, checks ...func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	server.HealthRoutes(mux, append([]func(context.Context) error{pool.Ping}, checks...)...)
-	routes := serviceRoutes{mux, auth.RequireServiceIdentity(keys, service)}
+	routes := serviceRoutes{mux, auth.RequireAccessToken(verifier)}
 	switch service {
 	case routing.Academic:
 		routes.mountAcademic(academics.NewHandler(academics.NewService(academics.NewStore(pool))))
@@ -72,6 +74,7 @@ func (r serviceRoutes) protected(pattern string, handler http.HandlerFunc, role 
 
 func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 	r.mux.HandleFunc("POST /api/auth/login", h.Login)
+	r.mux.HandleFunc("POST /api/auth/refresh", h.Refresh)
 	r.protected("POST /api/auth/logout", h.Logout)
 	r.protected("GET /api/auth/me", h.Me)
 	r.protected("GET /api/auth/staff/students", h.ListStudents, auth.RoleAcademicStaff, auth.RoleAffairsStaff)

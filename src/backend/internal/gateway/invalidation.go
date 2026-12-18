@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 )
 
@@ -20,11 +18,17 @@ func userVersionKey(prefix string, id int64) string {
 	return fmt.Sprintf("%s:sess-user-version:%d", prefix, id)
 }
 
-func (g *Gateway) versionCurrent(ctx context.Context, session authn.Session) bool {
-	call, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
-	defer cancel()
-	version, err := g.cache.Get(call, userVersionKey(g.prefix, session.UserID)).Int64()
-	return errors.Is(err, redis.Nil) || (err == nil && version <= session.Version)
+// versionCurrent reports whether a token issued at the given user version is
+// as new as the latest directory event of the user.
+func (g *Gateway) versionCurrent(ctx context.Context, userID, version int64) (bool, error) {
+	latest, err := g.cache.Get(ctx, userVersionKey(g.prefix, userID)).Int64()
+	if errors.Is(err, redis.Nil) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return latest <= version, nil
 }
 
 var advanceUserVersion = redis.NewScript(`

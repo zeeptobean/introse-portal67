@@ -21,7 +21,7 @@ import (
 func main() { server.Main("gateway", run) }
 
 func run(ctx context.Context) error {
-	key, err := authn.ParseSigningKey(os.Getenv("IDENTITY_SIGNING_KEY"))
+	verifier, err := authn.ParseVerificationKeys(os.Getenv("JWT_PUBLIC_KEYS"))
 	if err != nil {
 		return err
 	}
@@ -59,7 +59,7 @@ func run(ctx context.Context) error {
 	for service := range routing.Routes {
 		endpoints[service] = os.Getenv(strings.ToUpper(service) + "_URL")
 	}
-	handler, err := gateway.New(key, endpoints, trusted, cache, os.Getenv("REDIS_KEY_PREFIX"))
+	handler, err := gateway.New(verifier, endpoints, trusted, cache, os.Getenv("REDIS_KEY_PREFIX"))
 	if err != nil {
 		return err
 	}

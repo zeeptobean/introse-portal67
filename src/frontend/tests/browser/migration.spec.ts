@@ -19,7 +19,7 @@ async function logout(page: Page) {
   await expect(page).toHaveURL(/\/sign-in$/);
 }
 
-test("SSR works without JavaScript; session cookies rotate and unauthorized actions fail closed", async ({
+test("SSR works without JavaScript; token cookies rotate and unauthorized actions fail closed", async ({
   browser,
   baseURL,
 }) => {
@@ -27,8 +27,11 @@ test("SSR works without JavaScript; session cookies rotate and unauthorized acti
   const page = await context.newPage();
   await login(page);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
-  const session = (await context.cookies()).find((c) => c.name === "session");
-  expect(session).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict" });
+  const tokenCookie = async (name: string) =>
+    (await context.cookies()).find((c) => c.name === name);
+  const access = await tokenCookie("portal67-access");
+  for (const cookie of [access, await tokenCookie("portal67-refresh")])
+    expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict" });
   const forbidden = await context.request.post("/staff/documents/4", {
     form: { status: "approved", comment: "Unauthorized test" },
     headers: { Origin: baseURL! },
@@ -37,11 +40,15 @@ test("SSR works without JavaScript; session cookies rotate and unauthorized acti
   await page.goto("/student/results");
   await expect(page.getByRole("heading", { name: "Course results" })).toBeVisible();
   await logout(page);
-  expect((await context.cookies()).find((c) => c.name === "session")).toBeUndefined();
+  expect(await tokenCookie("portal67-access")).toBeUndefined();
+  expect(await tokenCookie("portal67-refresh")).toBeUndefined();
   await login(page);
-  expect((await context.cookies()).find((c) => c.name === "session")?.value).not.toBe(
-    session?.value,
-  );
+  expect((await tokenCookie("portal67-access"))?.value).not.toBe(access?.value);
+  // Without an access token, the refresh token signs the user back in.
+  await context.clearCookies({ name: "portal67-access" });
+  await page.goto("/student/results");
+  await expect(page.getByRole("heading", { name: "Course results" })).toBeVisible();
+  expect(await tokenCookie("portal67-access")).toBeDefined();
   await context.close();
 });
 

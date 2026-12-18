@@ -13,9 +13,10 @@ import (
 const scalarScript = `<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.86.0/dist/browser/standalone.js"` +
 	` integrity="sha384-DDYmo68w/RBJryxXYCoQr5OIiFWIGLhHWzsjZz2xGigSXM23B62MTB0fSkQdfOsU" crossorigin="anonymous"></script>`
 
-// The reference sends requests to the page's own origin, so the session cookie
-// set by "POST /api/auth/login" is reused for every later call. proxyUrl is
-// left unset so no request leaves the browser for a third party.
+// The reference sends requests to the page's own origin. Paste the
+// access_token from "POST /api/auth/login" into its Bearer authentication to
+// call protected routes. proxyUrl is left unset so no request leaves the
+// browser for a third party.
 const docsPage = `<!doctype html>
 <html lang="en">
 <head>

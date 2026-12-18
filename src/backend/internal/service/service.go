@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"net/http"
@@ -52,10 +53,6 @@ func run(ctx context.Context, kind, defaultPort string) error {
 	if cfg.RedisURL == "" {
 		return errors.New("REDIS_URL is required for split services")
 	}
-	keys, err := authn.ParseVerificationKeys(os.Getenv("IDENTITY_PUBLIC_KEYS"))
-	if err != nil {
-		return err
-	}
 	pool, err := OpenDB(ctx, cfg.DatabaseURL, kind)
 	if err != nil {
 		return err
@@ -75,9 +72,29 @@ func run(ctx context.Context, kind, defaultPort string) error {
 		}
 		defer client.Close()
 		limiter := redisx.LoginLimiter{Client: client, Prefix: cfg.RedisKeyPrefix}
-		handler = app.NewIdentityHandler(pool, cfg.TrustedProxyCIDRs, keys, limiter, checks...)
+		signer, err := authn.ParseSigningKey(os.Getenv("JWT_SIGNING_KEY"))
+		if err != nil {
+			return err
+		}
+		// Older public keys keep tokens valid while the signing key rotates.
+		var older []*rsa.PublicKey
+		if raw := os.Getenv("JWT_PUBLIC_KEYS"); raw != "" {
+			verifier, err := authn.ParseVerificationKeys(raw)
+			if err != nil {
+				return err
+			}
+			older = verifier.Keys()
+		}
+		handler, err = app.NewIdentityHandler(pool, cfg.TrustedProxyCIDRs, signer, older, limiter, checks...)
+		if err != nil {
+			return err
+		}
 	} else {
-		handler = app.NewDomainHandler(kind, pool, keys, checks...)
+		verifier, err := authn.ParseVerificationKeys(os.Getenv("JWT_PUBLIC_KEYS"))
+		if err != nil {
+			return err
+		}
+		handler = app.NewDomainHandler(kind, pool, verifier, checks...)
 	}
 
 	workerCtx, stop := context.WithCancel(ctx)

@@ -3,8 +3,6 @@ package academics
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -22,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 )
 
@@ -311,16 +309,13 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signer, verifier := authntest.Keys(t)
 	svc := NewService(NewStore(pool))
 	h := NewHandler(svc)
 	serveAs := func(role auth.Role, uid int64, fn http.HandlerFunc, r *http.Request) *httptest.ResponseRecorder {
-		r.Header.Set(authn.IdentityHeader, authn.Sign(priv, authn.Identity{UserID: uid, Role: string(role)}, "academics"))
+		r.Header.Set("Authorization", authntest.Bearer(t, signer, uid, string(role)))
 		w := httptest.NewRecorder()
-		auth.RequireServiceIdentity([]ed25519.PublicKey{pub}, "academics")(fn).ServeHTTP(w, r)
+		auth.RequireAccessToken(verifier)(fn).ServeHTTP(w, r)
 		return w
 	}
 

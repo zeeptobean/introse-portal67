@@ -30,7 +30,7 @@ To override defaults, copy [`.env.example`](.env.example) to `src/frontend/.env`
 - **Local dev server** — `BACKEND_URL` defaults to `http://127.0.0.1:8080`. Change it if you publish the gateway on another port. Use an HTTP(S) origin without credentials, a path or a query.
 - **Full Compose stack** — [the frontend service](compose.full.yaml) uses `http://gateway:8080` internally. `FRONTEND_PORT` defaults to `3000` and `FRONTEND_ORIGIN` defaults to `http://127.0.0.1:<port>`. Rebuild from the root after changing either. The browser origin must match the build.
 
-Browser forms submit to SvelteKit actions, which validate input and call Go. The Go session remains authoritative. SvelteKit forwards only the `session` cookie and relays rotation and expiry as HttpOnly, Secure, SameSite=Strict. Use `localhost` for local development and HTTPS for deployment.
+Browser forms submit to SvelteKit actions, which validate input and call Go. Go issues a 15-minute JWT access token and a 7-day refresh token. SvelteKit keeps them in the HttpOnly, Secure, SameSite=Strict cookies `portal67-access` and `portal67-refresh`, sends the access token to Go as a Bearer header, and refreshes it once per request when Go answers 401. Page data never contains either token. Use `localhost` for local development and HTTPS for deployment.
 
 For per-client login rate limits, set `GATEWAY_TRUSTED_PROXY_CIDRS` in the backend Compose configuration to the immediate SvelteKit server addresses. For a gateway running directly on the host, use `TRUSTED_PROXY_CIDRS`. SvelteKit overwrites `X-Forwarded-For`. Go ignores this header from untrusted peers or when it contains multiple addresses.
 

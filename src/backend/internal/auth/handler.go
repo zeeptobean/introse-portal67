@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"crypto/rsa"
 	"errors"
+	"io"
 	"log/slog"
 	"math"
 	"net"
@@ -11,13 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexedwards/scs/v2"
-	"github.com/jackc/pgx/v5"
-
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/httpx"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 )
-
-const sessionUserIDKey = "userID"
 
 // Login attempts are limited per client IP and per institutional identifier.
 // Successful logins clear the identifier's counter but still count against
@@ -28,10 +26,12 @@ const (
 	loginAttemptsPerIdentifier = 5
 )
 
-// Handler exposes HTTP endpoints for login, logout, and account identity.
+// Handler exposes HTTP endpoints for login, token refresh, logout, and
+// account identity.
 type Handler struct {
 	service            *Service
-	sessions           *scs.SessionManager
+	tokens             *Tokens
+	verifier           *authn.Verifier
 	loginByIP          *limiter
 	loginByIdentifier  *limiter
 	SharedLoginLimiter SharedLoginLimiter
@@ -42,13 +42,20 @@ type SharedLoginLimiter interface {
 	Reset(ctx context.Context, bucket, key string)
 }
 
-func NewHandler(service *Service, sessions *scs.SessionManager) *Handler {
+// NewHandler issues access tokens with signer. Its protected endpoints accept
+// tokens of signer and of any older keys still being rotated out.
+func NewHandler(service *Service, signer *authn.Signer, olderKeys ...*rsa.PublicKey) (*Handler, error) {
+	verifier, err := authn.NewVerifier(append([]*rsa.PublicKey{signer.PublicKey()}, olderKeys...)...)
+	if err != nil {
+		return nil, err
+	}
 	return &Handler{
 		service:           service,
-		sessions:          sessions,
+		tokens:            NewTokens(service.store, signer),
+		verifier:          verifier,
 		loginByIP:         newLimiter(loginAttemptsPerIP, loginWindow),
 		loginByIdentifier: newLimiter(loginAttemptsPerIdentifier, loginWindow),
-	}
+	}, nil
 }
 
 type loginRequest struct {
@@ -96,14 +103,13 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		h.SharedLoginLimiter.Reset(ctx, "identifier", identifierKey)
 	}
 
-	// A fresh token on privilege change prevents session fixation.
-	if err := h.sessions.RenewToken(ctx); err != nil {
-		slog.ErrorContext(ctx, "renew session token", "error", err)
+	pair, err := h.tokens.Login(ctx, u.ID)
+	if err != nil {
+		slog.ErrorContext(ctx, "issue tokens", "error", err)
 		httpx.InternalError(w)
 		return
 	}
-	h.sessions.Put(ctx, sessionUserIDKey, u.ID)
-	httpx.WriteJSON(w, http.StatusOK, u)
+	writeTokens(w, pair)
 }
 
 func (h *Handler) allowLogin(ctx context.Context, bucket, key string, limit int, local *limiter) (bool, time.Duration) {
@@ -116,25 +122,34 @@ func (h *Handler) allowLogin(ctx context.Context, bucket, key string, limit int,
 	return local.allow(key)
 }
 
-func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
+type refreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+// Refresh exchanges a refresh token for a new access and refresh token.
+func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	id := h.sessions.GetInt64(ctx, sessionUserIDKey)
-	if id == 0 {
-		httpx.NotLoggedIn(w)
+	var in refreshRequest
+	if err := httpx.DecodeJSON(w, r, &in); err != nil {
+		httpx.BadRequest(w, "invalid JSON body")
 		return
 	}
-	session, err := h.service.store.session(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.NotLoggedIn(w)
+	pair, err := h.tokens.Refresh(ctx, in.RefreshToken)
+	if errors.Is(err, ErrInvalidRefreshToken) {
+		httpx.Error(w, http.StatusUnauthorized, err.Error())
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(ctx, "resolve session user", "error", err)
+		slog.ErrorContext(ctx, "refresh tokens", "error", err)
 		httpx.InternalError(w)
 		return
 	}
-	session.ExpiresAt = h.sessions.Deadline(ctx)
-	httpx.WriteJSON(w, http.StatusOK, session)
+	writeTokens(w, pair)
+}
+
+func writeTokens(w http.ResponseWriter, pair TokenPair) {
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, pair)
 }
 
 // ClientIP uses a verified proxy address when TrustClientIP supplied one;
@@ -155,9 +170,24 @@ func tooManyAttempts(w http.ResponseWriter, retry time.Duration) {
 	httpx.Error(w, http.StatusTooManyRequests, "too many login attempts; try again later")
 }
 
+// Logout revokes the refresh token in the body, or every refresh token of
+// the user when there is none. The gateway also refuses the access token
+// until it expires.
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
-	if err := h.sessions.Destroy(r.Context()); err != nil {
-		slog.ErrorContext(r.Context(), "destroy session", "error", err)
+	ctx := r.Context()
+	u, ok := UserFromContext(ctx)
+	if !ok {
+		httpx.NotLoggedIn(w)
+		return
+	}
+	var in refreshRequest
+	// The body is optional.
+	if err := httpx.DecodeJSON(w, r, &in); err != nil && !errors.Is(err, io.EOF) {
+		httpx.BadRequest(w, "invalid JSON body")
+		return
+	}
+	if err := h.tokens.Revoke(ctx, u.ID, in.RefreshToken); err != nil {
+		slog.ErrorContext(ctx, "revoke refresh tokens", "error", err)
 		httpx.InternalError(w)
 		return
 	}

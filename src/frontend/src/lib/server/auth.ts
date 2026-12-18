@@ -1,13 +1,13 @@
 import { error, redirect, type RequestEvent } from "@sveltejs/kit";
-import { ApiError } from "#lib/server/client.ts";
+import { ApiError, clearTokens, hasTokens } from "#lib/server/client.ts";
 import type { Area, User } from "#lib/schemas/shared.ts";
 import { roleArea, roleHome } from "#lib/domain.ts";
 export async function currentUser(event: RequestEvent): Promise<User | null> {
-  if (!event.cookies.get("session")) return null;
+  if (!hasTokens(event.cookies)) return null;
   if (!event.locals.userPromise)
     event.locals.userPromise = event.locals.api.me().catch((err) => {
       if (err instanceof ApiError && err.status === 401) {
-        event.cookies.delete("session", { path: "/" });
+        clearTokens(event.cookies);
         return null;
       }
       throw err;

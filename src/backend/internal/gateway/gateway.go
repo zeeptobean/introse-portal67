@@ -2,12 +2,8 @@ package gateway
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
@@ -27,22 +23,19 @@ import (
 )
 
 type Gateway struct {
-	key      ed25519.PrivateKey
-	identity *url.URL
+	verifier *authn.Verifier
 	client   *http.Client
 	cache    *redis.Client
 	prefix   string
 }
 
-func New(key ed25519.PrivateKey, endpoints map[string]string, trusted []netip.Prefix, cache *redis.Client, prefix string) (http.Handler, error) {
-	identity, err := parseOrigin(endpoints[routing.Identity])
-	if err != nil {
-		return nil, fmt.Errorf("IDENTITY_URL: %w", err)
-	}
+// New routes requests to the services. Every route except login and refresh
+// needs an access token that verifier accepts.
+func New(verifier *authn.Verifier, endpoints map[string]string, trusted []netip.Prefix, cache *redis.Client, prefix string) (http.Handler, error) {
 	if prefix == "" {
 		prefix = "p67"
 	}
-	g := &Gateway{key: key, identity: identity, cache: cache, prefix: prefix, client: &http.Client{
+	g := &Gateway{verifier: verifier, cache: cache, prefix: prefix, client: &http.Client{
 		Timeout:       3 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
@@ -55,18 +48,19 @@ func New(key ed25519.PrivateKey, endpoints map[string]string, trusted []netip.Pr
 			return nil, fmt.Errorf("%s upstream: %w", service, err)
 		}
 		upstreams[upstream] = target
-		proxy := g.proxy(target, service == routing.Identity)
-		var handler http.Handler = proxy
-		if service != routing.Identity {
-			handler = g.authenticate(service, proxy)
-		}
+		proxy := g.proxy(target)
+		protected := g.authenticate(proxy)
 		for _, route := range routes {
-			mux.Handle(route, handler)
+			if routing.Public[route] {
+				mux.Handle(route, proxy)
+			} else {
+				mux.Handle(route, protected)
+			}
 		}
 	}
 	server.HealthRoutes(mux, func(ctx context.Context) error {
 		for _, upstream := range upstreams {
-			resp, err := g.request(ctx, http.MethodGet, upstream, "/api/ready", "", "")
+			resp, err := g.request(ctx, upstream, "/api/ready")
 			if err != nil {
 				return err
 			}
@@ -82,7 +76,6 @@ func New(key ed25519.PrivateKey, endpoints map[string]string, trusted []netip.Pr
 	})
 	allowedOrigins := parseAllowedOrigins(os.Getenv("CORS_ALLOWED_ORIGINS"))
 	return auth.TrustClientIP(trusted, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Del(authn.IdentityHeader)
 		if len(r.Header.Get("X-Request-ID")) == 0 || len(r.Header.Get("X-Request-ID")) > 128 {
 			r.Header.Set("X-Request-ID", uuid.NewString())
 		}
@@ -149,7 +142,7 @@ func parseOrigin(raw string) (*url.URL, error) {
 	return target, nil
 }
 
-func (g *Gateway) proxy(target *url.URL, identity bool) *httputil.ReverseProxy {
+func (g *Gateway) proxy(target *url.URL) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(request *httputil.ProxyRequest) {
 			request.SetURL(target)
@@ -157,12 +150,14 @@ func (g *Gateway) proxy(target *url.URL, identity bool) *httputil.ReverseProxy {
 		},
 		ModifyResponse: func(response *http.Response) error {
 			r := response.Request
-			if identity && g.cache != nil && r.URL.Path == "/api/auth/logout" && response.StatusCode == http.StatusOK {
-				if cookie, err := r.Cookie("session"); err == nil {
-					ctx, cancel := context.WithTimeout(r.Context(), 300*time.Millisecond)
-					defer cancel()
-					// A tombstone also blocks cache fills racing with the logout.
-					_ = g.cache.Set(ctx, g.sessionKey(cookie.Value), "revoked", time.Minute).Err()
+			claims, ok := r.Context().Value(claimsKey{}).(authn.Claims)
+			if ok && g.cache != nil && r.URL.Path == "/api/auth/logout" && response.StatusCode == http.StatusOK {
+				// The access token stays valid until it expires, so the
+				// gateway refuses it from now on.
+				ctx, cancel := context.WithTimeout(r.Context(), 300*time.Millisecond)
+				defer cancel()
+				if err := g.cache.Set(ctx, g.revokedKey(claims.ID), "1", time.Until(claims.ExpiresAt.Time)+time.Second).Err(); err != nil {
+					return fmt.Errorf("deny logged-out access token: %w", err)
 				}
 			}
 			return nil
@@ -173,88 +168,55 @@ func (g *Gateway) proxy(target *url.URL, identity bool) *httputil.ReverseProxy {
 	}
 }
 
-func (g *Gateway) authenticate(service string, next http.Handler) http.Handler {
+type claimsKey struct{}
+
+// authenticate verifies the access token locally (ADR-003) and refuses tokens
+// of logged-out sessions or issued before the latest change to the account.
+// Services verify the token again; the Cookie header never reaches them.
+func (g *Gateway) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie("session")
+		claims, err := g.verifier.Verify(authn.BearerToken(r.Header.Get("Authorization")))
 		if err != nil {
 			httpx.NotLoggedIn(w)
 			return
 		}
-		session, err := g.resolve(r.Context(), cookie)
-		if errors.Is(err, errNoSession) {
-			httpx.NotLoggedIn(w)
-			return
-		}
-		if err != nil {
-			httpx.Error(w, http.StatusBadGateway, "identity unavailable")
-			return
+		if g.cache != nil {
+			current, err := g.tokenCurrent(r.Context(), claims)
+			if err != nil {
+				httpx.Error(w, http.StatusServiceUnavailable, "token revocation check unavailable")
+				return
+			}
+			if !current {
+				httpx.NotLoggedIn(w)
+				return
+			}
 		}
 		r.Header.Del("Cookie")
-		r.Header.Set(authn.IdentityHeader, authn.Sign(g.key, session.Identity, service))
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey{}, claims)))
 	})
 }
 
-var errNoSession = errors.New("session absent or expired")
-
-func (g *Gateway) resolve(ctx context.Context, cookie *http.Cookie) (authn.Session, error) {
-	var session authn.Session
-	key := g.sessionKey(cookie.Value)
-	if g.cache != nil {
-		cacheCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
-		value, err := g.cache.Get(cacheCtx, key).Result()
-		cancel()
-		if err == nil {
-			if value == "revoked" {
-				return session, errNoSession
-			}
-			if json.Unmarshal([]byte(value), &session) == nil && time.Now().Before(session.ExpiresAt) &&
-				g.versionCurrent(ctx, session) {
-				return session, nil
-			}
-		}
-	}
-	proof := authn.Sign(g.key, authn.Identity{Role: "gateway"}, routing.Identity)
-	response, err := g.request(ctx, http.MethodPost, g.identity, "/internal/sessions/resolve", cookie.String(), proof)
+func (g *Gateway) tokenCurrent(ctx context.Context, claims authn.Claims) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	revoked, err := g.cache.Exists(ctx, g.revokedKey(claims.ID)).Result()
 	if err != nil {
-		return session, err
+		return false, err
 	}
-	defer response.Body.Close()
-	if response.StatusCode == http.StatusUnauthorized {
-		return session, errNoSession
+	if revoked > 0 {
+		return false, nil
 	}
-	if response.StatusCode != http.StatusOK {
-		return session, errors.New("identity did not resolve session")
-	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&session); err != nil {
-		return session, err
-	}
-	ttl := min(time.Until(session.ExpiresAt), 30*time.Second)
-	if ttl <= 0 || session.UserID <= 0 {
-		return session, errNoSession
-	}
-	if g.cache != nil {
-		value, _ := json.Marshal(session)
-		cacheCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
-		defer cancel()
-		_ = g.cache.SetNX(cacheCtx, key, value, ttl).Err()
-	}
-	return session, nil
+	return g.versionCurrent(ctx, claims.UserID(), claims.Version)
 }
 
-func (g *Gateway) request(ctx context.Context, method string, base *url.URL, path, cookie, proof string) (*http.Response, error) {
-	target := base.JoinPath(path)
-	r, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
+func (g *Gateway) request(ctx context.Context, base *url.URL, path string) (*http.Response, error) {
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, base.JoinPath(path).String(), nil)
 	if err != nil {
 		return nil, err
-	}
-	if cookie != "" {
-		r.Header.Set("Cookie", cookie)
-		r.Header.Set(authn.IdentityHeader, proof)
 	}
 	return g.client.Do(r)
 }
 
-func (g *Gateway) sessionKey(token string) string {
-	return fmt.Sprintf("%s:sess:%x", g.prefix, sha256.Sum256([]byte(token)))
+func (g *Gateway) revokedKey(jti string) string {
+	return fmt.Sprintf("%s:jwt-revoked:%s", g.prefix, jti)
 }

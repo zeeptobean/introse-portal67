@@ -14,6 +14,7 @@ import (
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/app"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/config"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events/redisbroker"
 )
@@ -38,6 +39,11 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 
+	signer, err := apiSigner()
+	if err != nil {
+		return err
+	}
+
 	var pingRedis func(context.Context) error
 	if cfg.RedisURL != "" {
 		broker, err := redisbroker.Open(cfg.RedisURL, cfg.RedisKeyPrefix)
@@ -58,9 +64,13 @@ func run(ctx context.Context) error {
 		}()
 	}
 
+	handler, err := app.NewHandler(pool, cfg.TrustedProxyCIDRs, signer, pingRedis)
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr:              cfg.APIAddr,
-		Handler:           app.NewHandler(pool, cfg.TrustedProxyCIDRs, pingRedis),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -84,4 +94,18 @@ func run(ctx context.Context) error {
 		}
 		return nil
 	}
+}
+
+// apiSigner reads JWT_SIGNING_KEY. Without one, the API signs with a key that
+// lasts until it stops, which logs everyone out on restart.
+func apiSigner() (*authn.Signer, error) {
+	if raw := os.Getenv("JWT_SIGNING_KEY"); raw != "" {
+		return authn.ParseSigningKey(raw)
+	}
+	slog.Warn("JWT_SIGNING_KEY is not set; access tokens will not survive a restart")
+	signing, _, err := authn.GenerateKeys()
+	if err != nil {
+		return nil, err
+	}
+	return authn.ParseSigningKey(signing)
 }

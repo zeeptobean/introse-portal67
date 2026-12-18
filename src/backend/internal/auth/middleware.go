@@ -1,61 +1,72 @@
 package auth
 
 import (
-	"crypto/ed25519"
 	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/httpx"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 )
 
-func RequireServiceIdentity(keys []ed25519.PublicKey, audience string) func(http.Handler) http.Handler {
+// RequireAccessToken authenticates a request by its Bearer access token
+// alone (ADR-003): the user comes from the token's claims, without a call to
+// identity. The gateway has already refused tokens of logged-out sessions and
+// changed accounts.
+func RequireAccessToken(verifier *authn.Verifier) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			identity, err := authn.Verify(keys, r.Header.Get(authn.IdentityHeader), audience)
-			role := Role(identity.Role)
-			if err != nil || identity.UserID <= 0 || !role.Valid() {
+			claims, err := verifier.Verify(authn.BearerToken(r.Header.Get("Authorization")))
+			role := Role(claims.Role)
+			if err != nil || !role.Valid() {
 				httpx.NotLoggedIn(w)
 				return
 			}
-			user := User{ID: identity.UserID, Role: role, IsActive: true}
+			user := User{ID: claims.UserID(), Role: role, IsActive: true}
+			if role == RoleStudent {
+				user.InstitutionalID = claims.StudentID
+			} else {
+				user.InstitutionalID = claims.StaffID
+			}
 			next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
 		})
 	}
 }
 
-// RequireLogin loads the active user for the session and stores it in the
-// request context, responding 401 when there is none.
+// RequireLogin verifies the Bearer access token, loads the user, and stores
+// them in the request context. It responds 401 unless the user is active
+// and the token is as new as the account's latest change.
 func (h *Handler) RequireLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		id := h.sessions.GetInt64(ctx, sessionUserIDKey)
-		if id == 0 {
+		claims, err := h.verifier.Verify(authn.BearerToken(r.Header.Get("Authorization")))
+		if err != nil {
 			httpx.NotLoggedIn(w)
 			return
 		}
-		u, err := h.service.UserByID(ctx, id)
-		if errors.Is(err, ErrUserNotFound) {
+		u, err := h.service.store.versionedUser(ctx, claims.UserID())
+		if errors.Is(err, pgx.ErrNoRows) {
 			httpx.NotLoggedIn(w)
 			return
 		}
 		if err != nil {
-			slog.ErrorContext(ctx, "load session user", "error", err)
+			slog.ErrorContext(ctx, "load token user", "error", err)
 			httpx.InternalError(w)
 			return
 		}
-		if !u.IsActive {
+		if !u.IsActive || claims.Version < u.Version {
 			httpx.NotLoggedIn(w)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(withUser(ctx, u)))
+		next.ServeHTTP(w, r.WithContext(withUser(ctx, u.User)))
 	})
 }
 
 // RequireRole responds 403 unless the user has one of the given roles. It
-// must run after RequireLogin.
+// must run after RequireLogin or RequireAccessToken.
 func RequireRole(roles ...Role) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

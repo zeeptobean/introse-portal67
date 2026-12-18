@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,10 +13,11 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/alexedwards/scs/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
 )
 
 func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
@@ -109,61 +109,138 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("updateUser() = (%+v, %v)", updatedUser, err)
 	}
 
-	sessions := scs.New()
-	h := NewHandler(svc, sessions)
+	signer, _ := authntest.Keys(t)
+	h, err := NewHandler(svc, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/auth/login", h.Login)
+	mux.HandleFunc("POST /api/auth/refresh", h.Refresh)
 	mux.Handle("POST /api/auth/logout", h.RequireLogin(http.HandlerFunc(h.Logout)))
 	mux.Handle("GET /api/auth/me", h.RequireLogin(http.HandlerFunc(h.Me)))
 	mux.Handle("GET /api/auth/staff/students", h.RequireLogin(http.HandlerFunc(h.ListStudents)))
-	serverHandler := sessions.LoadAndSave(mux)
+	call := func(method, path, access, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.RemoteAddr = "127.0.0.1:10000"
+		if access != "" {
+			r.Header.Set("Authorization", "Bearer "+access)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	tokens := func(w *httptest.ResponseRecorder) TokenPair {
+		t.Helper()
+		var pair TokenPair
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &pair) != nil {
+			t.Fatalf("token response = %d %s, want 200", w.Code, w.Body.String())
+		}
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("token response may be cached")
+		}
+		return pair
+	}
+	refresh := func(token string) *httptest.ResponseRecorder {
+		return call(http.MethodPost, "/api/auth/refresh", "", `{"refresh_token":"`+token+`"}`)
+	}
 
-	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"identifier":"24127001","password":"portal67"}`))
-	loginReq.RemoteAddr = "127.0.0.1:10000"
-	loginRec := httptest.NewRecorder()
-	serverHandler.ServeHTTP(loginRec, loginReq)
-	if loginRec.Code != http.StatusOK {
-		t.Fatalf("Handler.Login status = %d, want 200 (%s)", loginRec.Code, loginRec.Body.String())
+	login := tokens(call(http.MethodPost, "/api/auth/login", "", `{"identifier":"24127001","password":"portal67"}`))
+	if login.TokenType != "Bearer" || login.ExpiresIn != 900 || login.User.ID != activeID ||
+		login.RefreshExpiresIn < 7*24*3600-5 || login.RefreshExpiresIn > 7*24*3600 {
+		t.Fatalf("login = %+v", login)
 	}
-	cookies := loginRec.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("expected session cookie after login")
-	}
-
-	meReq := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
-	meReq.AddCookie(cookies[0])
-	meRec := httptest.NewRecorder()
-	serverHandler.ServeHTTP(meRec, meReq)
-	if meRec.Code != http.StatusOK {
-		t.Fatalf("Handler.Me status = %d, want 200", meRec.Code)
+	claims, err := h.verifier.Verify(login.AccessToken)
+	if err != nil || claims.UserID() != activeID || claims.Role != "STUDENT" || claims.StudentID != "24127001" ||
+		claims.StaffID != "" || claims.ProgramTrack != "PROJECT_BASED" || claims.Cohort != 2024 {
+		t.Fatalf("access claims = %+v, %v", claims, err)
 	}
 
-	listReq := httptest.NewRequest(http.MethodGet, "/api/auth/staff/students?q=Renamed", nil)
-	listReq.AddCookie(cookies[0])
-	listRec := httptest.NewRecorder()
-	serverHandler.ServeHTTP(listRec, listReq)
-	if listRec.Code != http.StatusOK {
-		t.Fatalf("Handler.ListStudents status = %d, want 200", listRec.Code)
+	if w := call(http.MethodGet, "/api/auth/me", login.AccessToken, ""); w.Code != http.StatusOK {
+		t.Fatalf("Me status = %d, want 200", w.Code)
 	}
+	if w := call(http.MethodGet, "/api/auth/me", "", ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("Me without token status = %d, want 401", w.Code)
+	}
+	listRec := call(http.MethodGet, "/api/auth/staff/students?q=Renamed", login.AccessToken, "")
 	var listed []User
-	if err := json.Unmarshal(listRec.Body.Bytes(), &listed); err != nil || len(listed) != 1 {
-		t.Fatalf("ListStudents body = %s, err = %v", listRec.Body.String(), err)
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listed); listRec.Code != http.StatusOK || err != nil || len(listed) != 1 {
+		t.Fatalf("ListStudents = %d %s, err = %v", listRec.Code, listRec.Body.String(), err)
 	}
 
-	logoutReq := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
-	logoutReq.AddCookie(cookies[0])
-	logoutRec := httptest.NewRecorder()
-	serverHandler.ServeHTTP(logoutRec, logoutReq)
-	if logoutRec.Code != http.StatusOK {
-		t.Fatalf("Handler.Logout status = %d, want 200", logoutRec.Code)
+	// Refreshing rotates the refresh token and keeps the login's expiry.
+	second := tokens(refresh(login.RefreshToken))
+	if second.RefreshToken == login.RefreshToken || second.AccessToken == login.AccessToken ||
+		second.RefreshExpiresIn > login.RefreshExpiresIn {
+		t.Fatalf("refresh did not rotate: %+v", second)
+	}
+	// A parallel request may still present the old token for a moment.
+	third := tokens(refresh(login.RefreshToken))
+	// Presenting it after the grace period revokes the whole family.
+	if _, err := pool.Exec(ctx, "UPDATE refresh_tokens SET rotated_at = now() - interval '1 minute' WHERE rotated_at IS NOT NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if w := refresh(login.RefreshToken); w.Code != http.StatusUnauthorized {
+		t.Fatalf("reused refresh token status = %d, want 401", w.Code)
+	}
+	for _, token := range []string{second.RefreshToken, third.RefreshToken} {
+		if w := refresh(token); w.Code != http.StatusUnauthorized {
+			t.Fatalf("refresh token of a revoked family status = %d, want 401", w.Code)
+		}
+	}
+	for _, body := range []string{`{"refresh_token":"unknown"}`, `{"refresh_token":""}`, `{bad`} {
+		if w := call(http.MethodPost, "/api/auth/refresh", "", body); w.Code != http.StatusUnauthorized && w.Code != http.StatusBadRequest {
+			t.Fatalf("refresh(%s) status = %d", body, w.Code)
+		}
 	}
 
-	afterLogout := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
-	afterLogout.AddCookie(cookies[0])
-	afterRec := httptest.NewRecorder()
-	serverHandler.ServeHTTP(afterRec, afterLogout)
-	if afterRec.Code != http.StatusUnauthorized {
-		t.Fatalf("Handler.Me after logout status = %d, want 401", afterRec.Code)
+	// A refresh token stops working after seven days.
+	old := tokens(call(http.MethodPost, "/api/auth/login", "", `{"identifier":"24127001","password":"portal67"}`))
+	if _, err := pool.Exec(ctx, "UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE revoked_at IS NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if w := refresh(old.RefreshToken); w.Code != http.StatusUnauthorized {
+		t.Fatalf("expired refresh token status = %d, want 401", w.Code)
+	}
+
+	// An access token stops working after 15 minutes.
+	session := tokens(call(http.MethodPost, "/api/auth/login", "", `{"identifier":"24127001","password":"portal67"}`))
+	signer.Now = func() time.Time { return time.Now().Add(-901 * time.Second) }
+	stale := tokens(refresh(session.RefreshToken))
+	signer.Now = nil
+	if w := call(http.MethodGet, "/api/auth/me", stale.AccessToken, ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("Me with a 901 s old token status = %d, want 401", w.Code)
+	}
+	// Deactivated users lose access and cannot refresh.
+	if _, err := pool.Exec(ctx, "UPDATE users SET is_active = false WHERE id = $1", activeID); err != nil {
+		t.Fatal(err)
+	}
+	if w := call(http.MethodGet, "/api/auth/me", session.AccessToken, ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("Me of an inactive user status = %d, want 401", w.Code)
+	}
+	if w := refresh(stale.RefreshToken); w.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh of an inactive user status = %d, want 401", w.Code)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE users SET is_active = true WHERE id = $1", activeID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Logging out revokes the given login only, or every login without a body.
+	first := tokens(call(http.MethodPost, "/api/auth/login", "", `{"identifier":"24127001","password":"portal67"}`))
+	other := tokens(call(http.MethodPost, "/api/auth/login", "", `{"identifier":"24127001","password":"portal67"}`))
+	if w := call(http.MethodPost, "/api/auth/logout", first.AccessToken, `{"refresh_token":"`+first.RefreshToken+`"}`); w.Code != http.StatusOK {
+		t.Fatalf("Logout status = %d, want 200", w.Code)
+	}
+	if w := refresh(first.RefreshToken); w.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh after logout status = %d, want 401", w.Code)
+	}
+	other = tokens(refresh(other.RefreshToken))
+	if w := call(http.MethodPost, "/api/auth/logout", other.AccessToken, ""); w.Code != http.StatusOK {
+		t.Fatalf("Logout without body status = %d, want 200", w.Code)
+	}
+	if w := refresh(other.RefreshToken); w.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh after logging out everywhere status = %d, want 401", w.Code)
 	}
 }
 
