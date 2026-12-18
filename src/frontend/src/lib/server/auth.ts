@@ -1,7 +1,7 @@
 import { error, redirect, type RequestEvent } from "@sveltejs/kit";
 import { ApiError } from "#lib/server/client.ts";
-import type { Role, User } from "#lib/schemas/shared.ts";
-import { roleHome } from "#lib/domain.ts";
+import type { Area, User } from "#lib/schemas/shared.ts";
+import { roleArea, roleHome } from "#lib/domain.ts";
 export async function currentUser(event: RequestEvent): Promise<User | null> {
   if (!event.cookies.get("session")) return null;
   if (!event.locals.userPromise)
@@ -14,7 +14,9 @@ export async function currentUser(event: RequestEvent): Promise<User | null> {
     });
   return event.locals.userPromise;
 }
-export async function requireUser(event: RequestEvent, role?: Role): Promise<User> {
+// requireUser returns the signed-in user. With an area, the user's role must
+// work in that workspace.
+export async function requireUser(event: RequestEvent, area?: Area): Promise<User> {
   let user: User | null;
   try {
     user = await currentUser(event);
@@ -23,12 +25,14 @@ export async function requireUser(event: RequestEvent, role?: Role): Promise<Use
   }
   if (!user)
     redirect(303, `/sign-in?next=${encodeURIComponent(event.url.pathname + event.url.search)}`);
-  if (role && user.role !== role) error(403, "This page is not available for your account.");
+  if (area && roleArea[user.role] !== area)
+    error(403, "This page is not available for your account.");
   return user;
 }
 export function destination(user: User, next: string | null) {
+  const area = roleArea[user.role];
   return next &&
-    (next.startsWith(`/${user.role}/`) || next === `/${user.role}` || next === "/account")
+    ((area && (next.startsWith(`/${area}/`) || next === `/${area}`)) || next === "/account")
     ? next
     : roleHome[user.role];
 }

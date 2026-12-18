@@ -4,11 +4,24 @@ import "time"
 
 type Role string
 
+// The account roles of PA3 (auth.roles). A lecturer's rights on a section
+// depend on their teaching assignment, not on a separate account role.
 const (
-	RoleStudent  Role = "student"
-	RoleLecturer Role = "lecturer"
-	RoleStaff    Role = "staff"
+	RoleStudent       Role = "STUDENT"
+	RoleLecturer      Role = "LECTURER"
+	RoleAcademicStaff Role = "ACADEMIC_STAFF" // Academic affairs office (PĐT / VP Đề án)
+	RoleAffairsStaff  Role = "AFFAIRS_STAFF"  // Student affairs: document requests and tuition
+	RoleSystemAdmin   Role = "SYSTEM_ADMIN"   // Accounts and configuration; no business data
 )
+
+// Valid reports whether r is one of the account roles.
+func (r Role) Valid() bool {
+	switch r {
+	case RoleStudent, RoleLecturer, RoleAcademicStaff, RoleAffairsStaff, RoleSystemAdmin:
+		return true
+	}
+	return false
+}
 
 type User struct {
 	ID int64 `json:"id,string"`

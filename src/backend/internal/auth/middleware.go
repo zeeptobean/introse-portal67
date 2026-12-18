@@ -16,7 +16,7 @@ func RequireServiceIdentity(keys []ed25519.PublicKey, audience string) func(http
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			identity, err := authn.Verify(keys, r.Header.Get(authn.IdentityHeader), audience)
 			role := Role(identity.Role)
-			if err != nil || identity.UserID <= 0 || (role != RoleStaff && role != RoleLecturer && role != RoleStudent) {
+			if err != nil || identity.UserID <= 0 || !role.Valid() {
 				httpx.NotLoggedIn(w)
 				return
 			}

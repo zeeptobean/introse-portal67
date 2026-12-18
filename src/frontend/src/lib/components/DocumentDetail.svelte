@@ -2,7 +2,7 @@
   import type { SuperValidated } from "sveltekit-superforms";
   import { requestTypes, type DecisionInput } from "#lib/schemas/documents.ts";
   import type { DocumentRequest } from "#lib/schemas/documents.ts";
-  import { timestamp } from "#lib/domain.ts";
+  import { describeRole, timestamp } from "#lib/domain.ts";
   import Status from "#lib/components/Status.svelte";
   import DocumentDecision from "#lib/components/DocumentDecision.svelte";
   let {
@@ -54,7 +54,7 @@
       {#each record.history as event}
         <li>
           <Status value={event.to_status} />
-          <p>{event.actor.full_name} · {event.actor.role}</p>
+          <p>{event.actor.full_name} · {describeRole(event.actor.role)}</p>
           <p class="muted small">{timestamp(event.created_at)}</p>
           {#if event.comment}
             <p class="pre-wrap">{event.comment}</p>

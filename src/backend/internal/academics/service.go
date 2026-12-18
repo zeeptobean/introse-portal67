@@ -45,7 +45,7 @@ func (s *Service) Register(ctx context.Context, studentID, sectionID int64) (Enr
 		if err != nil {
 			return err
 		}
-		if role != "student" || !active {
+		if role != "STUDENT" || !active {
 			return ErrNotStudent
 		}
 		sec, err := s.store.lockSection(ctx, tx, sectionID)

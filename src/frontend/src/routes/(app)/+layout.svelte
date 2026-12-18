@@ -1,11 +1,12 @@
 <script lang="ts">
   import { page, navigating } from "$app/state";
   import { enhance, type SubmitFunction } from "$app/forms";
-  import { roleHome } from "#lib/domain.ts";
+  import { roleArea, roleHome, roleLabel } from "#lib/domain.ts";
   import { provideDraft } from "#lib/draft.svelte.ts";
   import Notice from "#lib/components/Notice.svelte";
   import type { LayoutProps } from "./$types";
   let { data, children }: LayoutProps = $props();
+  const area = $derived(roleArea[data.user.role]);
   let menu: HTMLDialogElement;
   let errorMessage = $state("");
   let signingOut = $state(false);
@@ -52,7 +53,7 @@
 {/snippet}
 {#snippet navigation()}
   <nav aria-label="Main navigation">
-    {#each links[data.user.role] as [label, href]}
+    {#each area ? links[area] : [] as [label, href]}
       <a
         {href}
         class:active={active(href)}
@@ -69,7 +70,7 @@
   <div>{@render brand()}{@render navigation()}</div>
   <div class="account-block">
     <strong>{data.user.full_name}</strong>
-    <span class="role-label">{data.user.role}</span>
+    <span class="role-label">{roleLabel[data.user.role]}</span>
     <a href="/account">Account & help</a>
     <form method="POST" action="/sign-out" use:enhance={signOut}>
       <button class="text-button" disabled={signingOut}>
@@ -81,13 +82,13 @@
 <div class="mobile-bar">
   <!-- prettier-ignore -->
   <div class="brand">Portal<span>67</span></div>
-  <span class="role-label">{data.user.role}</span>
+  <span class="role-label">{roleLabel[data.user.role]}</span>
   <button onclick={() => menu.showModal()}>Menu</button>
 </div>
 <dialog class="menu-dialog" bind:this={menu} aria-label="Navigation">
   <button autofocus onclick={() => menu.close()}>Close menu</button>
   {@render brand()}{@render navigation()}
-  <p>{data.user.full_name} · {data.user.role}</p>
+  <p>{data.user.full_name} · {roleLabel[data.user.role]}</p>
   <a href="/account" onclick={() => menu.close()}>Account & help</a>
   <form method="POST" action="/sign-out" use:enhance={signOut}>
     <button class="text-button" disabled={signingOut} onclick={() => menu.close()}>Sign out</button>

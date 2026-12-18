@@ -74,7 +74,7 @@ func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 	r.mux.HandleFunc("POST /api/auth/login", h.Login)
 	r.protected("POST /api/auth/logout", h.Logout)
 	r.protected("GET /api/auth/me", h.Me)
-	r.protected("GET /api/auth/staff/students", h.ListStudents, auth.RoleStaff)
+	r.protected("GET /api/auth/staff/students", h.ListStudents, auth.RoleAcademicStaff, auth.RoleAffairsStaff)
 }
 
 func (r serviceRoutes) mountAcademic(h *academics.Handler) {
@@ -101,17 +101,17 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	fees := tuition.NewHandler(tuition.NewService(tuition.NewStore(pool)))
 	r.protected("GET /api/affairs/me/tuition", fees.Summary, auth.RoleStudent)
-	r.protected("GET /api/affairs/staff/students/{id}/tuition", fees.StudentSummary, auth.RoleStaff)
-	r.protected("POST /api/affairs/staff/charges", fees.AddCharge, auth.RoleStaff)
-	r.protected("POST /api/affairs/staff/payments", fees.RecordPayment, auth.RoleStaff)
-	r.protected("GET /api/affairs/staff/payments/{id}", fees.Payment, auth.RoleStaff)
-	r.protected("PATCH /api/affairs/staff/payments/{id}", fees.UpdatePayment, auth.RoleStaff)
+	r.protected("GET /api/affairs/staff/students/{id}/tuition", fees.StudentSummary, auth.RoleAffairsStaff)
+	r.protected("POST /api/affairs/staff/charges", fees.AddCharge, auth.RoleAffairsStaff)
+	r.protected("POST /api/affairs/staff/payments", fees.RecordPayment, auth.RoleAffairsStaff)
+	r.protected("GET /api/affairs/staff/payments/{id}", fees.Payment, auth.RoleAffairsStaff)
+	r.protected("PATCH /api/affairs/staff/payments/{id}", fees.UpdatePayment, auth.RoleAffairsStaff)
 
 	docs := documents.NewHandler(documents.NewService(documents.NewStore(pool)))
 	r.protected("POST /api/affairs/document-requests", docs.Submit, auth.RoleStudent)
 	r.protected("GET /api/affairs/document-requests", docs.List)
 	r.protected("GET /api/affairs/document-requests/{id}", docs.Get)
-	r.protected("PATCH /api/affairs/document-requests/{id}", docs.Decide, auth.RoleStaff)
+	r.protected("PATCH /api/affairs/document-requests/{id}", docs.Decide, auth.RoleAffairsStaff)
 }
 
 func requestTrace(next http.Handler) http.Handler {

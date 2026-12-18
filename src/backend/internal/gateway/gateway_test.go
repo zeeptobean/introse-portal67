@@ -31,7 +31,7 @@ func TestGatewayResolvesSessionAndSignsForTheRouteOwner(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		fmt.Fprintf(w, `{"user_id":42,"role":"student","expires_at":%q}`, time.Now().Add(time.Hour).Format(time.RFC3339))
+		fmt.Fprintf(w, `{"user_id":42,"role":"STUDENT","expires_at":%q}`, time.Now().Add(time.Hour).Format(time.RFC3339))
 	}))
 	defer identity.Close()
 	backend := func(service string) string {
@@ -73,7 +73,7 @@ func TestGatewayResolvesSessionAndSignsForTheRouteOwner(t *testing.T) {
 		{http.MethodGet, "/internal/sessions/resolve", "valid", http.StatusNotFound, ""},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
-		r.Header.Set(authn.IdentityHeader, authn.Sign(private, authn.Identity{UserID: 9, Role: "staff"}, routing.Academic))
+		r.Header.Set(authn.IdentityHeader, authn.Sign(private, authn.Identity{UserID: 9, Role: "AFFAIRS_STAFF"}, routing.Academic))
 		if tc.cookie != "" {
 			r.AddCookie(&http.Cookie{Name: "session", Value: tc.cookie})
 		}

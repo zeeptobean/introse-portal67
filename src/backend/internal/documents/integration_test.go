@@ -29,26 +29,26 @@ func TestDocumentsServiceAndHandlerLifecycle(t *testing.T) {
 	var student1ID, student2ID, staffID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('doc-student1@example.test', 'unused', '24129001', 'Doc Student One', '2006-01-01', 'student')
+		VALUES ('doc-student1@example.test', 'unused', '24129001', 'Doc Student One', '2006-01-01', 'STUDENT')
 		RETURNING id`).Scan(&student1ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('doc-student2@example.test', 'unused', '24129002', 'Doc Student Two', '2006-01-02', 'student')
+		VALUES ('doc-student2@example.test', 'unused', '24129002', 'Doc Student Two', '2006-01-02', 'STUDENT')
 		RETURNING id`).Scan(&student2ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('doc-staff1@example.test', 'unused', 'NV9001', 'Doc Staff One', '1990-01-01', 'staff')
+		VALUES ('doc-staff1@example.test', 'unused', 'NV9001', 'Doc Staff One', '1990-01-01', 'AFFAIRS_STAFF')
 		RETURNING id`).Scan(&staffID); err != nil {
 		t.Fatal(err)
 	}
 
 	student1 := auth.User{ID: student1ID, Role: auth.RoleStudent}
 	student2 := auth.User{ID: student2ID, Role: auth.RoleStudent}
-	staff := auth.User{ID: staffID, Role: auth.RoleStaff}
+	staff := auth.User{ID: staffID, Role: auth.RoleAffairsStaff}
 
 	svc := NewService(NewStore(pool))
 	created, err := svc.Submit(ctx, student1, SubmitInput{
@@ -131,13 +131,13 @@ func TestDocumentsServiceAndHandlerLifecycle(t *testing.T) {
 	idStr := strconv.FormatInt(submitted.ID, 10)
 	r = httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests/"+idStr, nil)
 	r.SetPathValue("id", idStr)
-	if w := serveAs(auth.RoleStaff, staffID, h.Get, r); w.Code != http.StatusOK {
+	if w := serveAs(auth.RoleAffairsStaff, staffID, h.Get, r); w.Code != http.StatusOK {
 		t.Fatalf("Handler.Get status = %d, want 200", w.Code)
 	}
 
 	r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/"+idStr, bytes.NewBufferString(`{"status":"rejected","comment":"Need letter"}`))
 	r.SetPathValue("id", idStr)
-	if w := serveAs(auth.RoleStaff, staffID, h.Decide, r); w.Code != http.StatusOK {
+	if w := serveAs(auth.RoleAffairsStaff, staffID, h.Decide, r); w.Code != http.StatusOK {
 		t.Fatalf("Handler.Decide status = %d, want 200", w.Code)
 	}
 }

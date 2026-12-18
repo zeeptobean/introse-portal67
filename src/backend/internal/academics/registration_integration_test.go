@@ -220,7 +220,7 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	err := pool.QueryRow(ctx, `
 		WITH lecturer AS (
 			INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-			VALUES ('lecturer@example.test', 'unused', 'GV9000', 'Test Lecturer', '1990-01-01', 'lecturer') RETURNING id
+			VALUES ('lecturer@example.test', 'unused', 'GV9000', 'Test Lecturer', '1990-01-01', 'LECTURER') RETURNING id
 		), scale AS (
 			INSERT INTO grading_scales (name) VALUES ('Test scale') RETURNING id
 		), term AS (
@@ -238,7 +238,7 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	}
 	rows, err := pool.Query(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		SELECT 'student' || n || '@example.test', 'unused', 'T' || n, 'Test Student', '2005-01-01', 'student'
+		SELECT 'student' || n || '@example.test', 'unused', 'T' || n, 'Test Student', '2005-01-01', 'STUDENT'
 		FROM generate_series(1, $1::integer) AS n RETURNING id`, students)
 	if err != nil {
 		t.Fatal(err)
@@ -256,13 +256,13 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	var lecturerID, studentID, termID, sec1ID, sec2ID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('acad-lecturer@example.test', 'unused', 'GV9001', 'Acad Lecturer', '1985-01-01', 'lecturer')
+		VALUES ('acad-lecturer@example.test', 'unused', 'GV9001', 'Acad Lecturer', '1985-01-01', 'LECTURER')
 		RETURNING id`).Scan(&lecturerID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'student')
+		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'STUDENT')
 		RETURNING id`).Scan(&studentID); err != nil {
 		t.Fatal(err)
 	}

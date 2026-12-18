@@ -84,7 +84,7 @@ func TestUserContextAndMiddleware(t *testing.T) {
 	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	roleMW := RequireRole(RoleStaff)(okHandler)
+	roleMW := RequireRole(RoleAffairsStaff)(okHandler)
 
 	w := httptest.NewRecorder()
 	roleMW.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -102,7 +102,7 @@ func TestUserContextAndMiddleware(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
-	req = req.WithContext(withUser(req.Context(), User{ID: 5, Role: RoleStaff}))
+	req = req.WithContext(withUser(req.Context(), User{ID: 5, Role: RoleAffairsStaff}))
 	roleMW.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("RequireRole(allowed role) status = %d, want 200", w.Code)
@@ -128,7 +128,7 @@ func TestUserContextAndMiddleware(t *testing.T) {
 		{"missing header", "", http.StatusUnauthorized},
 		{"wrong audience", authn.Sign(priv, authn.Identity{UserID: 11, Role: string(RoleLecturer)}, "affairs"), http.StatusUnauthorized},
 		{"non-positive user id", authn.Sign(priv, authn.Identity{UserID: 0, Role: string(RoleLecturer)}, "academics"), http.StatusUnauthorized},
-		{"invalid role", authn.Sign(priv, authn.Identity{UserID: 11, Role: "admin"}, "academics"), http.StatusUnauthorized},
+		{"invalid role", authn.Sign(priv, authn.Identity{UserID: 11, Role: "staff"}, "academics"), http.StatusUnauthorized},
 		{"valid token", authn.Sign(priv, authn.Identity{UserID: 11, Role: string(RoleLecturer)}, "academics"), http.StatusNoContent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -224,5 +224,18 @@ func TestHandlerValidationAndRateLimits(t *testing.T) {
 	ipHandler.Login(w, req)
 	if w.Code != http.StatusTooManyRequests {
 		t.Fatalf("Login(IP rate limit) status = %d, want 429", w.Code)
+	}
+}
+
+func TestRoleValid(t *testing.T) {
+	for _, role := range []Role{RoleStudent, RoleLecturer, RoleAcademicStaff, RoleAffairsStaff, RoleSystemAdmin} {
+		if !role.Valid() {
+			t.Errorf("Role(%q).Valid() = false, want true", role)
+		}
+	}
+	for _, role := range []Role{"", "student", "staff", "PRIMARY", "ADMIN"} {
+		if role.Valid() {
+			t.Errorf("Role(%q).Valid() = true, want false", role)
+		}
 	}
 }

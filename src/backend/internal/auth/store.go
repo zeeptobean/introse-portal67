@@ -92,7 +92,7 @@ func (s *Store) updateUser(ctx context.Context, id int64, input UserUpdate) (Use
 func (s *Store) listStudents(ctx context.Context, query string) ([]User, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT `+userColumns+` FROM users
-		WHERE role = 'student'
+		WHERE role = 'STUDENT'
 			AND (email ILIKE $1 OR full_name ILIKE $1 OR institutional_id ILIKE $1)
 		ORDER BY full_name, id
 		LIMIT 50`, dbx.ContainsPattern(query))

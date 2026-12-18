@@ -197,7 +197,7 @@ paths:
     get:
       tags: [identity]
       x-service: identity
-      x-roles: [staff]
+      x-roles: [ACADEMIC_STAFF, AFFAIRS_STAFF]
       operationId: listStudents
       summary: Search students
       description: Matches `q` against email, full name and institutional ID (case-insensitive substring). Returns at most 50 students.
@@ -244,7 +244,7 @@ paths:
     get:
       tags: [academic]
       x-service: academic
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: listLecturerSections
       summary: Sections taught by the current lecturer
       responses:
@@ -297,7 +297,7 @@ paths:
     post:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: register
       summary: Register for a section
       requestBody:
@@ -350,7 +350,7 @@ paths:
     delete:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: cancelEnrollment
       summary: Cancel an enrollment
       description: Allowed only while the term's registration window is open and the enrollment has no grade.
@@ -386,7 +386,7 @@ paths:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: listMyEnrollments
       summary: Current student's enrollments, active and cancelled
       parameters:
@@ -409,7 +409,7 @@ paths:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyTimetable
       summary: Weekly meetings of the current student's active enrollments
       parameters:
@@ -432,7 +432,7 @@ paths:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyExams
       summary: Exam schedule of the current student's active enrollments
       parameters:
@@ -457,7 +457,7 @@ paths:
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyResults
       summary: Current student's grades and GPA by term
       responses:
@@ -477,7 +477,7 @@ paths:
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: getSectionRoster
       summary: Roster and current scores of a section the lecturer teaches
       responses:
@@ -497,7 +497,7 @@ paths:
     put:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: saveSectionGrades
       summary: Record or change scores
       description: |
@@ -550,7 +550,7 @@ paths:
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: getSectionGradeHistory
       summary: Every saved score in the section, oldest first
       parameters:
@@ -576,7 +576,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyTuition
       summary: Current student's charges, payments and balance
       parameters:
@@ -598,7 +598,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: getStudentTuition
       summary: A student's charges, payments and balance
       parameters:
@@ -621,7 +621,7 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: addCharge
       summary: Add a tuition charge
       requestBody:
@@ -646,7 +646,7 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: recordPayment
       summary: Record a simulated payment
       requestBody:
@@ -673,7 +673,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: getPayment
       summary: A payment with its change history
       responses:
@@ -691,7 +691,7 @@ paths:
     patch:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: updatePayment
       summary: Correct or void a payment
       description: Changes only the fields present. Setting `status` to `voided` removes the payment from the paid total. A voided payment cannot be changed again.
@@ -722,10 +722,10 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student, staff]
+      x-roles: [STUDENT, AFFAIRS_STAFF]
       operationId: listDocumentRequests
       summary: List document requests
-      description: A student sees only their own requests; staff see all. Lecturers get 403. `history` is not included.
+      description: A student sees only their own requests; student affairs staff see all. Other roles get 403. `history` is not included.
       parameters:
         - name: status
           in: query
@@ -747,7 +747,7 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: submitDocumentRequest
       summary: Submit a document request
       requestBody:
@@ -773,7 +773,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student, staff]
+      x-roles: [STUDENT, AFFAIRS_STAFF]
       operationId: getDocumentRequest
       summary: A document request with its history
       description: A student asking for another student's request gets 404.
@@ -792,7 +792,7 @@ paths:
     patch:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: decideDocumentRequest
       summary: Approve or reject a pending request
       requestBody:
@@ -929,7 +929,11 @@ components:
 
     Role:
       type: string
-      enum: [student, lecturer, staff]
+      description: |
+        Account role (PA3 `auth.roles`). `ACADEMIC_STAFF` is the academic affairs
+        office, `AFFAIRS_STAFF` handles student requests and tuition, and
+        `SYSTEM_ADMIN` manages accounts without access to business records.
+      enum: [STUDENT, LECTURER, ACADEMIC_STAFF, AFFAIRS_STAFF, SYSTEM_ADMIN]
 
     Date:
       type: string

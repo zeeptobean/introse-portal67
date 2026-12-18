@@ -1,10 +1,29 @@
 import type { Meeting, TimetableEntry } from "#lib/schemas/academics.ts";
-import type { Role, Term } from "#lib/schemas/shared.ts";
-export const roleHome: Record<Role, string> = {
-  student: "/student",
-  lecturer: "/lecturer/sections",
-  staff: "/staff/documents",
+import type { Area, Role, Term } from "#lib/schemas/shared.ts";
+// The workspace each role works in. Academic affairs staff and system
+// administrators have no workspace in this prototype yet.
+export const roleArea: Record<Role, Area | null> = {
+  STUDENT: "student",
+  LECTURER: "lecturer",
+  AFFAIRS_STAFF: "staff",
+  ACADEMIC_STAFF: null,
+  SYSTEM_ADMIN: null,
 };
+export const roleHome: Record<Role, string> = {
+  STUDENT: "/student",
+  LECTURER: "/lecturer/sections",
+  AFFAIRS_STAFF: "/staff/documents",
+  ACADEMIC_STAFF: "/account",
+  SYSTEM_ADMIN: "/account",
+};
+export const roleLabel: Record<Role, string> = {
+  STUDENT: "Student",
+  LECTURER: "Lecturer",
+  ACADEMIC_STAFF: "Academic affairs staff",
+  AFFAIRS_STAFF: "Student affairs staff",
+  SYSTEM_ADMIN: "System administrator",
+};
+export const describeRole = (role: string) => roleLabel[role as Role] ?? role;
 export const days = [
   "",
   "Monday",

@@ -106,6 +106,8 @@ func TestGetAccess(t *testing.T) {
 	svc := NewService(nil)
 	for _, viewer := range []auth.User{
 		{ID: 3, Role: auth.RoleLecturer},
+		{ID: 6, Role: auth.RoleAcademicStaff},
+		{ID: 7, Role: auth.RoleSystemAdmin},
 		{ID: 9, Role: auth.Role("")},
 	} {
 		if _, err := svc.Get(t.Context(), viewer, 1); !errors.Is(err, ErrForbidden) {
@@ -130,7 +132,7 @@ func TestDecideValidationAndAccess(t *testing.T) {
 		})
 	}
 
-	staff := auth.User{ID: 5, Role: auth.RoleStaff}
+	staff := auth.User{ID: 5, Role: auth.RoleAffairsStaff}
 	tests := []struct {
 		name  string
 		input DecisionInput
@@ -210,12 +212,12 @@ func TestDocumentHandlerValidationAndErrorMapping(t *testing.T) {
 	t.Run("Decide invalid ID, JSON, role, and validation", func(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/0", bytes.NewBufferString(`{}`))
 		r.SetPathValue("id", "0")
-		if w := serveAs(auth.RoleStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
+		if w := serveAs(auth.RoleAffairsStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Decide bad id status = %d, want 400", w.Code)
 		}
 		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString("{bad"))
 		r.SetPathValue("id", "1")
-		if w := serveAs(auth.RoleStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
+		if w := serveAs(auth.RoleAffairsStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Decide bad JSON status = %d, want 400", w.Code)
 		}
 		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString(`{"status":"approved","comment":"ok"}`))
@@ -225,7 +227,7 @@ func TestDocumentHandlerValidationAndErrorMapping(t *testing.T) {
 		}
 		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString(`{"status":"pending","comment":"ok"}`))
 		r.SetPathValue("id", "1")
-		if w := serveAs(auth.RoleStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
+		if w := serveAs(auth.RoleAffairsStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Decide validation status = %d, want 400", w.Code)
 		}
 	})

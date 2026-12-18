@@ -41,19 +41,19 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 	var activeID, legacyID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, is_active)
-		VALUES ('auth-active@example.test', $1, '24127001', 'Active Student', '2006-01-01', 'student', true)
+		VALUES ('auth-active@example.test', $1, '24127001', 'Active Student', '2006-01-01', 'STUDENT', true)
 		RETURNING id`, currentHash).Scan(&activeID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, is_active)
-		VALUES ('auth-legacy@example.test', $1, '24127002', 'Legacy Student', '2006-01-02', 'student', true)
+		VALUES ('auth-legacy@example.test', $1, '24127002', 'Legacy Student', '2006-01-02', 'STUDENT', true)
 		RETURNING id`, legacyHash).Scan(&legacyID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, is_active)
-		VALUES ('auth-inactive@example.test', $1, '24127003', 'Inactive Student', '2006-01-03', 'student', false)`, currentHash); err != nil {
+		VALUES ('auth-inactive@example.test', $1, '24127003', 'Inactive Student', '2006-01-03', 'STUDENT', false)`, currentHash); err != nil {
 		t.Fatal(err)
 	}
 

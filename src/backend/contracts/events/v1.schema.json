@@ -60,7 +60,7 @@
         "institutional_id": { "type": ["string", "null"] },
         "full_name": { "type": "string", "minLength": 1 },
         "email": { "type": "string", "minLength": 1 },
-        "role": { "enum": ["student", "lecturer", "staff"] },
+        "role": { "enum": ["STUDENT", "LECTURER", "ACADEMIC_STAFF", "AFFAIRS_STAFF", "SYSTEM_ADMIN"] },
         "is_active": { "type": "boolean" },
         "version": { "$ref": "#/$defs/positiveInteger" }
       },
