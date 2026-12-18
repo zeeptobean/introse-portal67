@@ -61,4 +61,12 @@ jobs:
       - name: Validate Compose config
         run: |
           docker compose config --quiet
-          (cd src/backend && docker compose config --quiet)
+          cd src/backend
+          docker compose -f compose.infra.yaml config --quiet
+          # YAML anchors cannot span files. Keep the migration and service credentials aligned.
+          docker compose config --format json | jq -e '
+            .services as $services |
+            $services["migrate-v2"].environment as $migration |
+            all($services | keys[] | select(endswith("-service"));
+              $services[.].environment.DATABASE_URL == $migration[(rtrimstr("-service") | ascii_upcase) + "_DATABASE_URL"])
+          '

@@ -1,5 +1,8 @@
 name: portal67-backend
 
+include:
+  - ./compose.infra.yaml
+
 x-prototype-environment: &prototype-environment
   REDIS_URL: ${PORTAL67_REDIS_URL:-redis://redis-v2:6379/0}
   REDIS_KEY_PREFIX: ${PORTAL67_REDIS_KEY_PREFIX:-p67:v2}
@@ -18,61 +21,6 @@ x-prototype-service: &prototype-service
       condition: service_healthy
 
 services:
-  db:
-    image: postgres:18-alpine
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-portal67}
-      POSTGRES_USER: ${POSTGRES_USER:-portal67}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portal67_dev}
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql
-    networks: [prototype-services]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 5s
-
-  redis-v2:
-    image: redis:7.2-alpine
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
-    networks: [prototype-services]
-    volumes: [redis_v2_data:/data]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  migrate-v2:
-    build:
-      context: .
-      args: {SERVICE: portalctl}
-    entrypoint: ["sh", "compose-entrypoint.sh"]
-    command: [migrate]
-    volumes:
-      - signing_keys:/app/private
-      - verification_keys:/app/public
-    networks: [prototype-services]
-    environment:
-      # Check for incomplete overrides without giving the migration job the signing key.
-      HAS_SIGNING_KEY: ${JWT_SIGNING_KEY:+1}
-      HAS_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:+1}
-      PORTAL67_ADMIN_DATABASE_URL: ${PORTAL67_ADMIN_DATABASE_URL:-postgres://${POSTGRES_USER:-portal67}:${POSTGRES_PASSWORD:-portal67_dev}@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
-      PORTAL67_SEED_DEMO: ${PORTAL67_SEED_DEMO:-1}
-      IDENTITY_DATABASE_URL: &identity-database ${IDENTITY_DATABASE_URL:-postgres://portal67_identity:identity_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
-      ACADEMIC_DATABASE_URL: &academic-database ${ACADEMIC_DATABASE_URL:-postgres://portal67_academic:academic_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
-      GRADES_DATABASE_URL: &grades-database ${GRADES_DATABASE_URL:-postgres://portal67_grades:grades_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
-      REGISTRATION_DATABASE_URL: &registration-database ${REGISTRATION_DATABASE_URL:-postgres://portal67_registration:registration_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
-      AFFAIRS_DATABASE_URL: &affairs-database ${AFFAIRS_DATABASE_URL:-postgres://portal67_affairs:affairs_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
-      NOTIFICATION_DATABASE_URL: &notification-database ${NOTIFICATION_DATABASE_URL:-postgres://portal67_notification:notification_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
-    depends_on:
-      db:
-        condition: service_healthy
-
   identity-service:
     <<: *prototype-service
     # Only identity signs access tokens (ADR-003).
@@ -84,7 +32,7 @@ services:
       args: {SERVICE: identity-service}
     environment:
       <<: *prototype-environment
-      DATABASE_URL: *identity-database
+      DATABASE_URL: ${IDENTITY_DATABASE_URL:-postgres://portal67_identity:identity_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-}
       SERVICE_ADDR: 0.0.0.0:8081
       TRUSTED_PROXY_CIDRS: 172.30.67.10/32
@@ -96,7 +44,7 @@ services:
       args: {SERVICE: academic-service}
     environment:
       <<: *prototype-environment
-      DATABASE_URL: *academic-database
+      DATABASE_URL: ${ACADEMIC_DATABASE_URL:-postgres://portal67_academic:academic_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
       SERVICE_ADDR: 0.0.0.0:8082
 
   affairs-service:
@@ -106,7 +54,7 @@ services:
       args: {SERVICE: affairs-service}
     environment:
       <<: *prototype-environment
-      DATABASE_URL: *affairs-database
+      DATABASE_URL: ${AFFAIRS_DATABASE_URL:-postgres://portal67_affairs:affairs_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
       SERVICE_ADDR: 0.0.0.0:8083
 
   grades-service:
@@ -116,7 +64,7 @@ services:
       args: {SERVICE: grades-service}
     environment:
       <<: *prototype-environment
-      DATABASE_URL: *grades-database
+      DATABASE_URL: ${GRADES_DATABASE_URL:-postgres://portal67_grades:grades_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
       SERVICE_ADDR: 0.0.0.0:8086
 
   notification-service:
@@ -126,7 +74,7 @@ services:
       args: {SERVICE: notification-service}
     environment:
       <<: *prototype-environment
-      DATABASE_URL: *notification-database
+      DATABASE_URL: ${NOTIFICATION_DATABASE_URL:-postgres://portal67_notification:notification_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
       SERVICE_ADDR: 0.0.0.0:8084
 
   registration-service:
@@ -136,7 +84,7 @@ services:
       args: {SERVICE: registration-service}
     environment:
       <<: *prototype-environment
-      DATABASE_URL: *registration-database
+      DATABASE_URL: ${REGISTRATION_DATABASE_URL:-postgres://portal67_registration:registration_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
       SERVICE_ADDR: 0.0.0.0:8085
 
   gateway:
@@ -173,15 +121,3 @@ services:
       - affairs-service
       - notification-service
       - registration-service
-
-volumes:
-  postgres_data:
-  redis_v2_data:
-  signing_keys:
-  verification_keys:
-
-networks:
-  prototype-services:
-    ipam:
-      config:
-        - subnet: 172.30.67.0/24
