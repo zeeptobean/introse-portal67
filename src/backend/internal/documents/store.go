@@ -28,7 +28,7 @@ func (s *Store) withTx(ctx context.Context, fn func(pgx.Tx) error) error {
 // requestQuery selects requests with their student, the time of their last
 // change and the latest reason staff gave.
 const requestQuery = `
-	SELECT r.id, u.id, u.institutional_id, u.full_name, u.email,
+	SELECT r.id, r.public_id::text, u.id, u.institutional_id, u.full_name, u.email,
 		r.request_type, r.purpose, r.status, r.version, r.submitted_at,
 		coalesce(last.created_at, r.submitted_at), reason.comment
 	FROM document_requests r
@@ -44,7 +44,7 @@ const requestQuery = `
 
 func scanRequest(row pgx.CollectableRow) (Request, error) {
 	var r Request
-	err := row.Scan(&r.ID, &r.Student.ID, &r.Student.InstitutionalID, &r.Student.FullName, &r.Student.Email,
+	err := row.Scan(&r.ID, &r.PublicID, &r.Student.ID, &r.Student.InstitutionalID, &r.Student.FullName, &r.Student.Email,
 		&r.RequestType, &r.Purpose, &r.Status, &r.Version, &r.SubmittedAt, &r.UpdatedAt, &r.StaffReason)
 	return r, err
 }
@@ -87,6 +87,12 @@ func (s *Store) requestByID(ctx context.Context, id int64) (Request, error) {
 		return Request{}, fmt.Errorf("find request %d: %w", id, err)
 	}
 	return r, nil
+}
+
+func (s *Store) requestByPublicID(ctx context.Context, publicID string) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(ctx, "SELECT id FROM document_requests WHERE public_id = $1::text::uuid", publicID).Scan(&id)
+	return id, err
 }
 
 func (s *Store) history(ctx context.Context, requestID int64) ([]Event, error) {

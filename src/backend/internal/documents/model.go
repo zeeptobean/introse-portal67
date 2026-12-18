@@ -109,6 +109,7 @@ type Student struct {
 // History and Revisions are only filled when a single request is loaded.
 type Request struct {
 	ID          int64       `json:"id,string"`
+	PublicID    string      `json:"public_id"`
 	Student     Student     `json:"student"`
 	RequestType RequestType `json:"request_type_code"`
 	Purpose     string      `json:"purpose"`

@@ -435,8 +435,12 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	}
 
 	sec1Str := strconv.FormatInt(sec1ID, 10)
-	r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sec1Str+"/grades", nil)
-	r.SetPathValue("id", sec1Str)
+	var sectionPublicID string
+	if err := pool.QueryRow(ctx, "SELECT public_id::text FROM sections WHERE id = $1", sec1ID).Scan(&sectionPublicID); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sectionPublicID+"/grades", nil)
+	r.SetPathValue("id", sectionPublicID)
 	if w := serveAs(auth.RoleLecturer, lecturerID, h.Roster, r); w.Code != http.StatusOK {
 		t.Fatalf("Roster status = %d, want 200", w.Code)
 	}
@@ -455,10 +459,16 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		return serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r)
 	}
 	entry := `{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `"`
-	for _, score := range []string{"0.0", "1e-1", "9.9", "10.0", "8.5"} {
+	for _, score := range []string{"0.0", "1e-1", "9.9", "10.0"} {
 		if w := saveGrades(entry + `,"score":` + score + "}"); w.Code != http.StatusOK {
 			t.Fatalf("SaveGrades(%s) status = %d (%s)", score, w.Code, w.Body.String())
 		}
+	}
+	if e1.PublicID == nil {
+		t.Fatal("created enrollment has no public ID")
+	}
+	if w := saveGrades(`{"enrollment_id":"` + *e1.PublicID + `","score":8.5}`); w.Code != http.StatusOK {
+		t.Fatalf("SaveGrades by enrollment UUID status = %d (%s)", w.Code, w.Body.String())
 	}
 	for _, field := range []string{"", `,"score":null`, `,"score":8.20000001`, `,"score":8.5000000000000000001`,
 		`,"score":1e-999999999999999999999`, `,"score":-0.1`, `,"score":10.1`, `,"score":"8.5"`} {

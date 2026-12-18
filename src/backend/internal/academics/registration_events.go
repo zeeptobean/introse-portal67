@@ -12,7 +12,7 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 )
 
-const enrollmentStateColumns = "id, student_id, section_id, status, registered_at, cancelled_at, version"
+const enrollmentStateColumns = "id, student_id, section_id, status, registered_at, cancelled_at, version, public_id::text"
 
 type enrollmentState struct {
 	ID           int64      `json:"enrollment_id"`
@@ -22,12 +22,13 @@ type enrollmentState struct {
 	RegisteredAt time.Time  `json:"registered_at"`
 	CancelledAt  *time.Time `json:"cancelled_at,omitempty"`
 	Version      int64      `json:"version"`
+	PublicID     string     `json:"public_id"`
 }
 
 func readEnrollmentState(row pgx.Row) (enrollmentState, error) {
 	var state enrollmentState
 	err := row.Scan(&state.ID, &state.StudentID, &state.SectionID, &state.Status,
-		&state.RegisteredAt, &state.CancelledAt, &state.Version)
+		&state.RegisteredAt, &state.CancelledAt, &state.Version, &state.PublicID)
 	return state, err
 }
 

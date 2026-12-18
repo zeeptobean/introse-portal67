@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/httpx"
 )
@@ -16,6 +18,21 @@ type Handler struct {
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
+}
+
+func (h *Handler) requestID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := httpx.ResolveID(r.Context(), r.PathValue("id"), h.service.store.requestByPublicID)
+	if errors.Is(err, httpx.ErrInvalidID) {
+		httpx.BadRequest(w, err.Error())
+		return 0, false
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrRequestNotFound
+	}
+	if err != nil {
+		h.fail(w, r, "resolve request", err)
+	}
+	return id, err == nil
 }
 
 func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +87,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.requestID(w, r)
 	if !ok {
 		return
 	}
@@ -84,7 +101,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Revise(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.requestID(w, r)
 	if !ok {
 		return
 	}
@@ -103,7 +120,7 @@ func (h *Handler) Revise(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Review(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.requestID(w, r)
 	if !ok {
 		return
 	}

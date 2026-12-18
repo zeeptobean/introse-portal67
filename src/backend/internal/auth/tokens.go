@@ -116,6 +116,7 @@ func accessClaims(u User, version int64) authn.Claims {
 	claims := authn.Claims{
 		RegisteredClaims: jwt.RegisteredClaims{Subject: strconv.FormatInt(u.ID, 10)},
 		Role:             string(u.Role),
+		AccountPublicID:  u.PublicID,
 		Version:          version,
 	}
 	if u.Role == RoleStudent {

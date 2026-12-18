@@ -190,6 +190,11 @@ func TestDocumentsServiceAndHandlerLifecycle(t *testing.T) {
 	}
 
 	idStr := strconv.FormatInt(submitted.ID, 10)
+	byUUID := httptest.NewRequest(http.MethodGet, "/api/affairs/requests/"+submitted.PublicID, nil)
+	byUUID.SetPathValue("id", submitted.PublicID)
+	if w := serveAs(auth.RoleStudent, student2ID, h.Get, byUUID); w.Code != http.StatusOK {
+		t.Fatalf("Get by public ID status = %d (%s)", w.Code, w.Body.String())
+	}
 	req = httptest.NewRequest(http.MethodGet, "/api/affairs/requests/"+idStr, nil)
 	req.SetPathValue("id", idStr)
 	if w := serveAs(auth.RoleStudent, student1ID, h.Get, req); w.Code != http.StatusForbidden {

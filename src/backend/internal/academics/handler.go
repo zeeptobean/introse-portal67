@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/httpx"
 )
@@ -20,6 +22,21 @@ type Handler struct {
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
+}
+
+func (h *Handler) sectionID(w http.ResponseWriter, r *http.Request, raw string) (int64, bool) {
+	id, err := httpx.ResolveID(r.Context(), raw, h.service.store.sectionByPublicID)
+	if errors.Is(err, httpx.ErrInvalidID) {
+		httpx.BadRequest(w, err.Error())
+		return 0, false
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrSectionNotFound
+	}
+	if err != nil {
+		h.fail(w, r, "resolve section", err)
+	}
+	return id, err == nil
 }
 
 func (h *Handler) ListTerms(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +77,7 @@ func (h *Handler) ListSections(w http.ResponseWriter, r *http.Request) {
 }
 
 type registerRequest struct {
-	SectionID      int64  `json:"section_id,string"`
+	SectionID      string `json:"section_id"`
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
@@ -72,12 +89,16 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, "invalid JSON body")
 		return
 	}
-	if in.SectionID <= 0 {
+	if in.SectionID == "" {
 		httpx.BadRequest(w, "section_id is required")
 		return
 	}
+	id, ok := h.sectionID(w, r, in.SectionID)
+	if !ok {
+		return
+	}
 	u, _ := auth.UserFromContext(r.Context())
-	op, err := h.service.Register(r.Context(), u.ID, in.SectionID, in.IdempotencyKey)
+	op, err := h.service.Register(r.Context(), u.ID, id, in.IdempotencyKey)
 	if err != nil {
 		h.fail(w, r, "register", err)
 		return
@@ -98,7 +119,7 @@ func (h *Handler) Operation(w http.ResponseWriter, r *http.Request) {
 
 // Drop takes the section ID in the path.
 func (h *Handler) Drop(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.sectionID(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -176,7 +197,7 @@ func (h *Handler) LecturerSections(w http.ResponseWriter, r *http.Request) {
 // SectionLecturers lists a section's primary lecturer, co-lecturers and
 // teaching assistants.
 func (h *Handler) SectionLecturers(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.sectionID(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -194,7 +215,7 @@ type assignLecturersRequest struct {
 
 // AssignLecturers replaces a section's teaching staff.
 func (h *Handler) AssignLecturers(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.sectionID(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -212,7 +233,7 @@ func (h *Handler) AssignLecturers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Roster(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.sectionID(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -226,7 +247,7 @@ func (h *Handler) Roster(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GradeHistory(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.sectionID(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -241,7 +262,7 @@ func (h *Handler) GradeHistory(w http.ResponseWriter, r *http.Request) {
 
 type saveGradesRequest struct {
 	Grades []struct {
-		EnrollmentID int64           `json:"enrollment_id,string"`
+		EnrollmentID string          `json:"enrollment_id"`
 		Score        json.RawMessage `json:"score"`
 	} `json:"grades"`
 }
@@ -277,7 +298,7 @@ func parseScore(raw json.RawMessage) (float64, error) {
 }
 
 func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r)
+	id, ok := h.sectionID(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -293,7 +314,16 @@ func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
 			httpx.BadRequest(w, fmt.Sprintf("grade %d: %v", i+1, err))
 			return
 		}
-		grades[i] = GradeInput{EnrollmentID: entry.EnrollmentID, Score: score}
+		enrollmentID, err := httpx.ResolveID(r.Context(), entry.EnrollmentID, h.service.store.enrollmentByPublicID)
+		if errors.Is(err, httpx.ErrInvalidID) || errors.Is(err, pgx.ErrNoRows) {
+			httpx.BadRequest(w, fmt.Sprintf("grade %d: a valid enrollment_id is required", i+1))
+			return
+		}
+		if err != nil {
+			h.fail(w, r, "resolve enrollment", err)
+			return
+		}
+		grades[i] = GradeInput{EnrollmentID: enrollmentID, Score: score}
 	}
 	u, _ := auth.UserFromContext(r.Context())
 	roster, err := h.service.SaveGrades(r.Context(), u.ID, id, grades)

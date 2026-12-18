@@ -66,7 +66,7 @@ func sectionQuery(forLecturer bool) string {
 		join = " JOIN section_lecturers sl ON sl.section_id = s.id AND sl.lecturer_id = $5"
 	}
 	return `
-	SELECT s.id, ` + termColumns + `,
+	SELECT s.id, s.public_id::text, ` + termColumns + `,
 		c.id, c.code, c.name, c.credits, c.kind,
 		s.section_code, u.id, u.full_name, s.capacity,
 		(SELECT count(*) FROM enrollments e
@@ -82,7 +82,7 @@ func sectionQuery(forLecturer bool) string {
 
 func scanSection(row pgx.CollectableRow) (Section, error) {
 	var sec Section
-	dest := append([]any{&sec.ID}, termDest(&sec.Term)...)
+	dest := append([]any{&sec.ID, &sec.PublicID}, termDest(&sec.Term)...)
 	dest = append(dest,
 		&sec.Course.ID, &sec.Course.Code, &sec.Course.Name, &sec.Course.Credits, &sec.Course.Kind,
 		&sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity,
@@ -92,6 +92,18 @@ func scanSection(row pgx.CollectableRow) (Section, error) {
 	}
 	sec.SeatsAvailable = max(sec.Capacity-sec.EnrolledCount, 0)
 	return sec, nil
+}
+
+func (s *Store) sectionByPublicID(ctx context.Context, publicID string) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(ctx, "SELECT id FROM sections WHERE public_id = $1::text::uuid", publicID).Scan(&id)
+	return id, err
+}
+
+func (s *Store) enrollmentByPublicID(ctx context.Context, publicID string) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(ctx, "SELECT id FROM enrollments WHERE public_id = $1::text::uuid", publicID).Scan(&id)
+	return id, err
 }
 
 // listSections returns sections matching the filter with their schedules.
@@ -355,7 +367,7 @@ func (s *Store) cancelEnrollment(ctx context.Context, tx pgx.Tx, id int64) (enro
 }
 
 const enrollmentQuery = `
-	SELECT e.id, e.status, e.registered_at, e.cancelled_at, s.id, s.section_code, ` + termColumns + `,
+	SELECT e.id, e.public_id::text, e.status, e.registered_at, e.cancelled_at, s.id, s.public_id::text, s.section_code, ` + termColumns + `,
 		c.id, c.code, c.name, c.credits, c.kind, u.full_name,
 		EXISTS (SELECT 1 FROM grades g WHERE g.enrollment_id = e.id)
 	FROM enrollments e
@@ -366,7 +378,7 @@ const enrollmentQuery = `
 
 func scanEnrollment(row pgx.CollectableRow) (Enrollment, error) {
 	var e Enrollment
-	dest := []any{&e.ID, &e.Status, &e.RegisteredAt, &e.CancelledAt, &e.SectionID, &e.SectionCode}
+	dest := []any{&e.ID, &e.PublicID, &e.Status, &e.RegisteredAt, &e.CancelledAt, &e.SectionID, &e.SectionPublicID, &e.SectionCode}
 	dest = append(dest, termDest(&e.Term)...)
 	dest = append(dest, &e.Course.ID, &e.Course.Code, &e.Course.Name, &e.Course.Credits, &e.Course.Kind,
 		&e.LecturerName, &e.Graded)
@@ -610,7 +622,7 @@ func (s *Store) assignLecturers(ctx context.Context, sectionID int64, staff []Le
 
 func (s *Store) roster(ctx context.Context, sectionID int64) ([]RosterEntry, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT e.id, u.id, u.institutional_id, u.full_name, u.email, g.score::float8, g.updated_at
+		SELECT e.id, e.public_id::text, u.id, u.public_id::text, u.institutional_id, u.full_name, u.email, g.score::float8, g.updated_at
 		FROM enrollments e
 		JOIN users u ON u.id = e.student_id
 		LEFT JOIN grades g ON g.enrollment_id = e.id
@@ -621,7 +633,8 @@ func (s *Store) roster(ctx context.Context, sectionID int64) ([]RosterEntry, err
 	}
 	roster, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (RosterEntry, error) {
 		var r RosterEntry
-		err := row.Scan(&r.EnrollmentID, &r.StudentID, &r.InstitutionalID, &r.FullName, &r.Email, &r.Score, &r.GradedAt)
+		err := row.Scan(&r.EnrollmentID, &r.EnrollmentPublicID, &r.StudentID, &r.StudentPublicID,
+			&r.InstitutionalID, &r.FullName, &r.Email, &r.Score, &r.GradedAt)
 		return r, err
 	})
 	if err != nil {

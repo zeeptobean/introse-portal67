@@ -38,14 +38,17 @@ func User(ctx context.Context, tx pgx.Tx, event events.Event) error {
 		return err
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO users (id, institutional_id, full_name, email, role, is_active, version)
-		SELECT id, institutional_id, full_name, email, role, is_active, version
+		INSERT INTO users (id, institutional_id, full_name, email, role, is_active, version, public_id)
+		SELECT id, institutional_id, full_name, email, role, is_active, version, public_id
 		FROM jsonb_populate_record(NULL::users, $1)
 		ON CONFLICT (id) DO UPDATE SET institutional_id = excluded.institutional_id,
 			full_name = excluded.full_name, email = excluded.email, role = excluded.role,
 			is_active = excluded.is_active, version = excluded.version
 		WHERE users.version < excluded.version`, event.Data)
-	return err
+	if err != nil {
+		return err
+	}
+	return fillPublicID(ctx, tx, "users", "id", event.Data)
 }
 
 // academicRoster keeps the enrollment counts shown to lecturers.
@@ -86,18 +89,27 @@ func roster(ctx context.Context, tx pgx.Tx, event events.Event) (int64, error) {
 		RegisteredAt time.Time  `json:"registered_at"`
 		CancelledAt  *time.Time `json:"cancelled_at"`
 		Version      int64      `json:"version"`
+		PublicID     *string    `json:"public_id"`
 	}
 	if err := json.Unmarshal(event.Data, &row); err != nil {
 		return 0, err
 	}
 	tag, err := tx.Exec(ctx, `
-		INSERT INTO enrollments (id, student_id, section_id, status, registered_at, cancelled_at, version)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO enrollments (id, student_id, section_id, status, registered_at, cancelled_at, version, public_id)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::uuid)
 		ON CONFLICT (id) DO UPDATE SET status = excluded.status,
 			cancelled_at = excluded.cancelled_at, version = excluded.version
 		WHERE enrollments.version < excluded.version`, row.ID, row.StudentID, row.SectionID,
-		row.Status, row.RegisteredAt, row.CancelledAt, row.Version)
-	if err != nil || tag.RowsAffected() == 0 || row.Status != "cancelled" {
+		row.Status, row.RegisteredAt, row.CancelledAt, row.Version, row.PublicID)
+	if err != nil {
+		return 0, err
+	}
+	if row.PublicID != nil {
+		if err := fillPublicID(ctx, tx, "enrollments", "enrollment_id", event.Data); err != nil {
+			return 0, err
+		}
+	}
+	if tag.RowsAffected() == 0 || row.Status != "cancelled" {
 		return 0, err
 	}
 	return row.ID, nil
@@ -120,7 +132,7 @@ type catalogRow struct{ table, fields string }
 var catalog = map[string]catalogRow{
 	"term":      term,
 	"course":    {"courses", "code name credits kind version"},
-	"section":   {"sections", "course_id term_id lecturer_id section_code capacity version"},
+	"section":   {"sections", "course_id term_id lecturer_id section_code capacity version public_id"},
 	"classroom": {"classrooms", "room_code building campus room_capacity room_type version"},
 	"schedule":  {"section_schedules", "section_id classroom_id session_type day_of_week start_period end_period version"},
 	"exam":      {"exams", "section_id label starts_at ends_at room version"},
@@ -190,8 +202,14 @@ func registrationCatalog(ctx context.Context, tx pgx.Tx, event events.Event) err
 		INSERT INTO catalog_versions (entity, id, version) VALUES ($1, $2, $3)
 		ON CONFLICT (entity, id) DO UPDATE SET version = excluded.version
 		WHERE catalog_versions.version < excluded.version`, entity, id, event.Aggregate.Version)
-	if err != nil || tag.RowsAffected() == 0 {
+	if err != nil {
 		return err
+	}
+	if tag.RowsAffected() == 0 {
+		if entity == "section" {
+			return fillPublicID(ctx, tx, "sections", "id", event.Data)
+		}
+		return nil
 	}
 	if deleted {
 		_, err := tx.Exec(ctx, "DELETE FROM "+row.table+" WHERE id = $1 AND version < $2", id, event.Aggregate.Version)
@@ -235,7 +253,7 @@ func (r catalogRow) upsert(ctx context.Context, tx pgx.Tx, data json.RawMessage,
 	fields := strings.Fields(r.fields)
 	updates := make([]string, 0, len(fields))
 	for _, field := range fields {
-		if field != preserve {
+		if field != preserve && field != "public_id" {
 			updates = append(updates, field+" = excluded."+field)
 		}
 	}
@@ -245,6 +263,18 @@ func (r catalogRow) upsert(ctx context.Context, tx pgx.Tx, data json.RawMessage,
 		"SELECT " + columns + " FROM jsonb_populate_record(NULL::" + r.table + ", $1) " +
 		"ON CONFLICT (id) DO UPDATE SET " + strings.Join(updates, ", ") + " WHERE " + r.table + ".version < excluded.version"
 	_, err := tx.Exec(ctx, query, data)
+	if err == nil && r.table == "sections" {
+		return fillPublicID(ctx, tx, r.table, "id", data)
+	}
+	return err
+}
+
+// A retained v1 event without a UUID can never erase an owner value. A
+// snapshot with the same version can supply an ID to a historical row.
+func fillPublicID(ctx context.Context, tx pgx.Tx, table, idField string, data json.RawMessage) error {
+	query := "UPDATE " + pgx.Identifier{table}.Sanitize() + " SET public_id = ($1::jsonb->>'public_id')::uuid" +
+		" WHERE id = ($1::jsonb->>$2::text)::bigint AND public_id IS NULL AND $1::jsonb->>'public_id' IS NOT NULL"
+	_, err := tx.Exec(ctx, query, data, idField)
 	return err
 }
 

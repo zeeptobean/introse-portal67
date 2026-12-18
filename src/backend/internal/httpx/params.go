@@ -1,9 +1,28 @@
 package httpx
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strconv"
+
+	"github.com/google/uuid"
 )
+
+var ErrInvalidID = errors.New("invalid id")
+
+// ResolveID accepts a legacy decimal string or resolves a public UUID
+// against the table owned or projected by the handler's service.
+func ResolveID(ctx context.Context, raw string, lookup func(context.Context, string) (int64, error)) (int64, error) {
+	if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
+		return id, nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil || len(raw) != 36 {
+		return 0, ErrInvalidID
+	}
+	return lookup(ctx, id.String())
+}
 
 // PathID parses the positive integer {id} path value, writing a 400 response
 // and returning false when it is invalid.

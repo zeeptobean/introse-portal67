@@ -37,11 +37,13 @@
   },
   "$defs": {
     "positiveInteger": { "type": "integer", "minimum": 1 },
+    "publicID": { "type": "string", "format": "uuid" },
     "timestamp": { "type": "string", "format": "date-time" },
     "enrollment": {
       "required": ["enrollment_id", "student_id", "section_id", "status", "registered_at", "version"],
       "properties": {
         "enrollment_id": { "$ref": "#/$defs/positiveInteger" },
+        "public_id": { "$ref": "#/$defs/publicID" },
         "student_id": { "$ref": "#/$defs/positiveInteger" },
         "section_id": { "$ref": "#/$defs/positiveInteger" },
         "status": { "enum": ["enrolled", "cancelled"] },
@@ -59,6 +61,7 @@
       "required": ["id", "institutional_id", "full_name", "email", "role", "is_active", "version"],
       "properties": {
         "id": { "$ref": "#/$defs/positiveInteger" },
+        "public_id": { "$ref": "#/$defs/publicID" },
         "institutional_id": { "type": ["string", "null"] },
         "full_name": { "type": "string", "minLength": 1 },
         "email": { "type": "string", "minLength": 1 },
