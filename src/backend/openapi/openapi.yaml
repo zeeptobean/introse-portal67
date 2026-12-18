@@ -440,10 +440,13 @@ paths:
                 section_id: { $ref: "#/components/schemas/Id" }
       responses:
         "201":
-          description: Enrolled.
+          description: |
+            Enrolled. When the section's meetings overlap the student's timetable,
+            the registration still succeeds and carries `warning: CONFLICT_DETECTED`
+            with the overlapping meetings in `conflicts` (BR-03, ADR-004).
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Enrollment" }
+              schema: { $ref: "#/components/schemas/Registration" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
@@ -463,14 +466,10 @@ paths:
             `already registered for another section of this course in the same term`,
             `section is full`,
             `registration for this term has not opened yet`,
-            `registration for this term has closed`,
-            or `timetable conflict with ...`, which also carries `conflicts`.
+            or `registration for this term has closed`.
           content:
             application/json:
-              schema:
-                oneOf:
-                  - $ref: "#/components/schemas/ScheduleConflictError"
-                  - $ref: "#/components/schemas/Error"
+              schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
@@ -1285,17 +1284,20 @@ components:
         ends_at: { $ref: "#/components/schemas/ClockTime" }
         room: { type: [string, "null"] }
 
-    ScheduleConflictError:
-      type: object
-      required: [error, conflicts]
-      properties:
-        error:
-          type: string
-          examples: ["timetable conflict with CS101 section 01 (Mon 07:30-09:30)"]
-        conflicts:
-          type: array
-          minItems: 1
-          items: { $ref: "#/components/schemas/Conflict" }
+    Registration:
+      description: A new enrollment, with an advisory warning when it overlaps the timetable.
+      allOf:
+        - $ref: "#/components/schemas/Enrollment"
+        - type: object
+          properties:
+            warning:
+              type: string
+              const: CONFLICT_DETECTED
+              description: Present only when `conflicts` is not empty. It never blocks registration.
+            conflicts:
+              type: array
+              minItems: 1
+              items: { $ref: "#/components/schemas/Conflict" }
 
     TimetableEntry:
       description: One weekly meeting of an active enrollment. `conflicts_with` lists the `id`s of other entries that overlap it.

@@ -344,16 +344,22 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Attempting to register in the overlapping sec2 returns ScheduleConflictError.
-	if _, err := svc.Register(ctx, studentID, sec2ID); !errors.As(err, new(*ScheduleConflictError)) {
-		t.Fatalf("overlapping Register error = %v, want *ScheduleConflictError", err)
+	// An overlapping section still registers, with an advisory warning that
+	// names the meeting it overlaps (BR-03, ADR-004).
+	regBody = `{"section_id":"` + strconv.FormatInt(sec2ID, 10) + `"}`
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString(regBody)))
+	var overlapping Registration
+	if err := json.Unmarshal(w.Body.Bytes(), &overlapping); w.Code != http.StatusCreated || err != nil {
+		t.Fatalf("overlapping Register = %d %s, want 201", w.Code, w.Body.String())
 	}
-
-	// Insert second active enrollment directly to test Timetable and Exams overlap detection.
-	var e2ID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO enrollments (student_id, section_id) VALUES ($1, $2) RETURNING id`, studentID, sec2ID).Scan(&e2ID); err != nil {
-		t.Fatal(err)
+	if overlapping.Warning == nil || *overlapping.Warning != WarningConflictDetected ||
+		len(overlapping.Conflicts) != 1 || overlapping.Conflicts[0].CourseCode != "CSC10001" {
+		t.Fatalf("overlapping Register = %+v, want CONFLICT_DETECTED for CSC10001", overlapping)
 	}
+	if e1.ID == overlapping.ID {
+		t.Fatal("overlapping registration reused the first enrollment")
+	}
+	e2ID := overlapping.ID
 
 	if w := serveAs(auth.RoleStudent, studentID, h.Enrollments, httptest.NewRequest(http.MethodGet, "/api/registration/me/enrollments?term_id="+termIDStr, nil)); w.Code != http.StatusOK {
 		t.Fatalf("Enrollments status = %d, want 200", w.Code)

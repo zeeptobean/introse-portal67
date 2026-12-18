@@ -2,8 +2,6 @@ package academics
 
 import (
 	"errors"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/term"
@@ -50,19 +48,17 @@ var (
 	ErrNotAssigned         = errors.New("you do not teach this section")
 )
 
-// ScheduleConflictError lists the existing meetings that clash with the
-// section a student tried to register for.
-type ScheduleConflictError struct {
-	Conflicts []Conflict
-}
+// WarningConflictDetected flags a registration whose meetings overlap the
+// student's timetable. Overlaps are advisory and never block registration
+// (BR-03, ADR-004).
+const WarningConflictDetected = "CONFLICT_DETECTED"
 
-func (e *ScheduleConflictError) Error() string {
-	parts := make([]string, len(e.Conflicts))
-	for i, c := range e.Conflicts {
-		parts[i] = fmt.Sprintf("%s section %s (%s %s-%s)",
-			c.CourseCode, c.SectionCode, weekdayNames[c.Weekday], c.StartsAt, c.EndsAt)
-	}
-	return "timetable conflict with " + strings.Join(parts, ", ")
+// Registration is a new enrollment with the advisory warning, if any, and the
+// existing meetings it overlaps.
+type Registration struct {
+	Enrollment
+	Warning   *string    `json:"warning,omitempty"`
+	Conflicts []Conflict `json:"conflicts,omitempty"`
 }
 
 // GradeInputError reports a grade entry that cannot be saved.
@@ -174,7 +170,7 @@ type ExamEntry struct {
 	ConflictsWith []string  `json:"conflicts_with"`
 }
 
-// Conflict describes an existing meeting that blocks a registration.
+// Conflict describes an existing meeting that overlaps a registration.
 type Conflict struct {
 	CourseCode  string  `json:"course_code"`
 	SectionCode string  `json:"section_code"`

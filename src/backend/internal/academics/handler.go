@@ -245,15 +245,9 @@ func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
 
 // fail maps service errors to HTTP responses.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, err error) {
-	var conflictErr *ScheduleConflictError
 	var gradeErr *GradeInputError
 	var assignmentErr *AssignmentError
 	switch {
-	case errors.As(err, &conflictErr):
-		httpx.WriteJSON(w, http.StatusConflict, map[string]any{
-			"error":     conflictErr.Error(),
-			"conflicts": conflictErr.Conflicts,
-		})
 	case errors.As(err, &gradeErr):
 		httpx.BadRequest(w, gradeErr.Error())
 	case errors.As(err, &assignmentErr):

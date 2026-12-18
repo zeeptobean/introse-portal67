@@ -85,8 +85,11 @@ func (s *Service) AssignLecturers(ctx context.Context, sectionID int64, staff []
 // Register enrolls the student in the section. Every registration and
 // cancellation locks the student row first and then the section row; see
 // docs/design/data-model.md.
-func (s *Service) Register(ctx context.Context, studentID, sectionID int64) (Enrollment, error) {
-	var enrollmentID int64
+func (s *Service) Register(ctx context.Context, studentID, sectionID int64) (Registration, error) {
+	var (
+		enrollmentID int64
+		conflicts    []Conflict
+	)
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
 		role, active, err := s.store.lockUser(ctx, tx, studentID)
 		if err != nil {
@@ -128,12 +131,10 @@ func (s *Service) Register(ctx context.Context, studentID, sectionID int64) (Enr
 		if seatsTaken >= sec.Capacity {
 			return ErrSectionFull
 		}
-		conflicts, err := s.store.scheduleConflicts(ctx, tx, studentID, sectionID)
+		// Overlaps only warn the student (BR-03, ADR-004).
+		conflicts, err = s.store.scheduleConflicts(ctx, tx, studentID, sectionID)
 		if err != nil {
 			return err
-		}
-		if len(conflicts) > 0 {
-			return &ScheduleConflictError{Conflicts: conflicts}
 		}
 
 		// A re-registration after a cancellation gets a new row; the cancelled
@@ -146,9 +147,18 @@ func (s *Service) Register(ctx context.Context, studentID, sectionID int64) (Enr
 		return state.appendEvent(ctx, tx, "registration.enrollment.created", state.RegisteredAt)
 	})
 	if err != nil {
-		return Enrollment{}, err
+		return Registration{}, err
 	}
-	return s.store.enrollmentByID(ctx, enrollmentID)
+	enrollment, err := s.store.enrollmentByID(ctx, enrollmentID)
+	if err != nil {
+		return Registration{}, err
+	}
+	result := Registration{Enrollment: enrollment}
+	if len(conflicts) > 0 {
+		warning := WarningConflictDetected
+		result.Warning, result.Conflicts = &warning, conflicts
+	}
+	return result, nil
 }
 
 // Cancel cancels the student's active enrollment while the term's

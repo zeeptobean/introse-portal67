@@ -175,14 +175,6 @@ func TestSaveGradesValidation(t *testing.T) {
 }
 
 func TestAcademicModelErrors(t *testing.T) {
-	conflict := &ScheduleConflictError{
-		Conflicts: []Conflict{
-			{CourseCode: "CSC13002", SectionCode: "01", Weekday: 1, StartsAt: "07:30", EndsAt: "11:30"},
-		},
-	}
-	if got := conflict.Error(); !strings.Contains(got, "CSC13002 section 01 (Mon 07:30-11:30)") {
-		t.Errorf("ScheduleConflictError.Error() = %q", got)
-	}
 	if got := (&GradeInputError{Message: "bad grade"}).Error(); got != "bad grade" {
 		t.Errorf("GradeInputError.Error() = %q, want %q", got, "bad grade")
 	}
@@ -304,7 +296,6 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 			err  error
 			want int
 		}{
-			{&ScheduleConflictError{Conflicts: []Conflict{{CourseCode: "CSC13002", SectionCode: "01", Weekday: 1, StartsAt: "07:30", EndsAt: "11:30"}}}, http.StatusConflict},
 			{&GradeInputError{Message: "invalid"}, http.StatusBadRequest},
 			{ErrSectionNotFound, http.StatusNotFound},
 			{ErrEnrollmentNotFound, http.StatusNotFound},

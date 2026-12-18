@@ -240,7 +240,7 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		go func() {
 			<-start
 			enrollment, err := api.Register(ctx, student, 9)
-			completed <- registrationResult{student, enrollment, err}
+			completed <- registrationResult{student, enrollment.Enrollment, err}
 		}()
 	}
 	close(start)
