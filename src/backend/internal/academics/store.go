@@ -188,17 +188,26 @@ type lockedSection struct {
 // lockSection locks the section row. Seat counting must happen while the lock
 // is held so concurrent registrations cannot exceed the capacity.
 func (s *Store) lockSection(ctx context.Context, tx pgx.Tx, id int64) (lockedSection, error) {
+	return s.readSection(ctx, tx, id, true)
+}
+
+// readSection reads the section, holding its row lock when lock is set.
+func (s *Store) readSection(ctx context.Context, tx pgx.Tx, id int64, lock bool) (lockedSection, error) {
 	var sec lockedSection
 	query := `
 		SELECT s.course_id, s.term_id, s.lecturer_id, s.capacity, t.registration_opens_at, t.registration_closes_at
 		FROM sections s JOIN terms t ON t.id = s.term_id
-		WHERE s.id = $1
-		FOR UPDATE OF s`
+		WHERE s.id = $1`
 	if s.useSeatProjection {
 		query = `
 			SELECT s.course_id, s.term_id, s.lecturer_id, seats.capacity, t.registration_opens_at, t.registration_closes_at
 			FROM section_seats seats JOIN sections s ON s.id = seats.section_id JOIN terms t ON t.id = s.term_id
-			WHERE seats.section_id = $1 FOR UPDATE OF seats`
+			WHERE seats.section_id = $1`
+	}
+	if lock && s.useSeatProjection {
+		query += " FOR UPDATE OF seats"
+	} else if lock {
+		query += " FOR UPDATE OF s"
 	}
 	err := tx.QueryRow(ctx, query, id).
 		Scan(&sec.CourseID, &sec.TermID, &sec.LecturerID, &sec.Capacity,

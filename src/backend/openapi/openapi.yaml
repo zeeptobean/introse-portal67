@@ -421,13 +421,20 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/registration/enrollments:
+  /api/registration/sections/register:
     post:
       tags: [registration]
       x-service: registration
       x-roles: [STUDENT]
       operationId: register
-      summary: Register for a section
+      summary: Ask for a seat in a section
+      description: |
+        The registration rules are checked, then a Redis Lua script claims the seat atomically and
+        records a PENDING operation (ADR-007). The write-behind worker commits the enrollment and
+        settles the operation as COMMITTED, or as REJECTED with the rule that refused it, giving the
+        seat back. Poll `GET /api/registration/operations/{id}` until it settles. A repeated
+        `idempotency_key` returns the operation it started. Without a seat engine (the single-process
+        build) the operation is already COMMITTED in the response.
       requestBody:
         required: true
         content:
@@ -435,74 +442,112 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [section_id]
+              required: [section_id, idempotency_key]
               properties:
                 section_id: { $ref: "#/components/schemas/Id" }
+                idempotency_key: { type: string, minLength: 1, maxLength: 100 }
       responses:
-        "201":
+        "202":
           description: |
-            Enrolled. When the section's meetings overlap the student's timetable,
-            the registration still succeeds and carries `warning: CONFLICT_DETECTED`
-            with the overlapping meetings in `conflicts` (BR-03, ADR-004).
+            Accepted. `Location` names the operation. When the section's meetings overlap the
+            student's timetable, the response carries `warning: CONFLICT_DETECTED` with the
+            overlapping meetings in `conflicts` (BR-03, ADR-004).
+          headers:
+            Location:
+              schema: { type: string }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Registration" }
+              schema: { $ref: "#/components/schemas/RegistrationOperation" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
-          description: "`permission denied` (not a student) or `only active students can register`."
+          description: |
+            `permission denied` (not a student), `only active students can register` (code
+            `NOT_ELIGIBLE`), or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/CodedError" }
         "404":
-          description: "`section not found`"
+          description: "`section not found` (code `SECTION_NOT_FOUND`)."
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/CodedError" }
         "409":
           description: |
-            Registration refused. The message is one of:
-            `already registered for this section`,
-            `already registered for another section of this course in the same term`,
-            `section is full`,
-            `registration for this term has not opened yet`,
-            or `registration for this term has closed`.
+            Registration refused. `code` is `DUPLICATE_ENROLLMENT`, `DUPLICATE_COURSE_ENROLLMENT`
+            (TC-13) or `SECTION_CAPACITY_EXCEEDED` (TC-14).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodedError" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503":
+          description: The seat engine is unavailable. Retry with the same `idempotency_key`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/registration/operations/{id}:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: getRegistrationOperation
+      summary: A registration operation and its outcome
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The operation. `enrollment` is present once an ADD operation is COMMITTED.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegistrationOperation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`registration operation not found` (also for another student's operation)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/registration/enrollments/{id}:
+  /api/registration/sections/{id}:
     delete:
       tags: [registration]
       x-service: registration
       x-roles: [STUDENT]
-      operationId: cancelEnrollment
-      summary: Cancel an enrollment
-      description: Allowed only while the term's registration window is open and the enrollment has no grade.
+      operationId: dropSection
+      summary: Drop the student's enrollment in a section
+      description: |
+        Allowed only while the term's registration window is open and the enrollment has no grade.
+        The seat returns to the seat engine after the drop commits (BR-08). The drop is recorded as a
+        COMMITTED DROP operation.
       parameters:
         - $ref: "#/components/parameters/IdPath"
       responses:
         "200":
-          description: Cancelled. `status` is `cancelled`.
+          description: Dropped. `status` is `cancelled`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Enrollment" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404":
-          description: "`enrollment not found` (also for another student's enrollment)."
+        "403":
+          description: Not a student, or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/CodedError" }
+        "404":
+          description: "`section not found`, or `enrollment not found` when the student holds no active enrollment in it."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodedError" }
         "409":
-          description: |
-            One of `enrollment is already cancelled`,
-            `cannot cancel an enrollment that has a grade`,
-            `registration for this term has not opened yet`,
-            `registration for this term has closed`.
+          description: "`cannot cancel an enrollment that has a grade`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1137,6 +1182,22 @@ components:
           type: string
           description: Human-readable message. Safe to show to the user.
 
+    CodedError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, description: Human-readable message. Safe to show to the user. }
+        code:
+          type: string
+          description: Stable code of the refused rule (PA4).
+          enum:
+            - SECTION_CAPACITY_EXCEEDED
+            - DUPLICATE_ENROLLMENT
+            - DUPLICATE_COURSE_ENROLLMENT
+            - REGISTRATION_WINDOW_CLOSED
+            - NOT_ELIGIBLE
+            - SECTION_NOT_FOUND
+
     Role:
       type: string
       description: |
@@ -1359,20 +1420,34 @@ components:
         ends_at: { $ref: "#/components/schemas/ClockTime" }
         room: { type: [string, "null"] }
 
-    Registration:
-      description: A new enrollment, with an advisory warning when it overlaps the timetable.
-      allOf:
-        - $ref: "#/components/schemas/Enrollment"
-        - type: object
-          properties:
-            warning:
-              type: string
-              const: CONFLICT_DETECTED
-              description: Present only when `conflicts` is not empty. It never blocks registration.
-            conflicts:
-              type: array
-              minItems: 1
-              items: { $ref: "#/components/schemas/Conflict" }
+    RegistrationOperation:
+      description: A registration command and its outcome (SM-01).
+      type: object
+      required: [operation_id, action, status, section_id, error_code, accepted_at, settled_at]
+      properties:
+        operation_id: { type: string, format: uuid }
+        action: { type: string, enum: [ADD, DROP] }
+        status:
+          type: string
+          enum: [PENDING, COMMITTED, REJECTED]
+          description: PENDING until the write-behind worker settles the claim.
+        section_id: { $ref: "#/components/schemas/Id" }
+        error_code:
+          type: [string, "null"]
+          description: For REJECTED, the rule that refused the claim, as in the 403 and 409 codes.
+        accepted_at: { type: string, format: date-time }
+        settled_at: { type: [string, "null"], format: date-time }
+        enrollment:
+          $ref: "#/components/schemas/Enrollment"
+          description: Present once an ADD operation is COMMITTED.
+        warning:
+          type: string
+          const: CONFLICT_DETECTED
+          description: Present only when `conflicts` is not empty. It never blocks registration.
+        conflicts:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Conflict" }
 
     TimetableEntry:
       description: One weekly meeting of an active enrollment. `conflicts_with` lists the `id`s of other entries that overlap it.

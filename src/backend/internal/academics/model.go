@@ -53,14 +53,6 @@ var (
 // (BR-03, ADR-004).
 const WarningConflictDetected = "CONFLICT_DETECTED"
 
-// Registration is a new enrollment with the advisory warning, if any, and the
-// existing meetings it overlaps.
-type Registration struct {
-	Enrollment
-	Warning   *string    `json:"warning,omitempty"`
-	Conflicts []Conflict `json:"conflicts,omitempty"`
-}
-
 // GradeInputError reports a grade entry that cannot be saved.
 type GradeInputError struct {
 	Message string

@@ -37,7 +37,7 @@ func TestRedisConsumerDeduplicatesReplay(t *testing.T) {
 		_ = reader.Close()
 	})
 	sectionID, users := seedRegistrationSection(t, ctx, pool, 1)
-	if _, err := NewService(NewStore(pool)).Register(ctx, users[0], sectionID); err != nil {
+	if _, err := NewService(NewStore(pool)).Register(ctx, users[0], sectionID, "stream-test"); err != nil {
 		t.Fatal(err)
 	}
 	relay := events.NewRelay(pool, broker)

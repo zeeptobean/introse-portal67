@@ -24,7 +24,7 @@ export const options = {
 
 const BASE = __ENV.GATEWAY_URL || "http://127.0.0.1:8080";
 const SECTION_ID = String(__ENV.SECTION_ID || "1");
-const expectedEnrollStatuses = http.expectedStatuses(200, 201, 409);
+const expectedEnrollStatuses = http.expectedStatuses(202, 409);
 
 export function setup() {
   const res = http.post(
@@ -42,8 +42,8 @@ export function setup() {
 export function saturateRegistration(data) {
   http.get(`${BASE}/api/registration/sections`, { headers: { Authorization: data.authorization } });
   http.post(
-    `${BASE}/api/registration/enrollments`,
-    JSON.stringify({ section_id: SECTION_ID }),
+    `${BASE}/api/registration/sections/register`,
+    JSON.stringify({ section_id: SECTION_ID, idempotency_key: `load-${__VU}-${__ITER}` }),
     {
       headers: { "Content-Type": "application/json", Authorization: data.authorization },
       responseCallback: expectedEnrollStatuses,

@@ -34,7 +34,7 @@ func TestParallelRegistrationDoesNotOverfill(t *testing.T) {
 	for _, studentID := range studentIDs {
 		go func() {
 			<-start
-			_, err := service.Register(ctx, studentID, sectionID)
+			_, err := service.Register(ctx, studentID, sectionID, uuid.NewString())
 			results <- err
 		}()
 	}
@@ -75,21 +75,25 @@ func TestRegistrationOutbox(t *testing.T) {
 	if _, err := pool.Exec(ctx, "ALTER TABLE outbox ADD CONSTRAINT test_publish_failure CHECK (false)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Register(ctx, studentID, sectionID); err == nil || !strings.Contains(err.Error(), "test_publish_failure") {
+	if _, err := service.Register(ctx, studentID, sectionID, uuid.NewString()); err == nil || !strings.Contains(err.Error(), "test_publish_failure") {
 		t.Fatalf("expected outbox insert to fail, got %v", err)
 	}
 	if _, err := pool.Exec(ctx, "ALTER TABLE outbox DROP CONSTRAINT test_publish_failure"); err != nil {
 		t.Fatal(err)
 	}
-	enrollment, err := service.Register(ctx, studentID, sectionID)
+	op, err := service.Register(ctx, studentID, sectionID, uuid.NewString())
 	if err != nil {
 		t.Fatalf("seat was not available after rollback: %v", err)
 	}
-	if _, err := service.Cancel(ctx, studentID, enrollment.ID); err != nil {
+	if op.Status != OperationCommitted || op.Enrollment == nil {
+		t.Fatalf("synchronous registration = %+v, want COMMITTED with its enrollment", op)
+	}
+	enrollment := op.Enrollment
+	if _, err := service.Drop(ctx, studentID, sectionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Cancel(ctx, studentID, enrollment.ID); !errors.Is(err, ErrAlreadyCancelled) {
-		t.Fatalf("duplicate cancellation: %v", err)
+	if _, err := service.Drop(ctx, studentID, sectionID); !errors.Is(err, ErrEnrollmentNotFound) {
+		t.Fatalf("duplicate drop: %v", err)
 	}
 
 	publishErr := errors.New("simulated Redis outage during batch")
@@ -334,32 +338,44 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("ListSections = %+v, err = %v", sections, err)
 	}
 
-	regBody := `{"section_id":"` + strconv.FormatInt(sec1ID, 10) + `"}`
-	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString(regBody)))
-	if w.Code != http.StatusCreated {
-		t.Fatalf("Register status = %d, want 201 (%s)", w.Code, w.Body.String())
+	regBody := `{"section_id":"` + strconv.FormatInt(sec1ID, 10) + `","idempotency_key":"first"}`
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
+	if w.Code != http.StatusAccepted || !strings.HasPrefix(w.Header().Get("Location"), "/api/registration/operations/") {
+		t.Fatalf("Register status = %d, want 202 with Location (%s)", w.Code, w.Body.String())
 	}
-	var e1 Enrollment
-	if err := json.Unmarshal(w.Body.Bytes(), &e1); err != nil {
-		t.Fatal(err)
+	var first Operation
+	if err := json.Unmarshal(w.Body.Bytes(), &first); err != nil || first.Status != OperationCommitted || first.Enrollment == nil {
+		t.Fatalf("Register = %+v, err = %v, want COMMITTED", first, err)
+	}
+	e1 := *first.Enrollment
+
+	// The same idempotency key returns the same operation.
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
+	var again Operation
+	if err := json.Unmarshal(w.Body.Bytes(), &again); w.Code != http.StatusAccepted || err != nil || again.ID != first.ID {
+		t.Fatalf("repeated Register = %d %s, want operation %s", w.Code, w.Body.String(), first.ID)
+	}
+	opReq := httptest.NewRequest(http.MethodGet, "/api/registration/operations/"+first.ID, nil)
+	opReq.SetPathValue("id", first.ID)
+	if w := serveAs(auth.RoleStudent, studentID, h.Operation, opReq); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"COMMITTED"`) {
+		t.Fatalf("Operation = %d %s, want COMMITTED", w.Code, w.Body.String())
 	}
 
 	// An overlapping section still registers, with an advisory warning that
 	// names the meeting it overlaps (BR-03, ADR-004).
-	regBody = `{"section_id":"` + strconv.FormatInt(sec2ID, 10) + `"}`
-	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString(regBody)))
-	var overlapping Registration
-	if err := json.Unmarshal(w.Body.Bytes(), &overlapping); w.Code != http.StatusCreated || err != nil {
-		t.Fatalf("overlapping Register = %d %s, want 201", w.Code, w.Body.String())
+	regBody = `{"section_id":"` + strconv.FormatInt(sec2ID, 10) + `","idempotency_key":"second"}`
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
+	var overlapping Operation
+	if err := json.Unmarshal(w.Body.Bytes(), &overlapping); w.Code != http.StatusAccepted || err != nil || overlapping.Enrollment == nil {
+		t.Fatalf("overlapping Register = %d %s, want 202", w.Code, w.Body.String())
 	}
 	if overlapping.Warning == nil || *overlapping.Warning != WarningConflictDetected ||
 		len(overlapping.Conflicts) != 1 || overlapping.Conflicts[0].CourseCode != "CSC10001" {
 		t.Fatalf("overlapping Register = %+v, want CONFLICT_DETECTED for CSC10001", overlapping)
 	}
-	if e1.ID == overlapping.ID {
+	if e1.ID == overlapping.Enrollment.ID {
 		t.Fatal("overlapping registration reused the first enrollment")
 	}
-	e2ID := overlapping.ID
 
 	if w := serveAs(auth.RoleStudent, studentID, h.Enrollments, httptest.NewRequest(http.MethodGet, "/api/registration/me/enrollments?term_id="+termIDStr, nil)); w.Code != http.StatusOK {
 		t.Fatalf("Enrollments status = %d, want 200", w.Code)
@@ -423,17 +439,16 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Results = %+v, err = %v", results, err)
 	}
 
-	e2Str := strconv.FormatInt(e2ID, 10)
-	r = httptest.NewRequest(http.MethodDelete, "/api/registration/enrollments/"+e2Str, nil)
-	r.SetPathValue("id", e2Str)
-	if w := serveAs(auth.RoleStudent, studentID, h.Cancel, r); w.Code != http.StatusOK {
-		t.Fatalf("Cancel ungraded status = %d, want 200", w.Code)
+	sec2Str := strconv.FormatInt(sec2ID, 10)
+	r = httptest.NewRequest(http.MethodDelete, "/api/registration/sections/"+sec2Str, nil)
+	r.SetPathValue("id", sec2Str)
+	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusOK {
+		t.Fatalf("Drop ungraded status = %d, want 200", w.Code)
 	}
 
-	e1Str := strconv.FormatInt(e1.ID, 10)
-	r = httptest.NewRequest(http.MethodDelete, "/api/registration/enrollments/"+e1Str, nil)
-	r.SetPathValue("id", e1Str)
-	if w := serveAs(auth.RoleStudent, studentID, h.Cancel, r); w.Code != http.StatusConflict {
-		t.Fatalf("Cancel graded status = %d, want 409", w.Code)
+	r = httptest.NewRequest(http.MethodDelete, "/api/registration/sections/"+sec1Str, nil)
+	r.SetPathValue("id", sec1Str)
+	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusConflict {
+		t.Fatalf("Drop graded status = %d, want 409", w.Code)
 	}
 }

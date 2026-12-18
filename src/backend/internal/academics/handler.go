@@ -56,9 +56,12 @@ func (h *Handler) ListSections(w http.ResponseWriter, r *http.Request) {
 }
 
 type registerRequest struct {
-	SectionID int64 `json:"section_id,string"`
+	SectionID      int64  `json:"section_id,string"`
+	IdempotencyKey string `json:"idempotency_key"`
 }
 
+// Register answers 202 Accepted with the operation; poll
+// GET /api/registration/operations/{id} until it settles.
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	var in registerRequest
 	if err := httpx.DecodeJSON(w, r, &in); err != nil {
@@ -70,23 +73,35 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.UserFromContext(r.Context())
-	e, err := h.service.Register(r.Context(), u.ID, in.SectionID)
+	op, err := h.service.Register(r.Context(), u.ID, in.SectionID, in.IdempotencyKey)
 	if err != nil {
 		h.fail(w, r, "register", err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusCreated, e)
+	w.Header().Set("Location", "/api/registration/operations/"+op.ID)
+	httpx.WriteJSON(w, http.StatusAccepted, op)
 }
 
-func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Operation(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFromContext(r.Context())
+	op, err := h.service.Operation(r.Context(), u.ID, r.PathValue("id"))
+	if err != nil {
+		h.fail(w, r, "read registration operation", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, op)
+}
+
+// Drop takes the section ID in the path.
+func (h *Handler) Drop(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.PathID(w, r)
 	if !ok {
 		return
 	}
 	u, _ := auth.UserFromContext(r.Context())
-	e, err := h.service.Cancel(r.Context(), u.ID, id)
+	e, err := h.service.Drop(r.Context(), u.ID, id)
 	if err != nil {
-		h.fail(w, r, "cancel enrollment", err)
+		h.fail(w, r, "drop section", err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, e)
@@ -243,25 +258,41 @@ func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, roster)
 }
 
-// fail maps service errors to HTTP responses.
+// fail maps service errors to HTTP responses. A refused registration also
+// carries its PA4 error code.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, err error) {
 	var gradeErr *GradeInputError
 	var assignmentErr *AssignmentError
+	code, _ := errorCode(err)
 	switch {
 	case errors.As(err, &gradeErr):
 		httpx.BadRequest(w, gradeErr.Error())
 	case errors.As(err, &assignmentErr):
 		httpx.BadRequest(w, assignmentErr.Error())
-	case errors.Is(err, ErrSectionNotFound), errors.Is(err, ErrEnrollmentNotFound):
-		httpx.Error(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrNotStudent), errors.Is(err, ErrNotAssigned):
-		httpx.Error(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, ErrIdempotencyKey):
+		httpx.BadRequest(w, err.Error())
+	case errors.Is(err, ErrSectionNotFound), errors.Is(err, ErrEnrollmentNotFound), errors.Is(err, ErrOperationNotFound):
+		writeError(w, http.StatusNotFound, code, err)
+	case errors.Is(err, ErrNotStudent), errors.Is(err, ErrNotAssigned),
+		errors.Is(err, ErrRegistrationNotOpen), errors.Is(err, ErrRegistrationClosed):
+		// TC-12: outside the registration window the student may not act.
+		writeError(w, http.StatusForbidden, code, err)
 	case errors.Is(err, ErrAlreadyEnrolled), errors.Is(err, ErrCourseTaken), errors.Is(err, ErrSectionFull),
-		errors.Is(err, ErrRegistrationNotOpen), errors.Is(err, ErrRegistrationClosed), errors.Is(err, ErrGradingClosed),
-		errors.Is(err, ErrAlreadyCancelled), errors.Is(err, ErrAlreadyGraded):
-		httpx.Error(w, http.StatusConflict, err.Error())
+		errors.Is(err, ErrGradingClosed), errors.Is(err, ErrAlreadyCancelled), errors.Is(err, ErrAlreadyGraded):
+		writeError(w, http.StatusConflict, code, err)
+	case errors.Is(err, ErrSeatsUnavailable):
+		w.Header().Set("Retry-After", "1")
+		httpx.Error(w, http.StatusServiceUnavailable, err.Error())
 	default:
 		slog.ErrorContext(r.Context(), action, "error", err)
 		httpx.InternalError(w)
 	}
+}
+
+func writeError(w http.ResponseWriter, status int, code string, err error) {
+	if code == "" {
+		httpx.Error(w, status, err.Error())
+		return
+	}
+	httpx.WriteJSON(w, status, map[string]string{"error": err.Error(), "code": code})
 }

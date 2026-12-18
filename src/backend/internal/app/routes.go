@@ -40,7 +40,10 @@ func NewHandler(pool *pgxpool.Pool, trustedProxies []netip.Prefix, signer *authn
 	return auth.TrustClientIP(trustedProxies, requestTrace(mux)), nil
 }
 
-func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifier, checks ...func(context.Context) error) http.Handler {
+// NewDomainHandler wires one split service. registration is the registration
+// service with its seat engine; when nil, registrations commit synchronously.
+func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifier, registration *academics.Service,
+	checks ...func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	server.HealthRoutes(mux, append([]func(context.Context) error{pool.Ping}, checks...)...)
 	routes := serviceRoutes{mux, auth.RequireAccessToken(verifier)}
@@ -50,7 +53,10 @@ func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifi
 	case routing.Grades:
 		routes.mountGrades(academics.NewHandler(academics.NewService(academics.NewStore(pool))))
 	case routing.Registration:
-		routes.mountRegistration(academics.NewHandler(academics.NewService(academics.NewRegistrationStore(pool))))
+		if registration == nil {
+			registration = academics.NewService(academics.NewRegistrationStore(pool))
+		}
+		routes.mountRegistration(academics.NewHandler(registration))
 	case routing.Affairs:
 		routes.mountAffairs(pool)
 	case routing.Notification:
@@ -96,8 +102,9 @@ func (r serviceRoutes) mountGrades(h *academics.Handler) {
 
 func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 	r.protected("GET /api/registration/sections", h.ListSections)
-	r.protected("POST /api/registration/enrollments", h.Register, auth.RoleStudent)
-	r.protected("DELETE /api/registration/enrollments/{id}", h.Cancel, auth.RoleStudent)
+	r.protected("POST /api/registration/sections/register", h.Register, auth.RoleStudent)
+	r.protected("DELETE /api/registration/sections/{id}", h.Drop, auth.RoleStudent)
+	r.protected("GET /api/registration/operations/{id}", h.Operation, auth.RoleStudent)
 	r.protected("GET /api/registration/me/enrollments", h.Enrollments, auth.RoleStudent)
 	r.protected("GET /api/registration/me/timetable", h.Timetable, auth.RoleStudent)
 	r.protected("GET /api/registration/me/exams", h.Exams, auth.RoleStudent)

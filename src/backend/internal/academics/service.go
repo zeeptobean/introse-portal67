@@ -15,10 +15,21 @@ import (
 // Service owns business rules and transaction boundaries for course registration, scheduling, and academic results.
 type Service struct {
 	store *Store
+	// seats is the seat engine of the registration service. Without one,
+	// registrations commit synchronously.
+	seats SeatEngine
+	now   func() time.Time
 }
 
 func NewService(store *Store) *Service {
-	return &Service{store: store}
+	return &Service{store: store, now: time.Now}
+}
+
+// WithSeats makes registrations claim seats in the engine and leave
+// persistence to the write-behind worker (ADR-007).
+func (s *Service) WithSeats(engine SeatEngine) *Service {
+	s.seats = engine
+	return s
 }
 
 func (s *Service) Terms(ctx context.Context) ([]Term, error) {
@@ -80,133 +91,6 @@ func (s *Service) AssignLecturers(ctx context.Context, sectionID int64, staff []
 		return nil, err
 	}
 	return s.store.sectionLecturers(ctx, sectionID)
-}
-
-// Register enrolls the student in the section. Every registration and
-// cancellation locks the student row first and then the section row; see
-// docs/design/data-model.md.
-func (s *Service) Register(ctx context.Context, studentID, sectionID int64) (Registration, error) {
-	var (
-		enrollmentID int64
-		conflicts    []Conflict
-	)
-	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
-		role, active, err := s.store.lockUser(ctx, tx, studentID)
-		if err != nil {
-			return err
-		}
-		if role != "STUDENT" || !active {
-			return ErrNotStudent
-		}
-		sec, err := s.store.lockSection(ctx, tx, sectionID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSectionNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := checkRegistrationWindow(sec, time.Now()); err != nil {
-			return err
-		}
-
-		enrolled, err := s.store.activelyEnrolled(ctx, tx, studentID, sectionID)
-		if err != nil {
-			return err
-		}
-		if enrolled {
-			return ErrAlreadyEnrolled
-		}
-
-		taken, err := s.store.enrolledInCourse(ctx, tx, studentID, sec.CourseID, sec.TermID, sectionID)
-		if err != nil {
-			return err
-		}
-		if taken {
-			return ErrCourseTaken
-		}
-		seatsTaken, err := s.store.countActive(ctx, tx, sectionID)
-		if err != nil {
-			return err
-		}
-		if seatsTaken >= sec.Capacity {
-			return ErrSectionFull
-		}
-		// Overlaps only warn the student (BR-03, ADR-004).
-		conflicts, err = s.store.scheduleConflicts(ctx, tx, studentID, sectionID)
-		if err != nil {
-			return err
-		}
-
-		// A re-registration after a cancellation gets a new row; the cancelled
-		// one stays as history.
-		state, err := s.store.insertEnrollment(ctx, tx, studentID, sectionID)
-		if err != nil {
-			return err
-		}
-		enrollmentID = state.ID
-		return state.appendEvent(ctx, tx, "registration.enrollment.created", state.RegisteredAt)
-	})
-	if err != nil {
-		return Registration{}, err
-	}
-	enrollment, err := s.store.enrollmentByID(ctx, enrollmentID)
-	if err != nil {
-		return Registration{}, err
-	}
-	result := Registration{Enrollment: enrollment}
-	if len(conflicts) > 0 {
-		warning := WarningConflictDetected
-		result.Warning, result.Conflicts = &warning, conflicts
-	}
-	return result, nil
-}
-
-// Cancel cancels the student's active enrollment while the term's
-// registration window is open. Graded enrollments cannot be cancelled.
-func (s *Service) Cancel(ctx context.Context, studentID, enrollmentID int64) (Enrollment, error) {
-	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
-		if _, _, err := s.store.lockUser(ctx, tx, studentID); err != nil {
-			return err
-		}
-		sectionID, _, err := s.store.enrollmentSection(ctx, tx, enrollmentID, studentID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrEnrollmentNotFound
-		}
-		if err != nil {
-			return err
-		}
-		sec, err := s.store.lockSection(ctx, tx, sectionID)
-		if err != nil {
-			return err
-		}
-		if err := checkRegistrationWindow(sec, time.Now()); err != nil {
-			return err
-		}
-		// Re-read the status now that the section lock is held.
-		_, status, err := s.store.enrollmentSection(ctx, tx, enrollmentID, studentID)
-		if err != nil {
-			return err
-		}
-		if status != StatusEnrolled {
-			return ErrAlreadyCancelled
-		}
-		graded, err := s.store.hasGrade(ctx, tx, enrollmentID)
-		if err != nil {
-			return err
-		}
-		if graded {
-			return ErrAlreadyGraded
-		}
-		state, err := s.store.cancelEnrollment(ctx, tx, enrollmentID)
-		if err != nil {
-			return err
-		}
-		return state.appendEvent(ctx, tx, "registration.enrollment.cancelled", *state.CancelledAt)
-	})
-	if err != nil {
-		return Enrollment{}, err
-	}
-	return s.store.enrollmentByID(ctx, enrollmentID)
 }
 
 func (s *Service) Enrollments(ctx context.Context, studentID int64, termID *int64) ([]Enrollment, error) {
