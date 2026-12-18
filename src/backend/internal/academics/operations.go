@@ -27,6 +27,7 @@ const maxIdempotencyKeyLength = 100
 var (
 	ErrOperationNotFound = errors.New("registration operation not found")
 	ErrIdempotencyKey    = errors.New("idempotency_key is required and must be at most 100 characters")
+	ErrIdempotencyReuse  = errors.New("idempotency key was already used for a different registration")
 	// ErrSeatsUnavailable means the seat engine could not take the claim; the
 	// student may retry with the same idempotency key.
 	ErrSeatsUnavailable = errors.New("seat reservation is temporarily unavailable; try again")
@@ -90,15 +91,17 @@ type SeatEngine interface {
 	// step. ReservedEarlier returns the operation ID already recorded for the
 	// claim's idempotency key.
 	Reserve(ctx context.Context, claim Claim) (ReserveOutcome, string, error)
-	// Release gives a seat back once per operation.
-	Release(ctx context.Context, sectionID, studentID int64, operationID string) error
-	// Load sets a section's seats from PostgreSQL unless they are already
-	// loaded.
-	Load(ctx context.Context, sectionID int64, taken int32, holders []int64) error
+	// ByKey finds an accepted claim before the caller revalidates the request.
+	ByKey(ctx context.Context, studentID int64, key string) (string, error)
+	// Reconcile replaces the committed snapshot while retaining concurrent
+	// pending claims. When settling, remove only the pending claim named by ID.
+	Reconcile(ctx context.Context, sectionID, version int64, holders []int64, studentID int64, operationID string) error
+	// Taken returns live counts for sections with loaded seats.
+	Taken(ctx context.Context, sectionIDs []int64) (map[int64]int32, error)
 	// Pending returns a claim the engine still knows about.
 	Pending(ctx context.Context, operationID string) (PendingClaim, bool, error)
 	// Settle records the outcome of a claim.
-	Settle(ctx context.Context, operationID string, status OperationStatus, errorCode string, enrollmentID int64) error
+	Settle(ctx context.Context, claim Claim, status OperationStatus, errorCode string, enrollmentID int64) error
 	// Next waits for the next claim to persist. An empty ID means none came.
 	Next(ctx context.Context, worker string) (messageID, operationID string, err error)
 	// Ack removes a persisted claim from the queue.
@@ -112,6 +115,10 @@ func errorCode(err error) (string, bool) {
 		return "SECTION_CAPACITY_EXCEEDED", true
 	case errors.Is(err, ErrAlreadyEnrolled):
 		return "DUPLICATE_ENROLLMENT", true
+	case errors.Is(err, ErrAlreadyCancelled):
+		return "ALREADY_DROPPED", true
+	case errors.Is(err, ErrIdempotencyReuse):
+		return "IDEMPOTENCY_KEY_REUSED", true
 	case errors.Is(err, ErrCourseTaken):
 		return "DUPLICATE_COURSE_ENROLLMENT", true
 	case errors.Is(err, ErrRegistrationNotOpen), errors.Is(err, ErrRegistrationClosed):

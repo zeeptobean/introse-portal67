@@ -324,7 +324,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, er
 		// TC-12: outside the registration window the student may not act.
 		writeError(w, http.StatusForbidden, code, err)
 	case errors.Is(err, ErrAlreadyEnrolled), errors.Is(err, ErrCourseTaken), errors.Is(err, ErrSectionFull),
-		errors.Is(err, ErrGradingClosed), errors.Is(err, ErrAlreadyCancelled), errors.Is(err, ErrAlreadyGraded):
+		errors.Is(err, ErrGradingClosed), errors.Is(err, ErrAlreadyCancelled), errors.Is(err, ErrAlreadyGraded),
+		errors.Is(err, ErrIdempotencyReuse):
 		writeError(w, http.StatusConflict, code, err)
 	case errors.Is(err, ErrSeatsUnavailable):
 		w.Header().Set("Retry-After", "1")

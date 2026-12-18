@@ -24,8 +24,16 @@ func TestSectionSchedulesAfterSplit(t *testing.T) {
 	if err := os.CopyFS(before, os.DirFS("../../db")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(before, "services", "00016_section_schedules.sql")); err != nil {
+	files, err := filepath.Glob(filepath.Join(before, "services", "*.sql"))
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, path := range files {
+		if filepath.Base(path) >= "00016_section_schedules.sql" {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	ctx, pool, dsn := serviceTestDBFrom(t, before)
 

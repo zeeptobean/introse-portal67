@@ -10,6 +10,8 @@ Compose sets up the database, sample records, Redis and signing keys automatical
 
 Open [the readiness endpoint](http://127.0.0.1:8080/api/ready). Once it returns `{"status":"ready"}`, open [the API reference](http://127.0.0.1:8080/api/docs) to try a request.
 
+See [registration seat recovery](registration.md) for the registration upgrade and replay procedure.
+
 ## Run only PostgreSQL, Redis and migrations
 
 From `src/backend`, run the infrastructure file on its own to skip the API services.

@@ -23,10 +23,20 @@ func (s *Service) Register(ctx context.Context, studentID, sectionID int64, key 
 	if key == "" || utf8.RuneCountInString(key) > maxIdempotencyKeyLength {
 		return Operation{}, ErrIdempotencyKey
 	}
-	if op, err := s.store.operationByKey(ctx, studentID, key); err == nil {
-		return s.withEnrollment(ctx, op)
+	if op, err := s.store.operationByKey(ctx, nil, studentID, key); err == nil {
+		return s.replayRegistration(ctx, op, sectionID)
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return Operation{}, err
+	}
+	if s.seats != nil {
+		id, err := s.seats.ByKey(ctx, studentID, key)
+		if err != nil {
+			slog.ErrorContext(ctx, "read seat idempotency key", "error", err)
+			return Operation{}, ErrSeatsUnavailable
+		}
+		if id != "" {
+			return s.replaySeatClaim(ctx, studentID, sectionID, id)
+		}
 	}
 
 	claim := Claim{OperationID: uuid.NewString(), StudentID: studentID, SectionID: sectionID,
@@ -117,7 +127,7 @@ func (s *Service) reserve(ctx context.Context, c Claim) (Operation, error) {
 			return Operation{ID: id, Action: ActionAdd, Status: OperationPending, SectionID: c.SectionID,
 				AcceptedAt: c.AcceptedAt, studentID: c.StudentID}, nil
 		case ReservedEarlier:
-			return s.Operation(ctx, c.StudentID, id)
+			return s.replaySeatClaim(ctx, c.StudentID, c.SectionID, id)
 		case CapacityExceeded:
 			return Operation{}, ErrSectionFull
 		case DuplicateEnrollment:
@@ -135,16 +145,30 @@ func (s *Service) reserve(ctx context.Context, c Claim) (Operation, error) {
 }
 
 func (s *Service) loadSeats(ctx context.Context, sectionID int64) error {
-	holders, err := s.store.seatHolders(ctx, sectionID)
+	return s.store.withTx(ctx, func(tx pgx.Tx) error {
+		return s.reconcileSeats(ctx, tx, sectionID, 0, "")
+	})
+}
+
+// Hold the same lock used by add/drop until Redis has applied the committed
+// snapshot. Incoming Lua reservations continue and are merged atomically.
+func (s *Service) reconcileSeats(ctx context.Context, tx pgx.Tx, sectionID, studentID int64, operationID string) error {
+	if _, err := s.store.lockSection(ctx, tx, sectionID); err != nil {
+		return err
+	}
+	holders, err := s.store.seatHolders(ctx, tx, sectionID)
 	if err != nil {
 		return err
 	}
-	return s.seats.Load(ctx, sectionID, int32(len(holders)), holders)
+	var version int64
+	if err := tx.QueryRow(ctx, "SELECT nextval('seat_reconcile_version')").Scan(&version); err != nil {
+		return err
+	}
+	return s.seats.Reconcile(ctx, sectionID, version, holders, studentID, operationID)
 }
 
-// LoadSeats loads the seats of every section still open for registration
-// into the engine (reconcile_seats, ADR-007). Sections already loaded keep
-// their live counts.
+// LoadSeats refreshes committed seats in sections whose registration has
+// not closed, preserving live claims (reconcile_seats, ADR-007).
 func (s *Service) LoadSeats(ctx context.Context) error {
 	if s.seats == nil {
 		return nil
@@ -166,6 +190,7 @@ func (s *Service) LoadSeats(ctx context.Context) error {
 // window is judged at the time the claim was accepted. A claim persisted
 // earlier returns its receipt.
 func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) {
+	receiptID := c.OperationID
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
 		role, active, err := s.store.lockUser(ctx, tx, c.StudentID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -178,6 +203,17 @@ func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) 
 			return nil
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		if s.seats == nil {
+			if earlier, err := s.store.operationByKey(ctx, tx, c.StudentID, c.IdempotencyKey); err == nil {
+				if earlier.SectionID != c.SectionID || earlier.Action != ActionAdd {
+					return ErrIdempotencyReuse
+				}
+				receiptID = earlier.ID
+				return nil
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 		}
 		if role != "STUDENT" || !active {
 			return ErrNotStudent
@@ -218,12 +254,12 @@ func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) 
 		if err := state.appendEvent(ctx, tx, "registration.enrollment.created", state.RegisteredAt); err != nil {
 			return err
 		}
-		return s.store.insertOperation(ctx, tx, c, ActionAdd, OperationCommitted, nil, &state.ID)
+		return s.store.insertOperation(ctx, tx, c, ActionAdd, OperationCommitted, nil, &state.ID, false)
 	})
 	if err != nil {
 		return Operation{}, err
 	}
-	return s.store.operation(ctx, nil, c.OperationID)
+	return s.store.operation(ctx, nil, receiptID)
 }
 
 // RunSeatWriter persists claimed seats until ctx ends: the write-behind
@@ -231,7 +267,23 @@ func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) 
 // and is retried; a claim the rules refuse is recorded as REJECTED and its
 // seat is given back once.
 func (s *Service) RunSeatWriter(ctx context.Context, worker string) {
+	refreshAt := time.Now().Add(30 * time.Second)
 	for ctx.Err() == nil {
+		for range 16 {
+			found, err := s.releaseDroppedSeat(ctx, nil)
+			if err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "retry dropped seat release", "error", err)
+			}
+			if !found || err != nil {
+				break
+			}
+		}
+		if time.Now().After(refreshAt) {
+			if err := s.LoadSeats(ctx); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "refresh committed seats", "error", err)
+			}
+			refreshAt = time.Now().Add(30 * time.Second)
+		}
 		if err := s.WriteNextSeat(ctx, worker); err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "persist seat claim", "error", err)
 			select {
@@ -261,9 +313,16 @@ func (s *Service) settle(ctx context.Context, operationID string) error {
 		return err
 	}
 	if !ok {
-		// Settled and expired, or lost with Redis; the receipt, if any, is
-		// in PostgreSQL.
-		return nil
+		op, err := s.store.operation(ctx, nil, operationID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("accepted seat operation %s has neither claim data nor a database receipt", operationID)
+		}
+		if err != nil {
+			return err
+		}
+		return s.store.withTx(ctx, func(tx pgx.Tx) error {
+			return s.reconcileSeats(ctx, tx, op.SectionID, op.studentID, op.ID)
+		})
 	}
 	op, err := s.persistClaim(ctx, claim.Claim)
 	if code, refused := errorCode(err); refused {
@@ -274,15 +333,34 @@ func (s *Service) settle(ctx context.Context, operationID string) error {
 	} else if err != nil {
 		return err
 	}
-	if op.Status == OperationRejected {
-		// Compensate the claim: the engine releases a seat once per
-		// operation.
-		if err := s.seats.Release(ctx, claim.SectionID, claim.StudentID, operationID); err != nil {
-			return err
-		}
-		return s.seats.Settle(ctx, operationID, OperationRejected, *op.ErrorCode, 0)
+	if err := s.store.withTx(ctx, func(tx pgx.Tx) error {
+		return s.reconcileSeats(ctx, tx, claim.SectionID, claim.StudentID, operationID)
+	}); err != nil {
+		return err
 	}
-	return s.seats.Settle(ctx, operationID, OperationCommitted, "", *op.enrollmentID)
+	if op.Status == OperationRejected {
+		return s.seats.Settle(ctx, claim.Claim, OperationRejected, *op.ErrorCode, 0)
+	}
+	return s.seats.Settle(ctx, claim.Claim, OperationCommitted, "", *op.enrollmentID)
+}
+
+func (s *Service) replaySeatClaim(ctx context.Context, studentID, sectionID int64, operationID string) (Operation, error) {
+	op, err := s.Operation(ctx, studentID, operationID)
+	if err != nil {
+		slog.ErrorContext(ctx, "replay accepted seat", "operation_id", operationID, "error", err)
+		return Operation{}, ErrSeatsUnavailable
+	}
+	if op.SectionID != sectionID || op.Action != ActionAdd {
+		return Operation{}, ErrIdempotencyReuse
+	}
+	return op, nil
+}
+
+func (s *Service) replayRegistration(ctx context.Context, op Operation, sectionID int64) (Operation, error) {
+	if op.SectionID != sectionID || op.Action != ActionAdd {
+		return Operation{}, ErrIdempotencyReuse
+	}
+	return s.withEnrollment(ctx, op)
 }
 
 // Operation returns the student's registration operation: its receipt once
@@ -340,8 +418,15 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 		IdempotencyKey: "drop:" + uuid.NewString(), AcceptedAt: s.now()}
 	var enrollmentID int64
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
-		if _, _, err := s.store.lockUser(ctx, tx, studentID); err != nil {
+		role, active, err := s.store.lockUser(ctx, tx, studentID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotStudent
+		}
+		if err != nil {
 			return err
+		}
+		if role != "STUDENT" || !active {
+			return ErrNotStudent
 		}
 		sec, err := s.store.lockSection(ctx, tx, sectionID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -355,6 +440,15 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 		}
 		enrollmentID, err = s.store.activeEnrollmentIn(ctx, tx, studentID, sectionID)
 		if errors.Is(err, pgx.ErrNoRows) {
+			var dropped bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (
+				SELECT 1 FROM enrollments WHERE student_id = $1 AND section_id = $2 AND status = 'cancelled')`,
+				studentID, sectionID).Scan(&dropped); err != nil {
+				return err
+			}
+			if dropped {
+				return ErrAlreadyCancelled
+			}
 			return ErrEnrollmentNotFound
 		}
 		if err != nil {
@@ -372,17 +466,37 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 		if err := state.appendEvent(ctx, tx, "registration.enrollment.cancelled", *state.CancelledAt); err != nil {
 			return err
 		}
-		return s.store.insertOperation(ctx, tx, claim, ActionDrop, OperationCommitted, nil, &enrollmentID)
+		return s.store.insertOperation(ctx, tx, claim, ActionDrop, OperationCommitted, nil, &enrollmentID, s.seats != nil)
 	})
 	if err != nil {
 		return Enrollment{}, err
 	}
 	if s.seats != nil {
-		// A failed release leaves the engine counting one seat too many,
-		// which can only turn a student away, never over-allocate.
-		if err := s.seats.Release(ctx, sectionID, studentID, claim.OperationID); err != nil {
+		if _, err := s.releaseDroppedSeat(ctx, &claim.OperationID); err != nil {
 			slog.ErrorContext(ctx, "release dropped seat", "section_id", sectionID, "error", err)
 		}
 	}
 	return s.store.enrollmentByID(ctx, enrollmentID)
+}
+
+// releaseDroppedSeat leaves the durable marker set on any failure. A
+// retry uses the latest committed holders, including any re-enrollment.
+func (s *Service) releaseDroppedSeat(ctx context.Context, requestedID *string) (bool, error) {
+	var found bool
+	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
+		id, sectionID, err := s.store.lockPendingRelease(ctx, tx, requestedID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		if err := s.reconcileSeats(ctx, tx, sectionID, 0, ""); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE operations SET seat_release_pending = false WHERE id = $1", id)
+		return err
+	})
+	return found, err
 }

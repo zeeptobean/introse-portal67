@@ -93,7 +93,7 @@ func TestRegistrationOutbox(t *testing.T) {
 	if _, err := service.Drop(ctx, studentID, sectionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Drop(ctx, studentID, sectionID); !errors.Is(err, ErrEnrollmentNotFound) {
+	if _, err := service.Drop(ctx, studentID, sectionID); !errors.Is(err, ErrAlreadyCancelled) {
 		t.Fatalf("duplicate drop: %v", err)
 	}
 

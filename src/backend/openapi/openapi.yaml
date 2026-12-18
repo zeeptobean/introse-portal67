@@ -396,7 +396,9 @@ paths:
       x-service: registration
       operationId: listSections
       summary: Browse the section catalog
-      description: For a student, each section the student is actively enrolled in carries `enrollment_id`.
+      description: |
+        For a student, each section the student is actively enrolled in carries `enrollment_id`.
+        `enrolled_count` counts committed enrollments. `seats_available` also reflects pending Redis claims.
       parameters:
         - $ref: "#/components/parameters/TermIdQuery"
         - name: kind
@@ -420,6 +422,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
+        "503":
+          description: Live seat availability is temporarily unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/registration/sections/register:
     post:
@@ -433,7 +440,8 @@ paths:
         records a PENDING operation (ADR-007). The write-behind worker commits the enrollment and
         settles the operation as COMMITTED, or as REJECTED with the rule that refused it, giving the
         seat back. Poll `GET /api/registration/operations/{id}` until it settles. A repeated
-        `idempotency_key` returns the operation it started. Without a seat engine (the single-process
+        `idempotency_key` for the same section returns the operation it started. Reusing it for
+        a different section returns `IDEMPOTENCY_KEY_REUSED`. Without a seat engine (the single-process
         build) the operation is already COMMITTED in the response.
       requestBody:
         required: true
@@ -475,7 +483,7 @@ paths:
         "409":
           description: |
             Registration refused. `code` is `DUPLICATE_ENROLLMENT`, `DUPLICATE_COURSE_ENROLLMENT`
-            (TC-13) or `SECTION_CAPACITY_EXCEEDED` (TC-14).
+            (TC-13), `SECTION_CAPACITY_EXCEEDED` (TC-14), or `IDEMPOTENCY_KEY_REUSED`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CodedError" }
@@ -523,9 +531,9 @@ paths:
       operationId: dropSection
       summary: Drop the student's enrollment in a section
       description: |
-        Allowed only while the term's registration window is open and the enrollment has no grade.
-        The seat returns to the seat engine after the drop commits (BR-08). The drop is recorded as a
-        COMMITTED DROP operation.
+        Active students can drop ungraded enrollments while the registration window is open.
+        The drop and seat release marker commit together (BR-08). The worker retries a release
+        if the seat engine is unavailable after the drop. A second drop returns `ALREADY_DROPPED` (TC-17).
       parameters:
         - $ref: "#/components/parameters/IdPath"
       responses:
@@ -537,7 +545,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
-          description: Not a student, or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
+          description: Not an active student, or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CodedError" }
@@ -547,10 +555,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CodedError" }
         "409":
-          description: "`cannot cancel an enrollment that has a grade`"
+          description: "The enrollment has a grade or was already dropped (code `ALREADY_DROPPED`)."
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/CodedError" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 

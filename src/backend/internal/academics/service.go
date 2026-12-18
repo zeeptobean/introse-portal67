@@ -39,7 +39,23 @@ func (s *Service) Terms(ctx context.Context) ([]Term, error) {
 // Sections lists offered sections. studentID marks the student's own active
 // enrollments and may be zero.
 func (s *Service) Sections(ctx context.Context, f SectionFilter, studentID int64) ([]Section, error) {
-	return s.store.listSections(ctx, f, studentID, 0)
+	sections, err := s.store.listSections(ctx, f, studentID, 0)
+	if err != nil || s.seats == nil || len(sections) == 0 {
+		return sections, err
+	}
+	ids := make([]int64, len(sections))
+	for i, section := range sections {
+		ids[i] = section.ID
+	}
+	taken, err := s.seats.Taken(ctx, ids)
+	if err != nil {
+		return nil, ErrSeatsUnavailable
+	}
+	for i := range sections {
+		section := &sections[i]
+		section.SeatsAvailable = max(section.Capacity-max(section.EnrolledCount, taken[section.ID]), 0)
+	}
+	return sections, nil
 }
 
 // LecturerSections lists the sections the lecturer is assigned to, with their
