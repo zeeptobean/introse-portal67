@@ -1,9 +1,13 @@
 package academics
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/httpx"
@@ -236,7 +240,40 @@ func (h *Handler) GradeHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 type saveGradesRequest struct {
-	Grades []GradeInput `json:"grades"`
+	Grades []struct {
+		EnrollmentID int64           `json:"enrollment_id,string"`
+		Score        json.RawMessage `json:"score"`
+	} `json:"grades"`
+}
+
+// parseScore checks the original decimal before converting it to float64.
+// Trailing zeros and JSON exponent notation do not add precision.
+func parseScore(raw json.RawMessage) (float64, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return 0, errors.New("score is required")
+	}
+	var score float64
+	if err := json.Unmarshal(raw, &score); err != nil {
+		return 0, errors.New("score must be a number between 0 and 10")
+	}
+	if score < 0 || score > 10 {
+		return 0, errors.New("score must be between 0 and 10")
+	}
+	mantissa, exponent, _ := strings.Cut(strings.ToLower(string(raw)), "e")
+	whole, fraction, _ := strings.Cut(strings.TrimPrefix(mantissa, "-"), ".")
+	digits := whole + fraction
+	significant := strings.TrimRight(digits, "0")
+	if significant == "" {
+		return 0, nil
+	}
+	var exp int64
+	if exponent != "" {
+		exp, _ = strconv.ParseInt(exponent, 10, 64) // Saturates on overflow.
+	}
+	if exp < int64(len(fraction)-(len(digits)-len(significant))-1) {
+		return 0, errors.New("score must have at most one decimal place")
+	}
+	return score, nil
 }
 
 func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
@@ -249,8 +286,17 @@ func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, "invalid JSON body")
 		return
 	}
+	grades := make([]GradeInput, len(in.Grades))
+	for i, entry := range in.Grades {
+		score, err := parseScore(entry.Score)
+		if err != nil {
+			httpx.BadRequest(w, fmt.Sprintf("grade %d: %v", i+1, err))
+			return
+		}
+		grades[i] = GradeInput{EnrollmentID: entry.EnrollmentID, Score: score}
+	}
 	u, _ := auth.UserFromContext(r.Context())
-	roster, err := h.service.SaveGrades(r.Context(), u.ID, id, in.Grades)
+	roster, err := h.service.SaveGrades(r.Context(), u.ID, id, grades)
 	if err != nil {
 		h.fail(w, r, "save grades", err)
 		return

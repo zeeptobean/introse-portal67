@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
@@ -447,11 +448,38 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Roster missing section error = %v, want ErrSectionNotFound", err)
 	}
 
-	gradeBody := `{"grades":[{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `","score":8.5}]}`
-	r = httptest.NewRequest(http.MethodPut, "/api/grades/sections/"+sec1Str+"/grades", bytes.NewBufferString(gradeBody))
-	r.SetPathValue("id", sec1Str)
-	if w := serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r); w.Code != http.StatusOK {
-		t.Fatalf("SaveGrades status = %d, want 200 (%s)", w.Code, w.Body.String())
+	saveGrades := func(entries string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPut, "/api/grades/sections/"+sec1Str+"/grades",
+			bytes.NewBufferString(`{"grades":[`+entries+`]}`))
+		r.SetPathValue("id", sec1Str)
+		return serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r)
+	}
+	entry := `{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `"`
+	for _, score := range []string{"0.0", "1e-1", "9.9", "10.0", "8.5"} {
+		if w := saveGrades(entry + `,"score":` + score + "}"); w.Code != http.StatusOK {
+			t.Fatalf("SaveGrades(%s) status = %d (%s)", score, w.Code, w.Body.String())
+		}
+	}
+	for _, field := range []string{"", `,"score":null`, `,"score":8.20000001`, `,"score":8.5000000000000000001`,
+		`,"score":1e-999999999999999999999`, `,"score":-0.1`, `,"score":10.1`, `,"score":"8.5"`} {
+		for _, entries := range []string{`{"enrollment_id":"999999"` + field + "}",
+			entry + `,"score":7.0},{"enrollment_id":"999999"` + field + "}"} {
+			if w := saveGrades(entries); w.Code != http.StatusBadRequest ||
+				!bytes.Contains(w.Body.Bytes(), []byte("score")) {
+				t.Fatalf("SaveGrades(%s) status = %d (%s), want score rejection", entries, w.Code, w.Body.String())
+			}
+		}
+	}
+	for _, table := range []string{"grades", "grade_revisions"} {
+		_, err := pool.Exec(ctx, "UPDATE "+table+" SET score = 8.20000001 WHERE enrollment_id = $1", e1.ID)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.ConstraintName != table+"_score_increment_check" {
+			t.Fatalf("%s accepted or misclassified an over-precise score: %v", table, err)
+		}
+	}
+	history, err := svc.GradeHistory(ctx, lecturerID, sec1ID)
+	if err != nil || len(history) != 5 || history[4].Score != 8.5 {
+		t.Fatalf("grade history after rejection = %+v, err = %v", history, err)
 	}
 
 	r = httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sec1Str+"/grade-history", nil)
