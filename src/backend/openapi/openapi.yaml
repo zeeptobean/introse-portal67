@@ -1428,7 +1428,10 @@ paths:
       x-roles: [STUDENT]
       operationId: submitRequest
       summary: Submit a request
-      description: The purpose becomes revision 1 (BR-16).
+      description: |
+        Purpose, evidence fields and attachments form revision 1. The request type must be active
+        and its configured evidence must be present. Reuse an optional idempotency key with the
+        same content to return the original request.
       requestBody:
         required: true
         content:
@@ -1436,13 +1439,14 @@ paths:
             schema: { $ref: "#/components/schemas/RequestInput" }
       responses:
         "201":
-          description: Created as `SUBMITTED` at version 1, with `history` and `revisions`.
+          description: The new request or an exact replay, with its tracking code, history and revisions.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The idempotency key already belongs to different request content. }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
@@ -1490,7 +1494,7 @@ paths:
 
   /api/affairs/requests/{id}:
     parameters:
-      - $ref: "#/components/parameters/ResourceIdPath"
+      - $ref: "#/components/parameters/RequestIdPath"
     get:
       tags: [affairs]
       x-service: affairs
@@ -1568,6 +1572,33 @@ paths:
 
   # ------------------------------------------------------------ notification
 
+  /api/affairs/requests/{id}/attachments/{attachment}:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT, AFFAIRS_STAFF]
+      operationId: downloadRequestAttachment
+      summary: Download evidence from a request revision
+      parameters:
+        - $ref: "#/components/parameters/RequestIdPath"
+        - name: attachment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/PublicId" }
+      responses:
+        "200":
+          description: File for the request owner or Student Affairs staff.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Request or accessible attachment not found. }
+
   /api/notifications/mine:
     get:
       tags: [notification]
@@ -1596,6 +1627,14 @@ components:
       description: RS256 access token from `POST /api/auth/login` or `POST /api/auth/refresh`. It expires after 15 minutes.
 
   parameters:
+    RequestIdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        oneOf:
+          - $ref: "#/components/schemas/ResourceId"
+          - $ref: "#/components/schemas/TrackingCode"
     PublicIdPath:
       name: id
       in: path
@@ -2455,6 +2494,39 @@ components:
         revision_number: { type: integer, minimum: 1 }
         purpose: { type: string }
         submitted_at: { type: string, format: date-time }
+        fields: { $ref: "#/components/schemas/RequestFields" }
+        attachments:
+          type: array
+          items: { $ref: "#/components/schemas/RequestAttachment" }
+
+    TrackingCode:
+      type: string
+      pattern: "^P67-[A-F0-9]{26}$"
+
+    RequestFields:
+      type: object
+      description: Text keyed by the request template. issue_date and expiry_date use YYYY-MM-DD.
+      maxProperties: 25
+      additionalProperties: { type: string, minLength: 1, maxLength: 1000 }
+
+    RequestAttachment:
+      type: object
+      required: [public_id, original_name, mime_type, size_bytes, uploaded_at]
+      properties:
+        public_id: { $ref: "#/components/schemas/PublicId" }
+        original_name: { type: string }
+        mime_type: { enum: [application/pdf, image/jpeg, image/png] }
+        size_bytes: { type: integer, minimum: 1, maximum: 5242880 }
+        uploaded_at: { type: string, format: date-time }
+
+    RequestAttachmentInput:
+      type: object
+      additionalProperties: false
+      required: [original_name, mime_type, content_base64]
+      properties:
+        original_name: { type: string, minLength: 1, maxLength: 255 }
+        mime_type: { enum: [application/pdf, image/jpeg, image/png] }
+        content_base64: { type: string, contentEncoding: base64, description: Up to 5 MiB per file and 15 MiB across files. }
 
     StudentRequest:
       type: object
@@ -2465,6 +2537,7 @@ components:
         request_type_code: { $ref: "#/components/schemas/RequestType" }
         purpose: { type: string, description: The latest revision's purpose. }
         public_id: { $ref: "#/components/schemas/PublicId" }
+        tracking_code: { $ref: "#/components/schemas/TrackingCode" }
         status: { $ref: "#/components/schemas/RequestStatus" }
         version: { type: integer, minimum: 1, description: Counts the request's status changes. }
         submitted_at: { type: string, format: date-time }
@@ -2486,6 +2559,9 @@ components:
       properties:
         request_type_code: { $ref: "#/components/schemas/RequestType" }
         purpose: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
+        idempotency_key: { type: string, minLength: 1, maxLength: 100 }
+        fields: { $ref: "#/components/schemas/RequestFields" }
+        attachments: { type: array, items: { $ref: "#/components/schemas/RequestAttachmentInput" } }
 
     RequestRevisionInput:
       type: object
@@ -2494,6 +2570,8 @@ components:
       properties:
         purpose: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
         version: { type: integer, minimum: 1, description: The version the student read. }
+        fields: { $ref: "#/components/schemas/RequestFields" }
+        attachments: { type: array, items: { $ref: "#/components/schemas/RequestAttachmentInput" } }
 
     RequestReview:
       type: object

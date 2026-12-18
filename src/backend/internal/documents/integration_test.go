@@ -236,6 +236,57 @@ func TestDocumentsServiceAndHandlerLifecycle(t *testing.T) {
 	} else if validation := new(ValidationError); !errors.As(err, &validation) {
 		t.Fatalf("inactive type error = %v, want a validation error", err)
 	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE request_types SET required_evidence = '{"fields":["issue_date","expiry_date"],"attachment":true}' WHERE code = 'OTHER'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Submit(ctx, student1, SubmitInput{RequestType: TypeOther, Purpose: "Needs evidence"}); err == nil {
+		t.Fatal("request accepted without required type evidence")
+	}
+	firstFile := []byte("%PDF-1.7\n% synthetic evidence")
+	input := SubmitInput{RequestType: TypeOther, Purpose: "Type-specific evidence", IdempotencyKey: "evidence-retry",
+		Fields:      map[string]string{"issue_date": "2026-11-01", "expiry_date": "2026-12-01"},
+		Attachments: []AttachmentInput{{OriginalName: "evidence.pdf", MIMEType: "application/pdf", Content: firstFile}},
+	}
+	withEvidence, err := svc.Submit(ctx, student1, input)
+	if err != nil || withEvidence.TrackingCode == "" || len(withEvidence.Revisions) != 1 ||
+		len(withEvidence.Revisions[0].Attachments) != 1 || withEvidence.Revisions[0].Fields["issue_date"] != "2026-11-01" {
+		t.Fatalf("submission evidence = %+v, %v", withEvidence, err)
+	}
+	if again, err := svc.Submit(ctx, student1, input); err != nil || again.ID != withEvidence.ID || len(again.History) != 1 {
+		t.Fatalf("same idempotency key = %+v, %v", again, err)
+	}
+	input.Purpose = "A different purpose"
+	if _, err := svc.Submit(ctx, student1, input); !errors.Is(err, ErrRequestKeyReuse) {
+		t.Fatalf("different content with same key = %v", err)
+	}
+	fileID := withEvidence.Revisions[0].Attachments[0].PublicID
+	for _, actor := range []struct {
+		id     int64
+		status int
+	}{{student1ID, http.StatusOK}, {student2ID, http.StatusNotFound}} {
+		req = httptest.NewRequest(http.MethodGet, "/api/affairs/requests/"+withEvidence.TrackingCode+"/attachments/"+fileID, nil)
+		req.SetPathValue("id", withEvidence.TrackingCode)
+		req.SetPathValue("attachment", fileID)
+		w := serveAs(auth.RoleStudent, actor.id, h.Attachment, req)
+		if w.Code != actor.status || (w.Code == http.StatusOK && !bytes.Equal(w.Body.Bytes(), firstFile)) {
+			t.Fatalf("evidence download status = %d, want %d (%s)", w.Code, actor.status, w.Body.String())
+		}
+	}
+	if _, err := svc.Review(ctx, staff, withEvidence.ID, ReviewInput{Status: StatusUnderReview, Version: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Review(ctx, staff, withEvidence.ID, ReviewInput{Status: StatusRequiresInformation, Version: 2, Reason: "New evidence"}); err != nil {
+		t.Fatal(err)
+	}
+	revised, err := svc.Revise(ctx, student1, withEvidence.ID, ReviseInput{
+		Purpose: "Revised evidence", Version: 3, Fields: input.Fields,
+		Attachments: []AttachmentInput{{OriginalName: "revision.pdf", MIMEType: "application/pdf", Content: []byte("%PDF-1.7\n% updated")}},
+	})
+	if err != nil || len(revised.Revisions) != 2 || revised.Revisions[0].Attachments[0].PublicID != fileID ||
+		revised.Revisions[1].Attachments[0].PublicID == fileID {
+		t.Fatalf("evidence history after revision = %+v, %v", revised, err)
+	}
 }
 
 func documentsTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {

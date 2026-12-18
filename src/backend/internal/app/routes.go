@@ -147,6 +147,7 @@ func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	r.protected("GET /api/affairs/requests/{id}", docs.Get)
 	r.protected("PUT /api/affairs/requests/{id}", docs.Revise, auth.RoleStudent)
 	r.protected("PATCH /api/affairs/requests/{id}", docs.Review, auth.RoleAffairsStaff)
+	r.protected("GET /api/affairs/requests/{id}/attachments/{attachment}", docs.Attachment, auth.RoleStudent, auth.RoleAffairsStaff)
 }
 
 func requestTrace(next http.Handler) http.Handler {

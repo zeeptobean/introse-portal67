@@ -80,6 +80,13 @@ ALTER TABLE affairs.request_revisions
     ADD CONSTRAINT request_revisions_document_request_id_fkey FOREIGN KEY (document_request_id)
         REFERENCES affairs.document_requests (id);
 INSERT INTO affairs.request_revisions (document_request_id, revision_number, purpose, submitted_at)
+SELECT v.document_request_id, v.revision_number, v.purpose, v.submitted_at
+FROM public.request_revisions v
+JOIN public.document_requests original ON original.id = v.document_request_id
+JOIN affairs.document_requests target ON target.id = original.id
+    AND target.student_id = original.student_id AND target.submitted_at = original.submitted_at
+ON CONFLICT (document_request_id, revision_number) DO NOTHING;
+INSERT INTO affairs.request_revisions (document_request_id, revision_number, purpose, submitted_at)
 SELECT r.id, 1, r.purpose, r.submitted_at FROM affairs.document_requests r
 WHERE NOT EXISTS (SELECT 1 FROM affairs.request_revisions v WHERE v.document_request_id = r.id);
 

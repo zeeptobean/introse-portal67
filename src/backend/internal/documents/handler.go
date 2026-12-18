@@ -3,8 +3,11 @@ package documents
 import (
 	"errors"
 	"log/slog"
+	"mime"
 	"net/http"
+	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
@@ -21,7 +24,14 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) requestID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := httpx.ResolveID(r.Context(), r.PathValue("id"), h.service.store.requestByPublicID)
+	var id int64
+	var err error
+	raw := r.PathValue("id")
+	if strings.HasPrefix(raw, "P67-") {
+		id, err = h.service.store.requestByTrackingCode(r.Context(), raw)
+	} else {
+		id, err = httpx.ResolveID(r.Context(), raw, h.service.store.requestByPublicID)
+	}
 	if errors.Is(err, httpx.ErrInvalidID) {
 		httpx.BadRequest(w, err.Error())
 		return 0, false
@@ -37,7 +47,7 @@ func (h *Handler) requestID(w http.ResponseWriter, r *http.Request) (int64, bool
 
 func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
 	var in SubmitInput
-	if err := httpx.DecodeJSON(w, r, &in); err != nil {
+	if err := httpx.DecodeJSONLimit(w, r, &in, maxEvidenceBody); err != nil {
 		httpx.BadRequest(w, "invalid JSON body")
 		return
 	}
@@ -106,7 +116,7 @@ func (h *Handler) Revise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in ReviseInput
-	if err := httpx.DecodeJSON(w, r, &in); err != nil {
+	if err := httpx.DecodeJSONLimit(w, r, &in, maxEvidenceBody); err != nil {
 		httpx.BadRequest(w, "invalid JSON body")
 		return
 	}
@@ -117,6 +127,37 @@ func (h *Handler) Revise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, req)
+}
+
+func (h *Handler) Attachment(w http.ResponseWriter, r *http.Request) {
+	requestID, ok := h.requestID(w, r)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(r.PathValue("attachment"))
+	if err != nil {
+		httpx.BadRequest(w, "invalid attachment id")
+		return
+	}
+	u, _ := auth.UserFromContext(r.Context())
+	var studentID int64
+	if u.Role == auth.RoleStudent {
+		studentID = u.ID
+	}
+	file, err := h.service.store.attachment(r.Context(), requestID, studentID, id.String())
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, http.StatusNotFound, "attachment not found")
+		return
+	}
+	if err != nil {
+		h.fail(w, r, "download request attachment", err)
+		return
+	}
+	w.Header().Set("Content-Type", file.MIMEType)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.OriginalName}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(file.Content)
 }
 
 func (h *Handler) Review(w http.ResponseWriter, r *http.Request) {
@@ -151,6 +192,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, er
 		httpx.WriteJSON(w, http.StatusConflict, map[string]any{
 			"error": conflict.Message, "status": conflict.Current, "version": conflict.Version,
 		})
+	case errors.Is(err, ErrRequestKeyReuse):
+		httpx.WriteJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "IDEMPOTENCY_KEY_REUSED"})
 	case errors.Is(err, ErrForbidden):
 		httpx.PermissionDenied(w)
 	default:

@@ -41,6 +41,7 @@ var Routes = map[string][]string{
 		"POST /api/affairs/staff/payments", "GET /api/affairs/staff/payments/{id}", "PATCH /api/affairs/staff/payments/{id}",
 		"POST /api/affairs/requests", "GET /api/affairs/requests", "GET /api/affairs/requests/mine", "GET /api/affairs/requests/queue",
 		"GET /api/affairs/requests/{id}", "PUT /api/affairs/requests/{id}", "PATCH /api/affairs/requests/{id}",
+		"GET /api/affairs/requests/{id}/attachments/{attachment}",
 	},
 	Notification: {"GET /api/notifications/mine"},
 }

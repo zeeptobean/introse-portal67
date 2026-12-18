@@ -28,7 +28,7 @@ func (s *Store) withTx(ctx context.Context, fn func(pgx.Tx) error) error {
 // requestQuery selects requests with their student, the time of their last
 // change and the latest reason staff gave.
 const requestQuery = `
-	SELECT r.id, r.public_id::text, u.id, u.institutional_id, u.full_name, u.email,
+	SELECT r.id, r.public_id::text, r.tracking_code, u.id, u.institutional_id, u.full_name, u.email,
 		r.request_type, r.purpose, r.status, r.version, r.submitted_at,
 		coalesce(last.created_at, r.submitted_at), reason.comment
 	FROM document_requests r
@@ -44,7 +44,7 @@ const requestQuery = `
 
 func scanRequest(row pgx.CollectableRow) (Request, error) {
 	var r Request
-	err := row.Scan(&r.ID, &r.PublicID, &r.Student.ID, &r.Student.InstitutionalID, &r.Student.FullName, &r.Student.Email,
+	err := row.Scan(&r.ID, &r.PublicID, &r.TrackingCode, &r.Student.ID, &r.Student.InstitutionalID, &r.Student.FullName, &r.Student.Email,
 		&r.RequestType, &r.Purpose, &r.Status, &r.Version, &r.SubmittedAt, &r.UpdatedAt, &r.StaffReason)
 	return r, err
 }
@@ -95,6 +95,12 @@ func (s *Store) requestByPublicID(ctx context.Context, publicID string) (int64, 
 	return id, err
 }
 
+func (s *Store) requestByTrackingCode(ctx context.Context, code string) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(ctx, "SELECT id FROM document_requests WHERE tracking_code = $1", code).Scan(&id)
+	return id, err
+}
+
 func (s *Store) history(ctx context.Context, requestID int64) ([]Event, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT e.id, u.id, u.full_name, u.role, e.from_status, e.to_status, e.comment, e.created_at
@@ -119,8 +125,12 @@ func (s *Store) history(ctx context.Context, requestID int64) ([]Event, error) {
 
 func (s *Store) revisions(ctx context.Context, requestID int64) ([]Revision, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT revision_number, purpose, submitted_at FROM request_revisions
-		WHERE document_request_id = $1 ORDER BY revision_number`, requestID)
+		SELECT r.revision_number, r.purpose, r.submitted_at, r.fields,
+			coalesce((SELECT jsonb_agg(jsonb_build_object(
+				'public_id', a.public_id, 'original_name', a.original_name, 'mime_type', a.mime_type,
+				'size_bytes', octet_length(a.content), 'uploaded_at', a.uploaded_at) ORDER BY a.id)
+				FROM request_attachments a WHERE a.revision_id = r.id), '[]'::jsonb)
+		FROM request_revisions r WHERE r.document_request_id = $1 ORDER BY r.revision_number`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("list revisions of request %d: %w", requestID, err)
 	}
@@ -131,12 +141,12 @@ func (s *Store) revisions(ctx context.Context, requestID int64) ([]Revision, err
 	return revisions, nil
 }
 
-func (s *Store) insertRequest(ctx context.Context, tx pgx.Tx, studentID int64, in SubmitInput) (int64, error) {
+func (s *Store) insertRequest(ctx context.Context, tx pgx.Tx, studentID int64, in SubmitInput, digest []byte) (int64, error) {
 	var id int64
 	err := tx.QueryRow(ctx, `
-		INSERT INTO document_requests (student_id, request_type, purpose)
-		VALUES ($1, $2, $3)
-		RETURNING id`, studentID, in.RequestType, in.Purpose).Scan(&id)
+		INSERT INTO document_requests (student_id, request_type, purpose, idempotency_key, submission_hash)
+		VALUES ($1, $2, $3, nullif($4, ''), $5)
+		RETURNING id`, studentID, in.RequestType, in.Purpose, in.IdempotencyKey, digest).Scan(&id)
 	var constraint *pgconn.PgError
 	if errors.As(err, &constraint) && constraint.ConstraintName == "document_requests_active_type_check" {
 		return 0, &ValidationError{Message: "request_type_code must be active"}
@@ -147,14 +157,35 @@ func (s *Store) insertRequest(ctx context.Context, tx pgx.Tx, studentID int64, i
 	return id, nil
 }
 
-func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, requestID int64, number int, purpose string) error {
-	_, err := tx.Exec(ctx, `
-		INSERT INTO request_revisions (document_request_id, revision_number, purpose)
-		VALUES ($1, $2, $3)`, requestID, number, purpose)
+func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, requestID int64, number int, purpose string,
+	fields map[string]string, attachments []AttachmentInput) error {
+	var revisionID int64
+	err := tx.QueryRow(ctx, `
+		INSERT INTO request_revisions (document_request_id, revision_number, purpose, fields)
+		VALUES ($1, $2, $3, coalesce(nullif($4::jsonb, 'null'::jsonb), '{}'::jsonb)) RETURNING id`, requestID, number, purpose, fields).Scan(&revisionID)
 	if err != nil {
 		return fmt.Errorf("insert revision %d of request %d: %w", number, requestID, err)
 	}
+	for _, a := range attachments {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO request_attachments (revision_id, original_name, mime_type, content)
+			VALUES ($1, $2, $3, $4)`, revisionID, a.OriginalName, a.MIMEType, a.Content); err != nil {
+			return fmt.Errorf("insert attachment for revision %d: %w", revisionID, err)
+		}
+	}
 	return nil
+}
+
+func (s *Store) attachment(ctx context.Context, requestID, studentID int64, publicID string) (AttachmentInput, error) {
+	var a AttachmentInput
+	err := s.db.QueryRow(ctx, `
+		SELECT a.original_name, a.mime_type, a.content
+		FROM request_attachments a
+		JOIN request_revisions v ON v.id = a.revision_id
+		JOIN document_requests r ON r.id = v.document_request_id
+		WHERE a.public_id = $1::text::uuid AND r.id = $2 AND ($3::bigint = 0 OR r.student_id = $3)`,
+		publicID, requestID, studentID).Scan(&a.OriginalName, &a.MIMEType, &a.Content)
+	return a, err
 }
 
 func (s *Store) insertEvent(ctx context.Context, tx pgx.Tx, requestID, actorID int64, from *Status, to Status, reason *string) error {
@@ -168,16 +199,17 @@ func (s *Store) insertEvent(ctx context.Context, tx pgx.Tx, requestID, actorID i
 }
 
 type lockedRequest struct {
-	studentID int64
-	status    Status
-	version   int64
+	studentID   int64
+	status      Status
+	version     int64
+	requestType RequestType
 }
 
 // lockRequest locks the request row for the rest of the transaction.
 func (s *Store) lockRequest(ctx context.Context, tx pgx.Tx, id int64) (lockedRequest, error) {
 	var r lockedRequest
-	err := tx.QueryRow(ctx, "SELECT student_id, status, version FROM document_requests WHERE id = $1 FOR UPDATE", id).
-		Scan(&r.studentID, &r.status, &r.version)
+	err := tx.QueryRow(ctx, "SELECT student_id, status, version, request_type FROM document_requests WHERE id = $1 FOR UPDATE", id).
+		Scan(&r.studentID, &r.status, &r.version, &r.requestType)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrRequestNotFound
 	}
@@ -197,7 +229,7 @@ func (s *Store) updateStatus(ctx context.Context, tx pgx.Tx, id int64, status St
 
 // revise stores the student's new purpose as the next revision and returns
 // the request to SUBMITTED.
-func (s *Store) revise(ctx context.Context, tx pgx.Tx, id int64, purpose string) error {
+func (s *Store) revise(ctx context.Context, tx pgx.Tx, id int64, in ReviseInput) error {
 	var number int
 	err := tx.QueryRow(ctx, `
 		SELECT coalesce(max(revision_number), 0) + 1 FROM request_revisions WHERE document_request_id = $1`, id).
@@ -205,12 +237,12 @@ func (s *Store) revise(ctx context.Context, tx pgx.Tx, id int64, purpose string)
 	if err != nil {
 		return fmt.Errorf("number revision of request %d: %w", id, err)
 	}
-	if err := s.insertRevision(ctx, tx, id, number, purpose); err != nil {
+	if err := s.insertRevision(ctx, tx, id, number, in.Purpose, in.Fields, in.Attachments); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `
 		UPDATE document_requests SET purpose = $2, status = $3, version = version + 1 WHERE id = $1`,
-		id, purpose, StatusSubmitted)
+		id, in.Purpose, StatusSubmitted)
 	if err != nil {
 		return fmt.Errorf("revise request %d: %w", id, err)
 	}
