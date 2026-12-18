@@ -165,6 +165,14 @@ func (f publishFunc) Publish(ctx context.Context, messages []events.Message) err
 
 func registrationTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
 	t.Helper()
+	ctx, pool := emptyTestDB(t)
+	applyMigrations(t, ctx, pool, func(string) bool { return true })
+	return ctx, pool
+}
+
+// emptyTestDB connects to a new schema without tables.
+func emptyTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
+	t.Helper()
 	dsn := os.Getenv("PORTAL67_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set PORTAL67_TEST_DATABASE_URL to run PostgreSQL integration tests")
@@ -199,11 +207,21 @@ func registrationTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	return ctx, pool
+}
+
+// applyMigrations applies the legacy migrations whose file name include
+// accepts, in order.
+func applyMigrations(t *testing.T, ctx context.Context, pool *pgxpool.Pool, include func(name string) bool) {
+	t.Helper()
 	migrations, err := filepath.Glob("../../db/migrations/*.sql")
 	if err != nil || len(migrations) == 0 {
 		t.Fatalf("find migrations: %v", err)
 	}
 	for _, path := range migrations {
+		if !include(filepath.Base(path)) {
+			continue
+		}
 		sql, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -213,7 +231,6 @@ func registrationTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
 			t.Fatalf("%s: %v", path, err)
 		}
 	}
-	return ctx, pool
 }
 
 func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Pool, students int) (int64, []int64) {
