@@ -48,7 +48,7 @@ var (
 	ErrNotAssigned         = errors.New("you do not teach this section")
 )
 
-// WarningConflictDetected flags a registration whose meetings overlap the
+// WarningConflictDetected flags a registration whose schedules overlap the
 // student's timetable. Overlaps are advisory and never block registration
 // (BR-03, ADR-004).
 const WarningConflictDetected = "CONFLICT_DETECTED"
@@ -90,25 +90,43 @@ type Lecturer struct {
 	FullName string `json:"full_name"`
 }
 
-// Meeting is one weekly class slot. Times are "HH:MM" in campus local time.
-type Meeting struct {
-	ID       int64   `json:"id,string"`
-	Weekday  int16   `json:"weekday"`
-	StartsAt string  `json:"starts_at"`
-	EndsAt   string  `json:"ends_at"`
-	Room     *string `json:"room"`
+// Schedule is one weekly session of a section (PA3 section_schedules): a day
+// from 2 (Monday) to 8 (Sunday) and a range of the twelve daily periods.
+type Schedule struct {
+	ID          int64       `json:"id,string"`
+	SessionType SessionType `json:"session_type"`
+	DayOfWeek   int16       `json:"day_of_week"`
+	StartPeriod int16       `json:"start_period"`
+	EndPeriod   int16       `json:"end_period"`
+	Classroom   Classroom   `json:"classroom"`
+}
+
+// SessionType tells a theory lecture from a practice (lab) session.
+type SessionType string
+
+const (
+	SessionTheory   SessionType = "THEORY"
+	SessionPractice SessionType = "PRACTICE"
+)
+
+// Classroom is the room of a schedule (PA3 classrooms).
+type Classroom struct {
+	ID       int64  `json:"id,string"`
+	RoomCode string `json:"room_code"`
+	Building string `json:"building"`
+	Campus   string `json:"campus"`
 }
 
 type Section struct {
-	ID             int64     `json:"id,string"`
-	Term           Term      `json:"term"`
-	Course         Course    `json:"course"`
-	SectionCode    string    `json:"section_code"`
-	Lecturer       Lecturer  `json:"lecturer"`
-	Capacity       int32     `json:"capacity"`
-	EnrolledCount  int32     `json:"enrolled_count"`
-	SeatsAvailable int32     `json:"seats_available"`
-	Meetings       []Meeting `json:"meetings"`
+	ID             int64      `json:"id,string"`
+	Term           Term       `json:"term"`
+	Course         Course     `json:"course"`
+	SectionCode    string     `json:"section_code"`
+	Lecturer       Lecturer   `json:"lecturer"`
+	Capacity       int32      `json:"capacity"`
+	EnrolledCount  int32      `json:"enrolled_count"`
+	SeatsAvailable int32      `json:"seats_available"`
+	Schedules      []Schedule `json:"schedules"`
 	// EnrollmentID is set when the current student has an active enrollment.
 	EnrollmentID *int64 `json:"enrollment_id,string,omitempty"`
 	// TeachingRole is set in a lecturer's own section list.
@@ -134,10 +152,10 @@ type Enrollment struct {
 	Graded       bool       `json:"graded"`
 }
 
-// TimetableEntry is a meeting of one of the student's active enrollments.
+// TimetableEntry is a schedule of one of the student's active enrollments.
 // ConflictsWith holds the IDs of other entries that overlap it.
 type TimetableEntry struct {
-	Meeting
+	Schedule
 	EnrollmentID  int64    `json:"enrollment_id,string"`
 	SectionID     int64    `json:"section_id,string"`
 	SectionCode   string   `json:"section_code"`
@@ -162,14 +180,14 @@ type ExamEntry struct {
 	ConflictsWith []string  `json:"conflicts_with"`
 }
 
-// Conflict describes an existing meeting that overlaps a registration.
+// Conflict describes an existing schedule that overlaps a registration.
 type Conflict struct {
-	CourseCode  string  `json:"course_code"`
-	SectionCode string  `json:"section_code"`
-	Weekday     int16   `json:"weekday"`
-	StartsAt    string  `json:"starts_at"`
-	EndsAt      string  `json:"ends_at"`
-	Room        *string `json:"room"`
+	CourseCode  string `json:"course_code"`
+	SectionCode string `json:"section_code"`
+	DayOfWeek   int16  `json:"day_of_week"`
+	StartPeriod int16  `json:"start_period"`
+	EndPeriod   int16  `json:"end_period"`
+	RoomCode    string `json:"room_code"`
 }
 
 // CourseResult is one active enrollment with its grade, if any.

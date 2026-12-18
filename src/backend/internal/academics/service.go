@@ -97,8 +97,8 @@ func (s *Service) Enrollments(ctx context.Context, studentID int64, termID *int6
 	return s.store.studentEnrollments(ctx, studentID, termID)
 }
 
-// Timetable returns the meetings of the student's active enrollments and
-// marks meetings that overlap each other.
+// Timetable returns the schedules of the student's active enrollments and
+// marks schedules that overlap each other.
 func (s *Service) Timetable(ctx context.Context, studentID int64, termID *int64) ([]TimetableEntry, error) {
 	entries, err := s.store.timetable(ctx, studentID, termID)
 	if err != nil {
@@ -110,7 +110,7 @@ func (s *Service) Timetable(ctx context.Context, studentID int64, termID *int64)
 	for i := range entries {
 		for j := i + 1; j < len(entries); j++ {
 			a, b := &entries[i], &entries[j]
-			if a.SectionID == b.SectionID || !meetingsOverlap(a, b) {
+			if a.SectionID == b.SectionID || !schedulesOverlap(a, b) {
 				continue
 			}
 			a.ConflictsWith = append(a.ConflictsWith, strconv.FormatInt(b.ID, 10))
@@ -120,10 +120,10 @@ func (s *Service) Timetable(ctx context.Context, studentID int64, termID *int64)
 	return entries, nil
 }
 
-// meetingsOverlap applies the weekly clash rule: same weekday, overlapping
-// times, and term dates that share at least one occurrence of that weekday.
-func meetingsOverlap(a, b *TimetableEntry) bool {
-	if a.Weekday != b.Weekday || a.StartsAt >= b.EndsAt || b.StartsAt >= a.EndsAt {
+// schedulesOverlap applies the weekly clash rule: same day, a shared period,
+// and term dates that share at least one occurrence of that day.
+func schedulesOverlap(a, b *TimetableEntry) bool {
+	if a.DayOfWeek != b.DayOfWeek || a.StartPeriod > b.EndPeriod || b.StartPeriod > a.EndPeriod {
 		return false
 	}
 	from := max(a.Term.StartsOn, b.Term.StartsOn)
@@ -134,18 +134,19 @@ func meetingsOverlap(a, b *TimetableEntry) bool {
 		return false
 	}
 	for d := start; !d.After(end) && d.Sub(start) < 7*24*time.Hour; d = d.AddDate(0, 0, 1) {
-		if isoWeekday(d) == a.Weekday {
+		if dayOfWeek(d) == a.DayOfWeek {
 			return true
 		}
 	}
 	return false
 }
 
-func isoWeekday(t time.Time) int16 {
+// dayOfWeek numbers days as PA3 does: 2 is Monday and 8 is Sunday.
+func dayOfWeek(t time.Time) int16 {
 	if t.Weekday() == time.Sunday {
-		return 7
+		return 8
 	}
-	return int16(t.Weekday())
+	return int16(t.Weekday()) + 1
 }
 
 // Exams returns the exams of the student's active enrollments and marks

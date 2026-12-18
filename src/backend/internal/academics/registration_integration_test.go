@@ -318,9 +318,16 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO class_meetings (section_id, weekday, starts_at, ends_at, room) VALUES
-			($1, 1, '07:30', '09:30', 'E101'),
-			($2, 1, '08:30', '10:30', 'E102')`, sec1ID, sec2ID); err != nil {
+		WITH room AS (
+			INSERT INTO classrooms (room_code, building, campus, room_capacity, room_type) VALUES
+				('E101', 'E', 'CS1_NV_CU', 80, 'THEORY'), ('I.41', 'I', 'CS1_NV_CU', 40, 'COMPUTER_LAB')
+			RETURNING id, room_code
+		)
+		INSERT INTO section_schedules (section_id, classroom_id, session_type, day_of_week, start_period, end_period)
+		SELECT s.section_id, room.id, s.session_type, 2, s.start_period, s.end_period
+		FROM (VALUES ($1::bigint, 'E101', 'THEORY', 1, 3), ($2::bigint, 'I.41', 'PRACTICE', 3, 4))
+			AS s (section_id, room_code, session_type, start_period, end_period)
+		JOIN room ON room.room_code = s.room_code`, sec1ID, sec2ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -354,6 +361,11 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &sections); err != nil || len(sections) != 2 {
 		t.Fatalf("ListSections = %+v, err = %v", sections, err)
 	}
+	for _, sec := range sections {
+		if len(sec.Schedules) != 1 || sec.Schedules[0].DayOfWeek != 2 || sec.Schedules[0].Classroom.Campus != "CS1_NV_CU" {
+			t.Fatalf("section %s schedules = %+v, want one Monday schedule with its classroom", sec.SectionCode, sec.Schedules)
+		}
+	}
 
 	regBody := `{"section_id":"` + strconv.FormatInt(sec1ID, 10) + `","idempotency_key":"first"}`
 	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
@@ -379,15 +391,16 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	}
 
 	// An overlapping section still registers, with an advisory warning that
-	// names the meeting it overlaps (BR-03, ADR-004).
+	// names the schedule it overlaps (BR-03, ADR-004).
 	regBody = `{"section_id":"` + strconv.FormatInt(sec2ID, 10) + `","idempotency_key":"second"}`
 	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
 	var overlapping Operation
 	if err := json.Unmarshal(w.Body.Bytes(), &overlapping); w.Code != http.StatusAccepted || err != nil || overlapping.Enrollment == nil {
 		t.Fatalf("overlapping Register = %d %s, want 202", w.Code, w.Body.String())
 	}
+	wantConflict := Conflict{CourseCode: "CSC10001", SectionCode: "01", DayOfWeek: 2, StartPeriod: 1, EndPeriod: 3, RoomCode: "E101"}
 	if overlapping.Warning == nil || *overlapping.Warning != WarningConflictDetected ||
-		len(overlapping.Conflicts) != 1 || overlapping.Conflicts[0].CourseCode != "CSC10001" {
+		len(overlapping.Conflicts) != 1 || overlapping.Conflicts[0] != wantConflict {
 		t.Fatalf("overlapping Register = %+v, want CONFLICT_DETECTED for CSC10001", overlapping)
 	}
 	if e1.ID == overlapping.Enrollment.ID {

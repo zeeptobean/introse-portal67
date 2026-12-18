@@ -75,19 +75,22 @@ func TestGPA(t *testing.T) {
 	}
 }
 
-func TestMeetingsOverlapAndISOWeekday(t *testing.T) {
+func TestSchedulesOverlapAndDayOfWeek(t *testing.T) {
 	fallTerm := Term{Term: term.Term{StartsOn: "2026-09-07", EndsOn: "2027-01-17"}}
 	springTerm := Term{Term: term.Term{StartsOn: "2026-02-02", EndsOn: "2026-06-28"}}
-	// 2026-09-07 is Monday (weekday 1) through 2026-09-08 Tuesday (weekday 2).
+	// 2026-09-07 is Monday (day 2) through 2026-09-08 Tuesday (day 3).
 	twoDayOverlap := Term{Term: term.Term{StartsOn: "2026-09-07", EndsOn: "2026-09-08"}}
-	// 2026-09-13 is Sunday (isoWeekday 7).
+	// 2026-09-13 is Sunday (day 8).
 	sundayOverlap := Term{Term: term.Term{StartsOn: "2026-09-13", EndsOn: "2026-09-14"}}
 
-	if got := isoWeekday(time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)); got != 7 {
-		t.Fatalf("isoWeekday(Sunday) = %d, want 7", got)
+	if got := dayOfWeek(time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)); got != 8 {
+		t.Fatalf("dayOfWeek(Sunday) = %d, want 8", got)
 	}
-	if got := isoWeekday(time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC)); got != 1 {
-		t.Fatalf("isoWeekday(Monday) = %d, want 1", got)
+	if got := dayOfWeek(time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC)); got != 2 {
+		t.Fatalf("dayOfWeek(Monday) = %d, want 2", got)
+	}
+	at := func(day, start, end int16, term Term) TimetableEntry {
+		return TimetableEntry{Schedule: Schedule{DayOfWeek: day, StartPeriod: start, EndPeriod: end}, Term: term}
 	}
 
 	tests := []struct {
@@ -95,54 +98,20 @@ func TestMeetingsOverlapAndISOWeekday(t *testing.T) {
 		a, b TimetableEntry
 		want bool
 	}{
-		{
-			name: "overlapping weekday, time, and term",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "09:00", EndsAt: "11:00"}, Term: fallTerm},
-			want: true,
-		},
-		{
-			name: "back-to-back does not overlap",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "09:30", EndsAt: "11:30"}, Term: fallTerm},
-			want: false,
-		},
-		{
-			name: "different weekday",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 2, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			want: false,
-		},
-		{
-			name: "disjoint terms",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "07:30", EndsAt: "09:30"}, Term: springTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "08:00", EndsAt: "10:00"}, Term: fallTerm},
-			want: false,
-		},
-		{
-			name: "short overlap without matching weekday",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 3, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 3, StartsAt: "08:00", EndsAt: "10:00"}, Term: twoDayOverlap},
-			want: false,
-		},
-		{
-			name: "sunday overlap",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 7, StartsAt: "08:00", EndsAt: "10:00"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 7, StartsAt: "09:00", EndsAt: "11:00"}, Term: sundayOverlap},
-			want: true,
-		},
-		{
-			name: "malformed term date",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "08:00", EndsAt: "10:00"}, Term: Term{Term: term.Term{StartsOn: "bad", EndsOn: "2027-01-17"}}},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "08:00", EndsAt: "10:00"}, Term: fallTerm},
-			want: false,
-		},
+		{"shared period", at(2, 1, 2, fallTerm), at(2, 2, 3, fallTerm), true},
+		{"one range inside the other", at(2, 1, 5, fallTerm), at(2, 3, 3, fallTerm), true},
+		{"back-to-back periods do not overlap", at(2, 1, 2, fallTerm), at(2, 3, 4, fallTerm), false},
+		{"different day", at(2, 1, 2, fallTerm), at(3, 1, 2, fallTerm), false},
+		{"disjoint terms", at(2, 1, 2, springTerm), at(2, 1, 3, fallTerm), false},
+		{"short overlap without matching day", at(4, 1, 2, fallTerm), at(4, 2, 3, twoDayOverlap), false},
+		{"sunday overlap", at(8, 2, 3, fallTerm), at(8, 3, 4, sundayOverlap), true},
+		{"malformed term date", at(2, 2, 3, Term{Term: term.Term{StartsOn: "bad", EndsOn: "2027-01-17"}}), at(2, 2, 3, fallTerm), false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := meetingsOverlap(&tt.a, &tt.b); got != tt.want {
-				t.Fatalf("meetingsOverlap() = %v, want %v", got, tt.want)
+			if got := schedulesOverlap(&tt.a, &tt.b); got != tt.want {
+				t.Fatalf("schedulesOverlap() = %v, want %v", got, tt.want)
 			}
 		})
 	}

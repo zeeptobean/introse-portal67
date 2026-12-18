@@ -315,6 +315,12 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 
 func serviceTestDB(t *testing.T) (context.Context, *pgxpool.Pool, string) {
 	t.Helper()
+	return serviceTestDBFrom(t, "../../db")
+}
+
+// serviceTestDBFrom creates a database migrated with the migrations in dir.
+func serviceTestDBFrom(t *testing.T, dir string) (context.Context, *pgxpool.Pool, string) {
+	t.Helper()
 	raw := os.Getenv("PORTAL67_SPLIT_TEST_ADMIN_URL")
 	if raw == "" {
 		t.Skip("set PORTAL67_SPLIT_TEST_ADMIN_URL to test the split on an isolated PostgreSQL cluster")
@@ -345,7 +351,7 @@ func serviceTestDB(t *testing.T) (context.Context, *pgxpool.Pool, string) {
 	dsn.Path = "/" + name
 	gradesDSN := *dsn
 	gradesDSN.User = url.UserPassword("portal67_grades", testGradesPassword)
-	if err := Migrate(ctx, dsn.String(), "../../db", true, map[string]string{routing.Grades: gradesDSN.String()}); err != nil {
+	if err := Migrate(ctx, dsn.String(), dir, true, map[string]string{routing.Grades: gradesDSN.String()}); err != nil {
 		t.Fatal(err)
 	}
 	pool, err := pgxpool.New(ctx, dsn.String())
