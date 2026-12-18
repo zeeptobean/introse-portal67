@@ -81,7 +81,7 @@ func Project(ctx context.Context, tx pgx.Tx, event events.Event) error {
 	if template.staff {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO notifications (event_id, recipient_id, kind, subject_id, message, occurred_at)
-			SELECT $1, id, $2, $3, $4, $5 FROM users WHERE role = 'staff' AND is_active
+			SELECT $1, id, $2, $3, $4, $5 FROM users WHERE role = 'AFFAIRS_STAFF' AND is_active
 			ON CONFLICT DO NOTHING`, event.ID.String(), event.Type, event.Aggregate.ID, template.message, event.OccurredAt)
 		return err
 	}

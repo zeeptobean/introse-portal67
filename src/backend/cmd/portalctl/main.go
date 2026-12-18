@@ -2,14 +2,13 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events/redisbroker"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/server"
@@ -26,12 +25,11 @@ func run(ctx context.Context) error {
 	}
 	switch args[0] {
 	case "keygen":
-		public, private, err := ed25519.GenerateKey(nil)
+		signing, public, err := authn.GenerateKeys()
 		if err != nil {
 			return err
 		}
-		fmt.Printf("IDENTITY_SIGNING_KEY=%s\nIDENTITY_PUBLIC_KEYS=%s\n",
-			base64.RawURLEncoding.EncodeToString(private.Seed()), base64.RawURLEncoding.EncodeToString(public))
+		fmt.Printf("JWT_SIGNING_KEY=%s\nJWT_PUBLIC_KEYS=%s\n", signing, public)
 		return nil
 	case "migrate":
 		configured := map[string]string{}

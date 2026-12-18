@@ -7,6 +7,11 @@
   let { data }: PageProps = $props();
   const termId = $derived(data.termId);
   const sections = $derived(data.sections.filter((s) => s.term.id === termId));
+  const teachingRole = {
+    PRIMARY: "Primary lecturer",
+    CO_LECTURER: "Co-lecturer",
+    TA: "Teaching assistant",
+  };
 </script>
 
 <PageHeader title="My sections" subtitle="Your assigned classes and gradebooks.">
@@ -18,7 +23,9 @@
       <span class="course-code">{section.course.code} · Section {section.section_code}</span>
       <h2>{section.course.name}</h2>
       <p class="muted">
-        {section.term.name} · {section.enrolled_count} students · {section.course.credits} credits
+        {#if section.teaching_role}{teachingRole[section.teaching_role]} ·
+        {/if}{section.term.name} ·
+        {section.enrolled_count} students · {section.course.credits} credits
       </p>
       {#each section.meetings as meeting}
         <p class="small">{meetingLabel(meeting)}</p>

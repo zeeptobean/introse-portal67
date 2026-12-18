@@ -27,10 +27,19 @@ info:
 
     ## Authentication
 
-    `POST /api/auth/login` sets an HttpOnly, Secure, SameSite=Strict cookie
-    named `session`. Send it on every other call. A missing, expired or
-    revoked session returns `401 {"error": "not logged in"}`. A route called
-    with the wrong role returns `403 {"error": "permission denied"}`.
+    Authentication is stateless (ADR-003). `POST /api/auth/login` returns an
+    RS256 JWT access token that lasts 15 minutes and an opaque refresh token
+    that lasts 7 days. Send the access token as `Authorization: Bearer <token>`
+    on every other call. The gateway and every service verify it locally.
+    Exchange the refresh token at `POST /api/auth/refresh` for a new pair
+    before the access token expires; each refresh token works once.
+
+    The access token carries `sub` (user ID), `role`, `student_id` or
+    `staff_id`, and for students `program_track` and `cohort`. A missing,
+    expired or revoked token returns `401 {"error": "not logged in"}`. Tokens
+    issued before a change to the account, and tokens of a logged-out session,
+    are refused. A route called with the wrong role returns
+    `403 {"error": "permission denied"}`.
 
     ## Ownership
 
@@ -40,10 +49,10 @@ servers:
   - url: http://127.0.0.1:8080
     description: Local Docker Compose gateway
 security:
-  - sessionCookie: []
+  - bearerAuth: []
 tags:
   - name: identity
-    description: Login, session and user lookup (identity-service).
+    description: Login, tokens and user lookup (identity-service).
   - name: academic
     description: Terms and lecturer teaching load (academic-service).
   - name: registration
@@ -109,11 +118,14 @@ paths:
       tags: [identity]
       x-service: identity
       operationId: login
-      summary: Log in with email and password
+      summary: Log in with student or staff ID and password
       description: |
-        On success, sets a fresh `session` cookie and returns the user.
-        Limits: 30 attempts per client IP and 5 failed attempts per email in a
-        15-minute window. A successful login clears the email counter.
+        Users sign in with their institutional identifier: the student ID
+        (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
+        outer whitespace and converting it to upper case.
+        On success, returns a new access and refresh token and the user.
+        Limits: 30 attempts per client IP and 5 failed attempts per identifier
+        in a 15-minute window. A successful login clears the identifier counter.
       security: []
       requestBody:
         required: true
@@ -124,15 +136,14 @@ paths:
         "200":
           description: Logged in.
           headers:
-            Set-Cookie:
-              description: "`session=<token>; Path=/; HttpOnly; Secure; SameSite=Strict`"
-              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/TokenPair" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
-          description: "`invalid email or password`"
+          description: "`invalid student/staff ID or password`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -153,16 +164,59 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
+  /api/auth/refresh:
+    post:
+      tags: [identity]
+      x-service: identity
+      operationId: refreshTokens
+      summary: Exchange a refresh token for new tokens
+      description: |
+        Each refresh token works once and is replaced by the one returned.
+        The new refresh token expires with the first one of the login, 7 days
+        after it. A used refresh token presented again more than 30 seconds
+        later revokes every token of the login.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "200":
+          description: New tokens.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: "`invalid or expired refresh token`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
   /api/auth/logout:
     post:
       tags: [identity]
       x-service: identity
       operationId: logout
       summary: Log out
-      description: Destroys the session. The gateway also revokes its cached copy.
+      description: |
+        Revokes the refresh token in the body, or every refresh token of the
+        user when the body is empty. The gateway refuses the access token from
+        now on.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
       responses:
         "200":
-          description: Logged out. The `session` cookie is cleared.
+          description: Logged out.
           content:
             application/json:
               schema:
@@ -194,7 +248,7 @@ paths:
     get:
       tags: [identity]
       x-service: identity
-      x-roles: [staff]
+      x-roles: [ACADEMIC_STAFF, AFFAIRS_STAFF]
       operationId: listStudents
       summary: Search students
       description: Matches `q` against email, full name and institutional ID (case-insensitive substring). Returns at most 50 students.
@@ -241,9 +295,12 @@ paths:
     get:
       tags: [academic]
       x-service: academic
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: listLecturerSections
       summary: Sections taught by the current lecturer
+      description: |
+        Every section the lecturer is assigned to as primary lecturer,
+        co-lecturer or teaching assistant, with `teaching_role` set.
       responses:
         "200":
           description: The lecturer's sections.
@@ -254,6 +311,80 @@ paths:
                 items: { $ref: "#/components/schemas/Section" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/academic/sections/{id}/lecturers:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF, LECTURER]
+      operationId: listSectionLecturers
+      summary: Teaching staff of a section
+      description: The primary lecturer first, then co-lecturers and teaching assistants.
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200":
+          description: The section's teaching assignments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SectionLecturer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    post:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: assignSectionLecturers
+      summary: Assign the primary lecturer, co-lecturers and teaching assistants
+      description: |
+        Replaces the section's teaching staff with the given list, which must
+        name exactly one `PRIMARY` lecturer and only active lecturers, each
+        once. The primary lecturer becomes the section's `lecturer`. Anyone
+        left out of the list, including a former primary lecturer, loses
+        access to the section's gradebook.
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lecturers]
+              properties:
+                lecturers:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: "#/components/schemas/LecturerAssignment" }
+      responses:
+        "200":
+          description: The section's new teaching assignments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SectionLecturer" }
+        "400":
+          description: |
+            Invalid body or assignment, for example
+            `exactly one lecturer must be PRIMARY` or
+            `every assigned user must be an active lecturer`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
@@ -294,7 +425,7 @@ paths:
     post:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: register
       summary: Register for a section
       requestBody:
@@ -347,7 +478,7 @@ paths:
     delete:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: cancelEnrollment
       summary: Cancel an enrollment
       description: Allowed only while the term's registration window is open and the enrollment has no grade.
@@ -383,7 +514,7 @@ paths:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: listMyEnrollments
       summary: Current student's enrollments, active and cancelled
       parameters:
@@ -406,7 +537,7 @@ paths:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyTimetable
       summary: Weekly meetings of the current student's active enrollments
       parameters:
@@ -429,7 +560,7 @@ paths:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyExams
       summary: Exam schedule of the current student's active enrollments
       parameters:
@@ -454,7 +585,7 @@ paths:
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyResults
       summary: Current student's grades and GPA by term
       responses:
@@ -474,7 +605,7 @@ paths:
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: getSectionRoster
       summary: Roster and current scores of a section the lecturer teaches
       responses:
@@ -494,10 +625,12 @@ paths:
     put:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: saveSectionGrades
       summary: Record or change scores
       description: |
+        Open to the section's primary lecturer and co-lecturers; teaching
+        assistants may read the roster and history but not save scores.
         Saves all scores in one transaction. Each `enrollment_id` must be an
         active enrollment of this section and may appear once. Every changed
         score is added to the grade history. Refused after the term's
@@ -533,7 +666,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/NotAssigned" }
+        "403":
+          description: |
+            `permission denied` (not a lecturer) or `you do not teach this section`.
+            Every assignment, including teaching assistants, may enter scores (BR-14).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/SectionNotFound" }
         "409":
           description: "`grading for this term has closed; grades are final`"
@@ -547,7 +686,7 @@ paths:
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: getSectionGradeHistory
       summary: Every saved score in the section, oldest first
       parameters:
@@ -573,7 +712,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyTuition
       summary: Current student's charges, payments and balance
       parameters:
@@ -595,7 +734,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: getStudentTuition
       summary: A student's charges, payments and balance
       parameters:
@@ -618,7 +757,7 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: addCharge
       summary: Add a tuition charge
       requestBody:
@@ -643,7 +782,7 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: recordPayment
       summary: Record a simulated payment
       requestBody:
@@ -670,7 +809,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: getPayment
       summary: A payment with its change history
       responses:
@@ -688,7 +827,7 @@ paths:
     patch:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: updatePayment
       summary: Correct or void a payment
       description: Changes only the fields present. Setting `status` to `voided` removes the payment from the paid total. A voided payment cannot be changed again.
@@ -719,10 +858,10 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student, staff]
+      x-roles: [STUDENT, AFFAIRS_STAFF]
       operationId: listDocumentRequests
       summary: List document requests
-      description: A student sees only their own requests; staff see all. Lecturers get 403. `history` is not included.
+      description: A student sees only their own requests; student affairs staff see all. Other roles get 403. `history` is not included.
       parameters:
         - name: status
           in: query
@@ -744,7 +883,7 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: submitDocumentRequest
       summary: Submit a document request
       requestBody:
@@ -770,7 +909,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student, staff]
+      x-roles: [STUDENT, AFFAIRS_STAFF]
       operationId: getDocumentRequest
       summary: A document request with its history
       description: A student asking for another student's request gets 404.
@@ -789,7 +928,7 @@ paths:
     patch:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: decideDocumentRequest
       summary: Approve or reject a pending request
       requestBody:
@@ -838,11 +977,11 @@ paths:
 
 components:
   securitySchemes:
-    sessionCookie:
-      type: apiKey
-      in: cookie
-      name: session
-      description: Opaque session token set by `POST /api/auth/login`.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256 access token from `POST /api/auth/login` or `POST /api/auth/refresh`. It expires after 15 minutes.
 
   parameters:
     IdPath:
@@ -877,7 +1016,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     NotAssigned:
-      description: "`permission denied` (not a lecturer) or `you are not the lecturer of this section`."
+      description: "`permission denied` (not a lecturer) or `you do not teach this section`."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -926,7 +1065,11 @@ components:
 
     Role:
       type: string
-      enum: [student, lecturer, staff]
+      description: |
+        Account role (PA3 `auth.roles`). `ACADEMIC_STAFF` is the academic affairs
+        office, `AFFAIRS_STAFF` handles student requests and tuition, and
+        `SYSTEM_ADMIN` manages accounts without access to business records.
+      enum: [STUDENT, LECTURER, ACADEMIC_STAFF, AFFAIRS_STAFF, SYSTEM_ADMIN]
 
     Date:
       type: string
@@ -960,23 +1103,53 @@ components:
     LoginRequest:
       type: object
       additionalProperties: false
-      required: [email, password]
+      required: [identifier, password]
       properties:
-        email: { type: string, minLength: 1 }
+        identifier:
+          type: string
+          minLength: 1
+          description: Student ID (MSSV) or staff ID (MSCB).
+          examples: ["24120001", "GV0001"]
         password: { type: string, minLength: 1 }
+
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string, minLength: 1 }
+
+    TokenPair:
+      type: object
+      required: [access_token, token_type, expires_in, refresh_token, refresh_expires_in, user]
+      properties:
+        access_token: { type: string, description: RS256 JWT. }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds until the access token expires., examples: [900] }
+        refresh_token: { type: string, description: Opaque token for `POST /api/auth/refresh`. }
+        refresh_expires_in: { type: integer, description: Seconds until the refresh token expires. }
+        user: { $ref: "#/components/schemas/User" }
 
     User:
       type: object
-      required: [id, email, full_name, date_of_birth, role, is_active, created_at]
+      required: [id, institutional_id, email, full_name, date_of_birth, role, is_active, created_at]
       properties:
         id: { $ref: "#/components/schemas/Id" }
-        email: { type: string, format: email }
         institutional_id:
           type: string
-          description: Student or staff number. Omitted when the user has none.
+          description: Student ID (MSSV) or staff ID (MSCB). Users sign in with it, and it never changes.
+        email: { type: string, format: email }
         full_name: { type: string }
         date_of_birth: { type: string, format: date-time }
         role: { $ref: "#/components/schemas/Role" }
+        program_track:
+          type: string
+          enum: [STANDARD, PROJECT_BASED]
+          description: Study track of a student. Absent for other roles.
+        cohort:
+          type: integer
+          examples: [2024]
+          description: Intake year of a student. Absent for other roles.
         is_active: { type: boolean }
         created_at: { type: string, format: date-time }
 
@@ -1051,6 +1224,34 @@ components:
         enrollment_id:
           $ref: "#/components/schemas/Id"
           description: Present only for a student with an active enrollment in this section.
+        teaching_role:
+          $ref: "#/components/schemas/TeachingRole"
+          description: Present only in the lecturer's own section list.
+
+    TeachingRole:
+      type: string
+      description: |
+        A lecturer's assignment on a section (PA3 `academic.section_lecturers`).
+        `PRIMARY` and `CO_LECTURER` may enter grades; `TA` may read the roster
+        and grade history.
+      enum: [PRIMARY, CO_LECTURER, TA]
+
+    SectionLecturer:
+      type: object
+      required: [id, full_name, role, assigned_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/TeachingRole" }
+        assigned_at: { type: string, format: date-time }
+
+    LecturerAssignment:
+      type: object
+      additionalProperties: false
+      required: [lecturer_id, role]
+      properties:
+        lecturer_id: { $ref: "#/components/schemas/Id" }
+        role: { $ref: "#/components/schemas/TeachingRole" }
 
     # ---------------------------------------------------------- registration
 

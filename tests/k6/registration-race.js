@@ -23,35 +23,34 @@ export const options = {
 const BASE = __ENV.GATEWAY_URL || "http://127.0.0.1:8080";
 const SECTION_ID = String(__ENV.SECTION_ID || "1");
 
-function loginSession(email) {
+function loginToken(identifier) {
   const res = http.post(
     `${BASE}/api/auth/login`,
-    JSON.stringify({ email, password: "portal67" }),
+    JSON.stringify({ identifier, password: "portal67" }),
     { headers: { "Content-Type": "application/json" } },
   );
-  if (res.status !== 200 || !res.cookies.session || !res.cookies.session.length) {
-    throw new Error(`setup login failed for ${email} with status ${res.status}`);
+  if (res.status !== 200 || !res.json("access_token")) {
+    throw new Error(`setup login failed for ${identifier} with status ${res.status}`);
   }
-  return res.cookies.session[0].value;
+  return `Bearer ${res.json("access_token")}`;
 }
 
 export function setup() {
   return {
-    cookies: [
-      loginSession("student1@portal67.test"),
-      loginSession("student2@portal67.test"),
+    tokens: [
+      loginToken("24120001"),
+      loginToken("24120002"),
     ],
   };
 }
 
 export default function (data) {
-  const session = data.cookies[(__VU - 1) % data.cookies.length];
+  const authorization = data.tokens[(__VU - 1) % data.tokens.length];
   const res = http.post(
     `${BASE}/api/registration/enrollments`,
     JSON.stringify({ section_id: SECTION_ID }),
     {
-      headers: { "Content-Type": "application/json" },
-      cookies: { session },
+      headers: { "Content-Type": "application/json", Authorization: authorization },
     },
   );
   if (res.status === 200 || res.status === 201) enrolled.add(1);

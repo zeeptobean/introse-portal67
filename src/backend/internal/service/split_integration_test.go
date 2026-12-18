@@ -193,7 +193,7 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO registration.users (id, full_name, email, role, is_active, version)
-		SELECT id, 'Parallel Student', 'parallel' || id || '@example.test', 'student', true, 1
+		SELECT id, 'Parallel Student', 'parallel' || id || '@example.test', 'STUDENT', true, 1
 		FROM generate_series(100, 111) id`); err != nil {
 		t.Fatal(err)
 	}

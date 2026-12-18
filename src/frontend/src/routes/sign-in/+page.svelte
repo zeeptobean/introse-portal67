@@ -27,17 +27,19 @@
   </div>
   <FormFeedback message={$message} errors={$allErrors} />
   <form method="POST" use:enhance novalidate>
-    <label for="email">Email</label>
+    <label for="identifier">Student or staff ID</label>
     <input
-      id="email"
-      name="email"
-      type="email"
+      id="identifier"
+      name="identifier"
+      type="text"
       autocomplete="username"
-      bind:value={$form.email}
-      aria-invalid={!!$errors.email}
-      aria-describedby="email-error"
+      autocapitalize="characters"
+      spellcheck="false"
+      bind:value={$form.identifier}
+      aria-invalid={!!$errors.identifier}
+      aria-describedby="identifier-error"
     />
-    <p id="email-error" class="field-error">{$errors.email?.join(" ") ?? ""}</p>
+    <p id="identifier-error" class="field-error">{$errors.identifier?.join(" ") ?? ""}</p>
     <label for="password">Password</label>
     <div class="password-field">
       <input

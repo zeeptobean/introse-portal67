@@ -29,23 +29,23 @@ const expectedEnrollStatuses = http.expectedStatuses(200, 201, 409);
 export function setup() {
   const res = http.post(
     `${BASE}/api/auth/login`,
-    JSON.stringify({ email: "student1@portal67.test", password: "portal67" }),
+    JSON.stringify({ identifier: "24120001", password: "portal67" }),
     { headers: { "Content-Type": "application/json" } },
   );
-  if (res.status !== 200 || !res.cookies.session || !res.cookies.session.length) {
+  if (res.status !== 200 || !res.json("access_token")) {
     throw new Error(`setup login failed with status ${res.status}`);
   }
-  return { cookie: res.cookies.session[0].value };
+  // Access tokens last 15 minutes, longer than any scenario here.
+  return { authorization: `Bearer ${res.json("access_token")}` };
 }
 
 export function saturateRegistration(data) {
-  http.get(`${BASE}/api/registration/sections`, { cookies: { session: data.cookie } });
+  http.get(`${BASE}/api/registration/sections`, { headers: { Authorization: data.authorization } });
   http.post(
     `${BASE}/api/registration/enrollments`,
     JSON.stringify({ section_id: SECTION_ID }),
     {
-      headers: { "Content-Type": "application/json" },
-      cookies: { session: data.cookie },
+      headers: { "Content-Type": "application/json", Authorization: data.authorization },
       responseCallback: expectedEnrollStatuses,
     },
   );
@@ -53,10 +53,10 @@ export function saturateRegistration(data) {
 
 export function verifyIsolatedServices(data) {
   const results = http.get(`${BASE}/api/grades/me/results`, {
-    cookies: { session: data.cookie },
+    headers: { Authorization: data.authorization },
   });
   const docs = http.get(`${BASE}/api/affairs/document-requests`, {
-    cookies: { session: data.cookie },
+    headers: { Authorization: data.authorization },
   });
   check(results, { "grades results 200": (r) => r.status === 200 });
   check(docs, { "document requests 200": (r) => r.status === 200 });

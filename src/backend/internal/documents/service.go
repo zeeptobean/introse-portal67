@@ -46,7 +46,8 @@ func (s *Service) Submit(ctx context.Context, student auth.User, in SubmitInput)
 	return s.withHistory(ctx, id)
 }
 
-// List returns the student's own requests, or every request for staff.
+// List returns the student's own requests, or every request for student
+// affairs staff.
 func (s *Service) List(ctx context.Context, viewer auth.User, status *Status) ([]Request, error) {
 	if status != nil && !status.valid() {
 		return nil, &ValidationError{Message: "status must be pending, approved, or rejected"}
@@ -54,7 +55,7 @@ func (s *Service) List(ctx context.Context, viewer auth.User, status *Status) ([
 	switch viewer.Role {
 	case auth.RoleStudent:
 		return s.store.listRequests(ctx, &viewer.ID, status)
-	case auth.RoleStaff:
+	case auth.RoleAffairsStaff:
 		return s.store.listRequests(ctx, nil, status)
 	default:
 		return nil, ErrForbidden
@@ -64,7 +65,7 @@ func (s *Service) List(ctx context.Context, viewer auth.User, status *Status) ([
 // Get returns a request with its history. Students can only read their own
 // requests; other students' requests are reported as not found.
 func (s *Service) Get(ctx context.Context, viewer auth.User, id int64) (Request, error) {
-	if viewer.Role != auth.RoleStudent && viewer.Role != auth.RoleStaff {
+	if viewer.Role != auth.RoleStudent && viewer.Role != auth.RoleAffairsStaff {
 		return Request{}, ErrForbidden
 	}
 	r, err := s.withHistory(ctx, id)
@@ -81,7 +82,7 @@ func (s *Service) Get(ctx context.Context, viewer auth.User, id int64) (Request,
 // history event are written in the same transaction while the request row is
 // locked, so a request is decided at most once.
 func (s *Service) Decide(ctx context.Context, staff auth.User, id int64, in DecisionInput) (Request, error) {
-	if staff.Role != auth.RoleStaff {
+	if staff.Role != auth.RoleAffairsStaff {
 		return Request{}, ErrForbidden
 	}
 	in.Comment = strings.TrimSpace(in.Comment)

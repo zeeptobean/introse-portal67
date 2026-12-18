@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createClient, query } from "#lib/server/client.ts";
+import { createClient, query, tokenPairSchema } from "#lib/server/client.ts";
 import type { Client } from "#lib/server/client.ts";
 import { userSchema, personSchema, termSchema, list } from "#lib/schemas/shared.ts";
 import * as a from "#lib/schemas/academics.ts";
@@ -11,7 +11,9 @@ import type { LoginInput } from "#lib/schemas/auth.ts";
 export function createApi(call: Client) {
   return {
     me: () => call("/auth/me", userSchema),
-    login: (input: LoginInput) => call("/auth/login", userSchema, "POST", input),
+    // The client stores the returned tokens in cookies.
+    login: (input: LoginInput) =>
+      call("/auth/login", tokenPairSchema, "POST", input).then((pair) => pair.user),
     logout: () => call("/auth/logout", z.object({ status: z.literal("logged out") }), "POST"),
     academics: {
       terms: () => call("/academic/terms", list(termSchema)),

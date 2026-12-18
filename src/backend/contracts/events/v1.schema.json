@@ -10,6 +10,7 @@
         "identity.user.upserted", "identity.user.deactivated",
         "academic.term.upserted", "academic.course.upserted", "academic.section.upserted",
         "academic.meeting.upserted", "academic.meeting.deleted", "academic.exam.upserted", "academic.exam.deleted",
+        "academic.section_lecturer.upserted", "academic.section_lecturer.deleted",
         "academic.grade.recorded", "academic.grade.orphaned", "academic.grade.snapshot",
         "grades.grade.recorded", "grades.grade.orphaned", "grades.grade.snapshot",
         "registration.enrollment.created", "registration.enrollment.cancelled", "registration.enrollment.snapshot",
@@ -24,7 +25,7 @@
       "type": "object",
       "required": ["type", "id", "version"],
       "properties": {
-        "type": { "enum": ["user", "term", "course", "section", "meeting", "exam", "grade", "enrollment", "document_request", "charge", "payment"] },
+        "type": { "enum": ["user", "term", "course", "section", "section_lecturer", "meeting", "exam", "grade", "enrollment", "document_request", "charge", "payment"] },
         "id": { "type": "string", "pattern": "^[1-9][0-9]*$" },
         "version": { "$ref": "#/$defs/positiveInteger" }
       }
@@ -60,7 +61,7 @@
         "institutional_id": { "type": ["string", "null"] },
         "full_name": { "type": "string", "minLength": 1 },
         "email": { "type": "string", "minLength": 1 },
-        "role": { "enum": ["student", "lecturer", "staff"] },
+        "role": { "enum": ["STUDENT", "LECTURER", "ACADEMIC_STAFF", "AFFAIRS_STAFF", "SYSTEM_ADMIN"] },
         "is_active": { "type": "boolean" },
         "version": { "$ref": "#/$defs/positiveInteger" }
       },
@@ -81,7 +82,7 @@
       "then": { "properties": { "producer": { "const": "academic-service" } } }
     },
     {
-      "if": { "properties": { "type": { "pattern": "^academic[.](term|course|section|exam|meeting)[.]" } } },
+      "if": { "properties": { "type": { "pattern": "^academic[.](term|course|section|exam|meeting|section_lecturer)[.]" } } },
       "then": {
         "properties": {
           "data": {
@@ -98,6 +99,21 @@
     {
       "if": { "properties": { "type": { "const": "academic.section.upserted" } } },
       "then": { "properties": { "data": { "required": ["course_id", "term_id", "lecturer_id", "section_code", "capacity", "course_code", "course_name", "credits", "lecturer_name", "meetings"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "academic.section_lecturer.upserted" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["section_id", "lecturer_id", "role", "assigned_at"],
+            "properties": {
+              "section_id": { "$ref": "#/$defs/positiveInteger" },
+              "lecturer_id": { "$ref": "#/$defs/positiveInteger" },
+              "role": { "enum": ["PRIMARY", "CO_LECTURER", "TA"] }
+            }
+          }
+        }
+      }
     },
     {
       "if": { "properties": { "type": { "pattern": "^grades[.]" } } },

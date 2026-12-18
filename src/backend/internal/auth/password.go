@@ -7,19 +7,19 @@ import (
 	"github.com/alexedwards/argon2id"
 )
 
-// hashParams follows the OWASP argon2id baseline (19 MiB, 2 passes, 1 lane).
-// argon2id.DefaultParams uses 64 MiB per hash, which lets every login attempt
-// claim 64 MiB of memory.
+// hashParams are the Argon2id parameters required by NFR-05 and ADR-003:
+// 64 MiB of memory, 3 passes and 2 lanes.
 var hashParams = &argon2id.Params{
-	Memory:      19 * 1024,
-	Iterations:  2,
-	Parallelism: 1,
+	Memory:      64 * 1024,
+	Iterations:  3,
+	Parallelism: 2,
 	SaltLength:  16,
 	KeyLength:   32,
 }
 
 // maxConcurrentHashes bounds the memory held by password hashing at once,
-// whatever the request rate: at most this many hashes run at the same time.
+// whatever the request rate: at most this many hashes run at the same time,
+// so hashing never holds more than 4 x 64 MiB = 256 MiB.
 const maxConcurrentHashes = 4
 
 // hasher runs password hashes with bounded concurrency.
@@ -60,7 +60,7 @@ func (h *hasher) create(ctx context.Context, password string) (string, error) {
 }
 
 // needsRehash reports whether hash was created with parameters other than
-// hashParams, such as the 64 MiB defaults used by older accounts.
+// hashParams, such as the 19 MiB hashes stored before NFR-05 was applied.
 func needsRehash(hash string) bool {
 	params, _, _, err := argon2id.DecodeHash(hash)
 	if err != nil {

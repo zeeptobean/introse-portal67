@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrInvalidCredentials = errors.New("invalid student/staff ID or password")
 	ErrInactive           = errors.New("account is inactive")
 	ErrUserNotFound       = errors.New("user not found")
 )
@@ -31,18 +31,20 @@ func NewService(store *Store) *Service {
 	return &Service{store: store, hasher: newHasher(), dummyHash: dummyHash}
 }
 
-// NormalizeEmail returns the form in which emails are stored.
-func NormalizeEmail(email string) string {
-	return strings.ToLower(strings.TrimSpace(email))
+// NormalizeIdentifier returns the form in which institutional identifiers
+// (MSSV and MSCB) are stored: trimmed and upper case.
+func NormalizeIdentifier(identifier string) string {
+	return strings.ToUpper(strings.TrimSpace(identifier))
 }
 
-// Authenticate checks the password. A correct password stored with outdated
-// hash parameters is rehashed with the current ones.
-func (s *Service) Authenticate(ctx context.Context, email, password string) (User, error) {
-	c, err := s.store.credentialsByEmail(ctx, NormalizeEmail(email))
+// Authenticate checks the password of the user with the given institutional
+// identifier. A correct password stored with outdated hash parameters is
+// rehashed with the current ones.
+func (s *Service) Authenticate(ctx context.Context, identifier, password string) (User, error) {
+	c, err := s.store.credentialsByIdentifier(ctx, NormalizeIdentifier(identifier))
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Spend the same work as a real check so response times do not
-		// reveal which emails exist.
+		// reveal which identifiers exist.
 		if _, err := s.hasher.compare(ctx, password, s.dummyHash); err != nil {
 			return User{}, fmt.Errorf("authenticate: %w", err)
 		}

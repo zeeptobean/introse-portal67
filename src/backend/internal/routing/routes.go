@@ -12,10 +12,11 @@ const (
 // Routes declares the public API ownership used by the gateway.
 var Routes = map[string][]string{
 	Identity: {
-		"POST /api/auth/login", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/staff/students",
+		"POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/staff/students",
 	},
 	Academic: {
 		"GET /api/academic/terms", "GET /api/academic/lecturer/sections",
+		"GET /api/academic/sections/{id}/lecturers", "POST /api/academic/sections/{id}/lecturers",
 	},
 	Grades: {
 		"GET /api/grades/me/results",
@@ -31,4 +32,10 @@ var Routes = map[string][]string{
 		"GET /api/affairs/document-requests", "POST /api/affairs/document-requests", "GET /api/affairs/document-requests/{id}", "PATCH /api/affairs/document-requests/{id}",
 	},
 	Notification: {"GET /api/notifications/mine"},
+}
+
+// Public lists the routes that do not need an access token.
+var Public = map[string]bool{
+	"POST /api/auth/login":   true,
+	"POST /api/auth/refresh": true,
 }

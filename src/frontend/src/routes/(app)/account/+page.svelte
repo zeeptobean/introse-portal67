@@ -1,5 +1,6 @@
 <script lang="ts">
   import PageHeader from "#lib/components/PageHeader.svelte";
+  import { roleLabel } from "#lib/domain.ts";
   import type { PageProps } from "./$types";
   let { data }: PageProps = $props();
 </script>
@@ -21,8 +22,20 @@
     </div>
     <div>
       <dt>Role</dt>
-      <dd class="role-label">{data.user.role}</dd>
+      <dd class="role-label">{roleLabel[data.user.role]}</dd>
     </div>
+    {#if data.user.program_track}
+      <div>
+        <dt>Program track</dt>
+        <dd>{data.user.program_track === "PROJECT_BASED" ? "Project-based" : "Standard"}</dd>
+      </div>
+    {/if}
+    {#if data.user.cohort}
+      <div>
+        <dt>Cohort</dt>
+        <dd>{data.user.cohort}</dd>
+      </div>
+    {/if}
   </dl>
   <h2>Working with Portal67</h2>
   <details>

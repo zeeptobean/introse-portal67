@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/ed25519"
 	"net/http"
 	"net/netip"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/documents"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/server"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/routing"
@@ -19,9 +19,11 @@ import (
 )
 
 // NewHandler wires the legacy single-process entry point.
-func NewHandler(pool *pgxpool.Pool, trustedProxies []netip.Prefix, pingRedis func(context.Context) error) http.Handler {
-	sessions := newSessionManager(pool)
-	identity := auth.NewHandler(auth.NewService(auth.NewStore(pool)), sessions)
+func NewHandler(pool *pgxpool.Pool, trustedProxies []netip.Prefix, signer *authn.Signer, pingRedis func(context.Context) error) (http.Handler, error) {
+	identity, err := auth.NewHandler(auth.NewService(auth.NewStore(pool)), signer)
+	if err != nil {
+		return nil, err
+	}
 	mux := http.NewServeMux()
 	checks := []func(context.Context) error{pool.Ping}
 	if pingRedis != nil {
@@ -35,13 +37,13 @@ func NewHandler(pool *pgxpool.Pool, trustedProxies []netip.Prefix, pingRedis fun
 	routes.mountGrades(academic)
 	routes.mountRegistration(academic)
 	routes.mountAffairs(pool)
-	return auth.TrustClientIP(trustedProxies, sessions.LoadAndSave(requestTrace(mux)))
+	return auth.TrustClientIP(trustedProxies, requestTrace(mux)), nil
 }
 
-func NewDomainHandler(service string, pool *pgxpool.Pool, keys []ed25519.PublicKey, checks ...func(context.Context) error) http.Handler {
+func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifier, checks ...func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	server.HealthRoutes(mux, append([]func(context.Context) error{pool.Ping}, checks...)...)
-	routes := serviceRoutes{mux, auth.RequireServiceIdentity(keys, service)}
+	routes := serviceRoutes{mux, auth.RequireAccessToken(verifier)}
 	switch service {
 	case routing.Academic:
 		routes.mountAcademic(academics.NewHandler(academics.NewService(academics.NewStore(pool))))
@@ -72,14 +74,17 @@ func (r serviceRoutes) protected(pattern string, handler http.HandlerFunc, role 
 
 func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 	r.mux.HandleFunc("POST /api/auth/login", h.Login)
+	r.mux.HandleFunc("POST /api/auth/refresh", h.Refresh)
 	r.protected("POST /api/auth/logout", h.Logout)
 	r.protected("GET /api/auth/me", h.Me)
-	r.protected("GET /api/auth/staff/students", h.ListStudents, auth.RoleStaff)
+	r.protected("GET /api/auth/staff/students", h.ListStudents, auth.RoleAcademicStaff, auth.RoleAffairsStaff)
 }
 
 func (r serviceRoutes) mountAcademic(h *academics.Handler) {
 	r.protected("GET /api/academic/terms", h.ListTerms)
 	r.protected("GET /api/academic/lecturer/sections", h.LecturerSections, auth.RoleLecturer)
+	r.protected("GET /api/academic/sections/{id}/lecturers", h.SectionLecturers, auth.RoleAcademicStaff, auth.RoleLecturer)
+	r.protected("POST /api/academic/sections/{id}/lecturers", h.AssignLecturers, auth.RoleAcademicStaff)
 }
 
 func (r serviceRoutes) mountGrades(h *academics.Handler) {
@@ -101,17 +106,17 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	fees := tuition.NewHandler(tuition.NewService(tuition.NewStore(pool)))
 	r.protected("GET /api/affairs/me/tuition", fees.Summary, auth.RoleStudent)
-	r.protected("GET /api/affairs/staff/students/{id}/tuition", fees.StudentSummary, auth.RoleStaff)
-	r.protected("POST /api/affairs/staff/charges", fees.AddCharge, auth.RoleStaff)
-	r.protected("POST /api/affairs/staff/payments", fees.RecordPayment, auth.RoleStaff)
-	r.protected("GET /api/affairs/staff/payments/{id}", fees.Payment, auth.RoleStaff)
-	r.protected("PATCH /api/affairs/staff/payments/{id}", fees.UpdatePayment, auth.RoleStaff)
+	r.protected("GET /api/affairs/staff/students/{id}/tuition", fees.StudentSummary, auth.RoleAffairsStaff)
+	r.protected("POST /api/affairs/staff/charges", fees.AddCharge, auth.RoleAffairsStaff)
+	r.protected("POST /api/affairs/staff/payments", fees.RecordPayment, auth.RoleAffairsStaff)
+	r.protected("GET /api/affairs/staff/payments/{id}", fees.Payment, auth.RoleAffairsStaff)
+	r.protected("PATCH /api/affairs/staff/payments/{id}", fees.UpdatePayment, auth.RoleAffairsStaff)
 
 	docs := documents.NewHandler(documents.NewService(documents.NewStore(pool)))
 	r.protected("POST /api/affairs/document-requests", docs.Submit, auth.RoleStudent)
 	r.protected("GET /api/affairs/document-requests", docs.List)
 	r.protected("GET /api/affairs/document-requests/{id}", docs.Get)
-	r.protected("PATCH /api/affairs/document-requests/{id}", docs.Decide, auth.RoleStaff)
+	r.protected("PATCH /api/affairs/document-requests/{id}", docs.Decide, auth.RoleAffairsStaff)
 }
 
 func requestTrace(next http.Handler) http.Handler {

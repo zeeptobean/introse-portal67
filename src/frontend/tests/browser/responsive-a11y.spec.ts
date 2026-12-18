@@ -29,7 +29,7 @@ test("sign-in and student portal render without horizontal overflow and pass WCA
 }) => {
   await checkResponsiveAndA11y(page, "/sign-in");
 
-  await page.getByLabel("Email", { exact: true }).fill("student1@portal67.test");
+  await page.getByLabel("Student or staff ID", { exact: true }).fill("24120001");
   await page.getByLabel("Password", { exact: true }).fill("portal67");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/student(?:\/|$)/);

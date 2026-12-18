@@ -16,6 +16,20 @@ const (
 	KindSpecializedTopic CourseKind = "specialized_topic"
 )
 
+// TeachingRole is a lecturer's assignment on a section (PA3
+// academic.section_lecturers).
+type TeachingRole string
+
+const (
+	TeachingPrimary    TeachingRole = "PRIMARY"
+	TeachingCoLecturer TeachingRole = "CO_LECTURER"
+	TeachingAssistant  TeachingRole = "TA"
+)
+
+func (r TeachingRole) valid() bool {
+	return r == TeachingPrimary || r == TeachingCoLecturer || r == TeachingAssistant
+}
+
 const (
 	StatusEnrolled  = "enrolled"
 	StatusCancelled = "cancelled"
@@ -33,7 +47,7 @@ var (
 	ErrGradingClosed       = errors.New("grading for this term has closed; grades are final")
 	ErrAlreadyCancelled    = errors.New("enrollment is already cancelled")
 	ErrAlreadyGraded       = errors.New("cannot cancel an enrollment that has a grade")
-	ErrNotAssigned         = errors.New("you are not the lecturer of this section")
+	ErrNotAssigned         = errors.New("you do not teach this section")
 )
 
 // ScheduleConflictError lists the existing meetings that clash with the
@@ -57,6 +71,13 @@ type GradeInputError struct {
 }
 
 func (e *GradeInputError) Error() string { return e.Message }
+
+// AssignmentError reports a teaching assignment that cannot be saved.
+type AssignmentError struct {
+	Message string
+}
+
+func (e *AssignmentError) Error() string { return e.Message }
 
 var weekdayNames = map[int16]string{1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}
 
@@ -102,6 +123,8 @@ type Section struct {
 	Meetings       []Meeting `json:"meetings"`
 	// EnrollmentID is set when the current student has an active enrollment.
 	EnrollmentID *int64 `json:"enrollment_id,string,omitempty"`
+	// TeachingRole is set in a lecturer's own section list.
+	TeachingRole *TeachingRole `json:"teaching_role,omitempty"`
 }
 
 type SectionFilter struct {
@@ -210,4 +233,17 @@ type GradeRevision struct {
 	Score        float64   `json:"score"`
 	GradedBy     Lecturer  `json:"graded_by"`
 	CreatedAt    time.Time `json:"created_at"`
+}
+
+// SectionLecturer is one teaching assignment on a section.
+type SectionLecturer struct {
+	Lecturer
+	Role       TeachingRole `json:"role"`
+	AssignedAt time.Time    `json:"assigned_at"`
+}
+
+// LecturerAssignment is one entry of a section's requested teaching staff.
+type LecturerAssignment struct {
+	LecturerID int64        `json:"lecturer_id,string"`
+	Role       TeachingRole `json:"role"`
 }

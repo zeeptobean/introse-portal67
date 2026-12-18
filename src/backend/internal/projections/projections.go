@@ -148,9 +148,17 @@ func registrationGrade(ctx context.Context, tx pgx.Tx, event events.Event) error
 	return err
 }
 
-// gradesCatalog keeps the terms, courses and sections that grading reads.
+// sectionLecturer is the teaching assignment that authorizes grade entry. Only
+// grades projects it, so it is not in catalog, which registration projects.
+var sectionLecturer = catalogRow{"section_lecturers", "section_id lecturer_id role assigned_at version"}
+
+// gradesCatalog keeps the terms, courses, sections and teaching assignments
+// that grading reads.
 func gradesCatalog(ctx context.Context, tx pgx.Tx, event events.Event) error {
 	entity := event.Aggregate.Type
+	if entity == "section_lecturer" {
+		return projectSectionLecturer(ctx, tx, event)
+	}
 	if (entity != "term" && entity != "course" && entity != "section") || event.Type != "academic."+entity+".upserted" {
 		return nil
 	}
@@ -244,4 +252,22 @@ func versionOne(event events.Event) error {
 		return fmt.Errorf("unsupported schema version %d for %s", event.SchemaVersion, event.Type)
 	}
 	return nil
+}
+
+func projectSectionLecturer(ctx context.Context, tx pgx.Tx, event events.Event) error {
+	if event.Type != "academic.section_lecturer.upserted" && event.Type != "academic.section_lecturer.deleted" {
+		return nil
+	}
+	if err := versionOne(event); err != nil {
+		return err
+	}
+	if event.Type == "academic.section_lecturer.upserted" {
+		return sectionLecturer.upsert(ctx, tx, event.Data, "")
+	}
+	id, err := strconv.ParseInt(event.Aggregate.ID, 10, 64)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "DELETE FROM section_lecturers WHERE id = $1 AND version < $2", id, event.Aggregate.Version)
+	return err
 }

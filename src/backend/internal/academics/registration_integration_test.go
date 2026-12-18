@@ -3,8 +3,6 @@ package academics
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -22,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 )
 
@@ -219,8 +217,8 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	var sectionID int64
 	err := pool.QueryRow(ctx, `
 		WITH lecturer AS (
-			INSERT INTO users (email, password_hash, full_name, date_of_birth, role)
-			VALUES ('lecturer@example.test', 'unused', 'Test Lecturer', '1990-01-01', 'lecturer') RETURNING id
+			INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
+			VALUES ('lecturer@example.test', 'unused', 'GV9000', 'Test Lecturer', '1990-01-01', 'LECTURER') RETURNING id
 		), scale AS (
 			INSERT INTO grading_scales (name) VALUES ('Test scale') RETURNING id
 		), term AS (
@@ -237,8 +235,8 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		t.Fatal(err)
 	}
 	rows, err := pool.Query(ctx, `
-		INSERT INTO users (email, password_hash, full_name, date_of_birth, role)
-		SELECT 'student' || n || '@example.test', 'unused', 'Test Student', '2005-01-01', 'student'
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
+		SELECT 'student' || n || '@example.test', 'unused', 'T' || n, 'Test Student', '2005-01-01', 'STUDENT'
 		FROM generate_series(1, $1::integer) AS n RETURNING id`, students)
 	if err != nil {
 		t.Fatal(err)
@@ -256,13 +254,13 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	var lecturerID, studentID, termID, sec1ID, sec2ID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('acad-lecturer@example.test', 'unused', 'GV9001', 'Acad Lecturer', '1985-01-01', 'lecturer')
+		VALUES ('acad-lecturer@example.test', 'unused', 'GV9001', 'Acad Lecturer', '1985-01-01', 'LECTURER')
 		RETURNING id`).Scan(&lecturerID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'student')
+		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'STUDENT')
 		RETURNING id`).Scan(&studentID); err != nil {
 		t.Fatal(err)
 	}
@@ -311,16 +309,13 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signer, verifier := authntest.Keys(t)
 	svc := NewService(NewStore(pool))
 	h := NewHandler(svc)
 	serveAs := func(role auth.Role, uid int64, fn http.HandlerFunc, r *http.Request) *httptest.ResponseRecorder {
-		r.Header.Set(authn.IdentityHeader, authn.Sign(priv, authn.Identity{UserID: uid, Role: string(role)}, "academics"))
+		r.Header.Set("Authorization", authntest.Bearer(t, signer, uid, string(role)))
 		w := httptest.NewRecorder()
-		auth.RequireServiceIdentity([]ed25519.PublicKey{pub}, "academics")(fn).ServeHTTP(w, r)
+		auth.RequireAccessToken(verifier)(fn).ServeHTTP(w, r)
 		return w
 	}
 
