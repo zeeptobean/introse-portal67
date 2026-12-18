@@ -384,9 +384,6 @@ func (s *Service) SaveGrades(ctx context.Context, lecturerID, sectionID int64, g
 		if role == nil {
 			return ErrNotAssigned
 		}
-		if !role.canGrade() {
-			return ErrGradingNotAllowed
-		}
 		if !time.Now().Before(gradingClosesAt) {
 			return ErrGradingClosed
 		}

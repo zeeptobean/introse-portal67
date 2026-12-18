@@ -30,12 +30,6 @@ func (r TeachingRole) valid() bool {
 	return r == TeachingPrimary || r == TeachingCoLecturer || r == TeachingAssistant
 }
 
-// canGrade reports whether the assignment allows entering grades. Teaching
-// assistants may read the roster and grade history only.
-func (r TeachingRole) canGrade() bool {
-	return r == TeachingPrimary || r == TeachingCoLecturer
-}
-
 const (
 	StatusEnrolled  = "enrolled"
 	StatusCancelled = "cancelled"
@@ -54,7 +48,6 @@ var (
 	ErrAlreadyCancelled    = errors.New("enrollment is already cancelled")
 	ErrAlreadyGraded       = errors.New("cannot cancel an enrollment that has a grade")
 	ErrNotAssigned         = errors.New("you do not teach this section")
-	ErrGradingNotAllowed   = errors.New("teaching assistants cannot enter grades")
 )
 
 // ScheduleConflictError lists the existing meetings that clash with the

@@ -95,7 +95,7 @@ func TestTeachingAssignments(t *testing.T) {
 		t.Fatalf("Sections(student) = (%+v, %v), want no teaching role", sections, err)
 	}
 
-	// Every assignment may read the roster; teaching assistants may not grade.
+	// Every assignment may read the roster and enter scores (BR-14).
 	if _, err := svc.Roster(ctx, taID, sectionID); err != nil {
 		t.Fatalf("Roster(TA) error = %v", err)
 	}
@@ -103,8 +103,8 @@ func TestTeachingAssignments(t *testing.T) {
 		t.Fatalf("GradeHistory(TA) error = %v", err)
 	}
 	grade := []GradeInput{{EnrollmentID: enrollmentID, Score: 7.5}}
-	if _, err := svc.SaveGrades(ctx, taID, sectionID, grade); !errors.Is(err, ErrGradingNotAllowed) {
-		t.Fatalf("SaveGrades(TA) error = %v, want ErrGradingNotAllowed", err)
+	if _, err := svc.SaveGrades(ctx, taID, sectionID, grade); err != nil {
+		t.Fatalf("SaveGrades(TA) error = %v", err)
 	}
 	if _, err := svc.SaveGrades(ctx, coID, sectionID, grade); err != nil {
 		t.Fatalf("SaveGrades(co-lecturer) error = %v", err)
@@ -125,8 +125,8 @@ func TestTeachingAssignments(t *testing.T) {
 	if _, err := svc.Roster(ctx, taID, sectionID); !errors.Is(err, ErrNotAssigned) {
 		t.Fatalf("Roster(removed TA) error = %v, want ErrNotAssigned", err)
 	}
-	if _, err := svc.SaveGrades(ctx, primaryID, sectionID, grade); !errors.Is(err, ErrGradingNotAllowed) {
-		t.Fatalf("SaveGrades(former primary, now TA) error = %v, want ErrGradingNotAllowed", err)
+	if _, err := svc.SaveGrades(ctx, primaryID, sectionID, grade); err != nil {
+		t.Fatalf("SaveGrades(former primary, now TA) error = %v", err)
 	}
 
 	// Changing sections.lecturer_id directly moves the PRIMARY assignment too.

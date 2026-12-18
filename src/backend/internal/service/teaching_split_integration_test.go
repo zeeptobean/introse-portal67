@@ -77,8 +77,8 @@ func TestSectionLecturerProjection(t *testing.T) {
 		t.Fatalf("Roster(TA) error = %v", err)
 	}
 	grade := []academics.GradeInput{{EnrollmentID: 1, Score: 5}}
-	if _, err := gradesAPI.SaveGrades(ctx, taID, sectionID, grade); !errors.Is(err, academics.ErrGradingNotAllowed) {
-		t.Fatalf("SaveGrades(TA) error = %v, want ErrGradingNotAllowed", err)
+	if _, err := gradesAPI.SaveGrades(ctx, taID, sectionID, grade); errors.Is(err, academics.ErrNotAssigned) {
+		t.Fatalf("SaveGrades(TA) error = %v, want the TA to be assigned", err)
 	}
 
 	if _, err := pool.Exec(ctx, `DELETE FROM academic.section_lecturers WHERE section_id = $1 AND lecturer_id = $2`,

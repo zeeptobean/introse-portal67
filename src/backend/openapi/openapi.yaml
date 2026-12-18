@@ -668,8 +668,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
           description: |
-            `permission denied` (not a lecturer), `you do not teach this section`
-            or `teaching assistants cannot enter grades`.
+            `permission denied` (not a lecturer) or `you do not teach this section`.
+            Every assignment, including teaching assistants, may enter scores (BR-14).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

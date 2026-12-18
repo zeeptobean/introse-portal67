@@ -260,7 +260,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, er
 		httpx.BadRequest(w, assignmentErr.Error())
 	case errors.Is(err, ErrSectionNotFound), errors.Is(err, ErrEnrollmentNotFound):
 		httpx.Error(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrNotStudent), errors.Is(err, ErrNotAssigned), errors.Is(err, ErrGradingNotAllowed):
+	case errors.Is(err, ErrNotStudent), errors.Is(err, ErrNotAssigned):
 		httpx.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrAlreadyEnrolled), errors.Is(err, ErrCourseTaken), errors.Is(err, ErrSectionFull),
 		errors.Is(err, ErrRegistrationNotOpen), errors.Is(err, ErrRegistrationClosed), errors.Is(err, ErrGradingClosed),
