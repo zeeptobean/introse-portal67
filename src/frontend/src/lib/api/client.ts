@@ -1,5 +1,5 @@
 import createClient from "openapi-fetch";
-import type { paths } from "./schema.js";
+import type { paths } from "./schema";
 
 /**
  * Typed client for the Portal67 gateway API.

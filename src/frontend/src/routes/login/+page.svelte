@@ -43,13 +43,13 @@
 </script>
 
 <svelte:head>
-  <title>Sign in · Portal67</title>
+  <title>Sign in - Portal67</title>
 </svelte:head>
 
 <div class="flex min-h-screen">
   <!-- Brand panel -->
   <aside
-    class="hidden w-[45%] flex-col justify-between bg-brand-950 px-12 py-10 text-white lg:flex"
+    class="hidden w-[45%] flex-col justify-between bg-brand-950 px-12 py-10 text-white lg:flex select-none"
   >
     <p class="text-2xl font-bold tracking-tight">Portal67</p>
 
@@ -71,10 +71,7 @@
   <!-- Sign-in panel -->
   <main class="flex flex-1 items-center justify-center px-6 py-12">
     <div class="w-full max-w-md">
-      <h2 class="text-3xl font-bold text-slate-900">Sign in</h2>
-      <p class="mt-2 text-slate-500">
-        Use your pre-provisioned institutional account.
-      </p>
+      <h2 class="text-3xl font-bold text-slate-900 select-none">Sign in</h2>
 
       {#if failed}
         <div
@@ -107,7 +104,7 @@
         <div>
           <label
             for="email"
-            class="mb-1.5 block text-sm font-semibold text-slate-700"
+            class="mb-1.5 block text-sm font-semibold text-slate-700 select-none"
           >
             Email
           </label>
@@ -124,7 +121,7 @@
         <div>
           <label
             for="password"
-            class="mb-1.5 block text-sm font-semibold text-slate-700"
+            class="mb-1.5 block text-sm font-semibold text-slate-700 select-none"
           >
             Password
           </label>

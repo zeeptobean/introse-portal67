@@ -1,4 +1,4 @@
-import type { components } from "#lib/api";
+import type { components } from "./api";
 
 export type User = components["schemas"]["User"];
 export type Role = components["schemas"]["Role"];

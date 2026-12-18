@@ -1,4 +1,4 @@
-import type { components } from "./schema.js";
+import type { components } from "./schema";
 
 /** Error body returned by the gateway: `{"error": "<message>"}`. */
 export type ApiError = components["schemas"]["Error"];
