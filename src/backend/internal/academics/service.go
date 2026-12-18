@@ -411,8 +411,9 @@ func validateScore(score float64) error {
 	if math.IsNaN(score) || score < 0 || score > 10 {
 		return errors.New("score must be between 0 and 10")
 	}
-	if math.Abs(score*100-math.Round(score*100)) > 1e-6 {
-		return errors.New("score must have at most two decimal places")
+	// BR-09: one decimal place.
+	if math.Abs(score*10-math.Round(score*10)) > 1e-6 {
+		return errors.New("score must have at most one decimal place")
 	}
 	return nil
 }

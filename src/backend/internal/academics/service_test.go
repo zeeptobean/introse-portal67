@@ -34,12 +34,12 @@ func TestCheckRegistrationWindow(t *testing.T) {
 }
 
 func TestValidateScore(t *testing.T) {
-	for _, valid := range []float64{0, 0.01, 5.5, 8.25, 9.99, 10, 10.0} {
+	for _, valid := range []float64{0, 0.1, 5.5, 8.2, 9.9, 10, 10.0} {
 		if err := validateScore(valid); err != nil {
 			t.Errorf("validateScore(%v) = %v, want nil", valid, err)
 		}
 	}
-	for _, invalid := range []float64{-0.01, -1, 10.01, 11, math.NaN(), math.Inf(1), math.Inf(-1), 8.125, 7.999, 0.001} {
+	for _, invalid := range []float64{-0.1, -1, 10.1, 11, math.NaN(), math.Inf(1), math.Inf(-1), 8.25, 8.125, 7.99, 0.01} {
 		if err := validateScore(invalid); err == nil {
 			t.Errorf("validateScore(%v) = nil, want error", invalid)
 		}
@@ -160,7 +160,7 @@ func TestSaveGradesValidation(t *testing.T) {
 		{"duplicate enrollment id", []GradeInput{{EnrollmentID: 10, Score: 8}, {EnrollmentID: 10, Score: 9}}, "duplicate enrollment"},
 		{"negative score", []GradeInput{{EnrollmentID: 10, Score: -0.5}}, "between 0 and 10"},
 		{"score above 10", []GradeInput{{EnrollmentID: 10, Score: 10.5}}, "between 0 and 10"},
-		{"too many decimals", []GradeInput{{EnrollmentID: 10, Score: 8.125}}, "two decimal places"},
+		{"too many decimals", []GradeInput{{EnrollmentID: 10, Score: 8.25}}, "one decimal place"},
 	}
 
 	for _, tt := range tests {

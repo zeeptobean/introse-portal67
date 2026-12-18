@@ -118,10 +118,10 @@ ON CONFLICT DO NOTHING;
 INSERT INTO grades (enrollment_id, score, graded_by, updated_at)
 SELECT en.id, g.score, sec.lecturer_id, '2026-07-05 10:00+07'
 FROM (VALUES
-    ('student1@portal67.test', 'CSC10001', 8.50),
-    ('student1@portal67.test', 'CSC10002', 6.75),
-    ('student1@portal67.test', 'MTH00003', 3.00),
-    ('student2@portal67.test', 'CSC10001', 9.20)
+    ('student1@portal67.test', 'CSC10001', 8.5),
+    ('student1@portal67.test', 'CSC10002', 6.8),
+    ('student1@portal67.test', 'MTH00003', 3.0),
+    ('student2@portal67.test', 'CSC10001', 9.2)
 ) AS g (student_email, course_code, score)
 JOIN users u ON u.email = g.student_email
 JOIN courses c ON c.code = g.course_code

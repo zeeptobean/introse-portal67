@@ -1390,8 +1390,8 @@ components:
           type: number
           minimum: 0
           maximum: 10
-          multipleOf: 0.01
-          description: At most two decimal places.
+          multipleOf: 0.1
+          description: One decimal place at most (BR-09). `8.25` is rejected.
 
     GradeRevision:
       type: object
