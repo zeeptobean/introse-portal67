@@ -187,17 +187,20 @@ func (s *Service) Exams(ctx context.Context, studentID int64, termID *int64) ([]
 	return exams, nil
 }
 
-// Results groups the student's courses by term and computes semester and
-// cumulative GPA as sum(points * credits) / sum(graded credits). Ungraded
-// courses are excluded; a GPA without graded credits is null.
+// Results retains attempts in their own terms and uses the best graded
+// attempt per course for cumulative GPA (BR-11).
 func (s *Service) Results(ctx context.Context, studentID int64) (Results, error) {
 	rows, err := s.store.results(ctx, studentID)
 	if err != nil {
 		return Results{}, err
 	}
+	return summarizeResults(rows), nil
+}
+
+func summarizeResults(rows []CourseResult) Results {
 	out := Results{Terms: []TermResults{}}
 	var termPoints []float64
-	var totalPoints float64
+	best := make(map[int64]int)
 	for _, r := range rows {
 		if len(out.Terms) == 0 || out.Terms[len(out.Terms)-1].Term.ID != r.Term.ID {
 			out.Terms = append(out.Terms, TermResults{Term: r.Term, Courses: []CourseResult{}})
@@ -205,19 +208,33 @@ func (s *Service) Results(ctx context.Context, studentID int64) (Results, error)
 		}
 		tr := &out.Terms[len(out.Terms)-1]
 		tr.Courses = append(tr.Courses, r)
-		if r.GradePoints != nil {
+		if r.GradePoints != nil && r.Score != nil {
 			tr.GradedCredits += int(r.Course.Credits)
-			out.GradedCredits += int(r.Course.Credits)
 			points := *r.GradePoints * float64(r.Course.Credits)
 			termPoints[len(termPoints)-1] += points
-			totalPoints += points
 		}
 	}
 	for i := range out.Terms {
 		out.Terms[i].GPA = gpa(termPoints[i], out.Terms[i].GradedCredits)
 	}
+	for i, r := range rows {
+		if r.Score == nil || r.GradePoints == nil {
+			continue
+		}
+		prior, ok := best[r.Course.ID]
+		if !ok || *rows[prior].Score < *r.Score {
+			best[r.Course.ID] = i
+		}
+	}
+	var totalPoints float64
+	for i, r := range rows {
+		if selected, ok := best[r.Course.ID]; ok && i == selected {
+			out.GradedCredits += int(r.Course.Credits)
+			totalPoints += *r.GradePoints * float64(r.Course.Credits)
+		}
+	}
 	out.CumulativeGPA = gpa(totalPoints, out.GradedCredits)
-	return out, nil
+	return out
 }
 
 func gpa(points float64, credits int) *float64 {
@@ -294,6 +311,14 @@ func (s *Service) SaveGrades(ctx context.Context, lecturerID, sectionID int64, g
 		}
 		if role == nil {
 			return ErrNotAssigned
+		}
+		if sheet, err := s.store.gradeSheet(ctx, tx, sectionID, false); err == nil {
+			if sheet.Status == sheetFinalized {
+				return ErrGradeSheetFinalized
+			}
+			return ErrGradeSheetManaged
+		} else if !errors.Is(err, ErrGradeSheetNotFound) {
+			return err
 		}
 		if !time.Now().Before(gradingClosesAt) {
 			return ErrGradingClosed

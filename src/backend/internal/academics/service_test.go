@@ -46,6 +46,24 @@ func TestValidateScore(t *testing.T) {
 	}
 }
 
+func TestCumulativeGPAUsesHighestRetake(t *testing.T) {
+	first, second := Term{Term: term.Term{ID: 1}}, Term{Term: term.Term{ID: 2}}
+	retake := Course{ID: 1, Credits: 3}
+	other := Course{ID: 2, Credits: 1}
+	out := summarizeResults([]CourseResult{
+		{Course: retake, Term: first, Score: new(9.0), GradePoints: new(4.0)},
+		{Course: retake, Term: second, Score: new(6.5), GradePoints: new(3.0)},
+		{Course: other, Term: second, Score: new(5.0), GradePoints: new(2.0)},
+		{Course: Course{ID: 3, Credits: 2}, Term: second},
+	})
+	if out.GradedCredits != 4 || out.CumulativeGPA == nil || *out.CumulativeGPA != 3.5 {
+		t.Fatalf("cumulative retake result = %+v", out)
+	}
+	if len(out.Terms) != 2 || *out.Terms[0].GPA != 4.0 || *out.Terms[1].GPA != 2.75 {
+		t.Fatalf("semester GPAs must retain the two attempts: %+v", out.Terms)
+	}
+}
+
 func TestGPA(t *testing.T) {
 	if got := gpa(12, 0); got != nil {
 		t.Fatalf("gpa(12, 0) = %v, want nil", *got)

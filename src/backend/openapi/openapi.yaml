@@ -891,8 +891,8 @@ paths:
       operationId: saveSectionGrades
       summary: Record or change scores
       description: |
-        Open to the section's primary lecturer and co-lecturers; teaching
-        assistants may read the roster and history but not save scores.
+        Open to assigned lecturers and teaching assistants for sections using legacy total scores.
+        Sections with a grade sheet use the component scores endpoint.
         Saves all scores in one transaction. Each `enrollment_id` must be an
         active enrollment of this section and may appear once. Every changed
         score is added to the grade history. Refused after the term's
@@ -969,6 +969,176 @@ paths:
         "502": { $ref: "#/components/responses/BadGateway" }
 
   # ----------------------------------------------------------------- affairs
+
+  /api/grades/sections/{id}/sheet:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [LECTURER, ACADEMIC_STAFF]
+      operationId: getGradeSheet
+      summary: Read a component grade sheet
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      responses:
+        "200":
+          description: Sheet and current component scores.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheet" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+
+  /api/grades/sections/{id}/rubric:
+    put:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: setGradeRubric
+      summary: Create or update an editable component rubric
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeRubricInput" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/components:
+    put:
+      tags: [grades]
+      x-service: grades
+      x-roles: [LECTURER]
+      operationId: saveComponentScores
+      summary: Save scores for a draft grade sheet
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ComponentScoresInput" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/submit:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [LECTURER]
+      operationId: submitGradeSheet
+      summary: Submit a complete draft as the primary lecturer
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeSheetVersion" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/review:
+    patch:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: reviewGradeSheet
+      summary: Finalize a submitted grade sheet or return it to draft
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeSheetReview" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/corrections:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: correctFinalizedGrade
+      summary: Record an authorized correction and update the official total
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeCorrectionInput" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/me/sections/{id}/components:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [STUDENT]
+      operationId: getFinalizedComponents
+      summary: Read the student's finalized component scores
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      responses:
+        "200":
+          description: Finalized scores, or an empty array while unpublished.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ComponentResult" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
 
   /api/affairs/me/tuition:
     get:
@@ -1617,8 +1787,7 @@ components:
       type: string
       description: |
         A lecturer's assignment on a section (PA3 `academic.section_lecturers`).
-        `PRIMARY` and `CO_LECTURER` may enter grades; `TA` may read the roster
-        and grade history.
+        All assigned roles may enter draft grades. The primary lecturer submits the grade sheet.
       enum: [PRIMARY, CO_LECTURER, TA]
 
     SectionLecturer:
@@ -1809,7 +1978,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/TermResults" }
         graded_credits: { type: integer }
-        cumulative_gpa: { type: [number, "null"] }
+        cumulative_gpa: { type: [number, "null"], description: Weighted GPA using the highest graded attempt per course. }
 
     RosterEntry:
       type: object
@@ -1837,6 +2006,89 @@ components:
           maximum: 10
           multipleOf: 0.1
           description: Required non-null score in increments of 0.1 (BR-09). Values such as `8.20000001` are rejected.
+
+    GradeSheetVersion:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+
+    GradeSheetState:
+      type: object
+      required: [status, version]
+      properties:
+        status: { enum: [DRAFT, SUBMITTED, FINALIZED] }
+        version: { type: integer, minimum: 1 }
+
+    GradeComponent:
+      type: object
+      required: [name, weight_basis_points]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        weight_basis_points: { type: integer, minimum: 1, maximum: 10000 }
+
+    ComponentScore:
+      type: object
+      required: [enrollment_id, component, score]
+      properties:
+        enrollment_id: { $ref: "#/components/schemas/ResourceId" }
+        component: { type: string }
+        score: { type: number, minimum: 0, maximum: 10, multipleOf: 0.1 }
+
+    ComponentResult:
+      allOf:
+        - $ref: "#/components/schemas/GradeComponent"
+        - type: object
+          required: [score]
+          properties:
+            score: { type: number, minimum: 0, maximum: 10, multipleOf: 0.1 }
+
+    GradeSheet:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetState"
+        - type: object
+          required: [section_id, components, scores]
+          properties:
+            section_id: { $ref: "#/components/schemas/Id" }
+            components: { type: array, items: { $ref: "#/components/schemas/GradeComponent" } }
+            scores: { type: array, items: { $ref: "#/components/schemas/ComponentScore" } }
+
+    GradeRubricInput:
+      type: object
+      required: [version, components]
+      properties:
+        version: { type: integer, minimum: 0, description: Use zero to create the sheet. }
+        components:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items: { $ref: "#/components/schemas/GradeComponent" }
+
+    ComponentScoresInput:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetVersion"
+        - type: object
+          required: [scores]
+          properties:
+            scores: { type: array, minItems: 1, items: { $ref: "#/components/schemas/ComponentScore" } }
+
+    GradeSheetReview:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetVersion"
+        - type: object
+          required: [status]
+          properties:
+            status: { enum: [DRAFT, FINALIZED] }
+            reason: { type: string, maxLength: 1000, description: Required when returning to DRAFT. }
+
+    GradeCorrectionInput:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetVersion"
+        - $ref: "#/components/schemas/ComponentScore"
+        - type: object
+          required: [reason]
+          properties:
+            reason: { type: string, minLength: 1, maxLength: 1000 }
 
     GradeRevision:
       type: object

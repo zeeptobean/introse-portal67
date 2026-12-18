@@ -73,6 +73,15 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 			t.Fatalf("affairs role ran %q or returned wrong error: %v", query, err)
 		}
 	}
+	for _, query := range []string{"UPDATE grade_corrections SET reason = 'rewritten'", "DELETE FROM grade_sheet_events"} {
+		err := asRole("grades", func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, query)
+			return err
+		})
+		if !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
+			t.Fatalf("grades role ran %q or returned wrong error: %v", query, err)
+		}
+	}
 	for _, query := range []string{
 		"SELECT password_hash FROM identity.users LIMIT 1",
 		"SELECT 1 FROM academic.sections LIMIT 1",
