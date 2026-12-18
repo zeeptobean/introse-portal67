@@ -97,20 +97,24 @@ func (s *Service) checkClaim(ctx context.Context, tx pgx.Tx, c Claim) (lockedSec
 	if err != nil {
 		return lockedSection{}, err
 	}
-	if err := checkRegistrationWindow(sec, c.AcceptedAt); err != nil {
-		return lockedSection{}, err
+	return sec, s.checkAddRules(ctx, tx, sec, c)
+}
+
+func (s *Service) checkAddRules(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim) error {
+	if err := s.checkRegistrationPolicy(ctx, tx, sec, c, false); err != nil {
+		return err
 	}
 	if enrolled, err := s.store.activelyEnrolled(ctx, tx, c.StudentID, c.SectionID); err != nil {
-		return lockedSection{}, err
+		return err
 	} else if enrolled {
-		return lockedSection{}, ErrAlreadyEnrolled
+		return ErrAlreadyEnrolled
 	}
 	if taken, err := s.store.enrolledInCourse(ctx, tx, c.StudentID, sec.CourseID, sec.TermID, c.SectionID); err != nil {
-		return lockedSection{}, err
+		return err
 	} else if taken {
-		return lockedSection{}, ErrCourseTaken
+		return ErrCourseTaken
 	}
-	return sec, nil
+	return nil
 }
 
 // reserve claims the seat in the engine, loading the section's seats from
@@ -225,18 +229,8 @@ func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) 
 		if err != nil {
 			return err
 		}
-		if err := checkRegistrationWindow(sec, c.AcceptedAt); err != nil {
+		if err := s.checkAddRules(ctx, tx, sec, c); err != nil {
 			return err
-		}
-		if enrolled, err := s.store.activelyEnrolled(ctx, tx, c.StudentID, c.SectionID); err != nil {
-			return err
-		} else if enrolled {
-			return ErrAlreadyEnrolled
-		}
-		if taken, err := s.store.enrolledInCourse(ctx, tx, c.StudentID, sec.CourseID, sec.TermID, c.SectionID); err != nil {
-			return err
-		} else if taken {
-			return ErrCourseTaken
 		}
 		// PostgreSQL stays the last guard against over-allocation (NFR-04)
 		// if the engine's count ever drifts below the committed one.
@@ -435,7 +429,7 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 		if err != nil {
 			return err
 		}
-		if err := checkRegistrationWindow(sec, claim.AcceptedAt); err != nil {
+		if err := s.checkRegistrationPolicy(ctx, tx, sec, claim, true); err != nil {
 			return err
 		}
 		enrollmentID, err = s.store.activeEnrollmentIn(ctx, tx, studentID, sectionID)

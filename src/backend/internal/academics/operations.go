@@ -125,6 +125,12 @@ func errorCode(err error) (string, bool) {
 		return "REGISTRATION_WINDOW_CLOSED", true
 	case errors.Is(err, ErrNotStudent):
 		return "NOT_ELIGIBLE", true
+	case errors.Is(err, ErrTrackRestricted):
+		return "TRACK_RESTRICTED", true
+	case errors.Is(err, ErrPetitionRequired):
+		return "PETITION_REQUIRED", true
+	case errors.Is(err, ErrIncompleteBundle):
+		return "INCOMPLETE_SECTION_BUNDLE", true
 	case errors.Is(err, ErrSectionNotFound):
 		return "SECTION_NOT_FOUND", true
 	}

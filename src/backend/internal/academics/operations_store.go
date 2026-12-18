@@ -112,7 +112,9 @@ func (s *Store) lockPendingRelease(ctx context.Context, tx pgx.Tx, requestedID *
 func (s *Store) openSections(ctx context.Context) ([]int64, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT s.id FROM sections s JOIN terms t ON t.id = s.term_id
-		WHERE t.registration_closes_at > now() ORDER BY s.id`)
+		WHERE t.registration_closes_at > now() OR EXISTS (
+			SELECT 1 FROM registration_windows w WHERE w.term_id = t.id AND w.closes_at > now()
+		) ORDER BY s.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list open sections: %w", err)
 	}

@@ -562,6 +562,216 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
+  /api/registration/sections/{id}/eligibility:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: previewRegistration
+      summary: Preview registration eligibility and advisory timetable conflicts
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      responses:
+        "200":
+          description: Eligible at the time checked. The preview does not claim a seat.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eligible]
+                properties:
+                  eligible: { const: true }
+                  warning: { const: CONFLICT_DETECTED }
+                  conflicts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Conflict" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section not found. }
+        "409": { description: The section is full, already taken, or missing a required theory or practice schedule. }
+        "503": { description: Live seat availability is temporarily unavailable. }
+
+  /api/registration/windows:
+    put:
+      tags: [registration]
+      x-service: registration
+      x-roles: [ACADEMIC_STAFF]
+      operationId: setRegistrationWindow
+      summary: Set the registration and drop window for a term, track and cohort
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistrationWindow" }
+      responses:
+        "200":
+          description: Saved window.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegistrationWindow" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Term not found. }
+
+  /api/registration/sections/{id}/petition:
+    post:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: submitCrossRegistrationPetition
+      summary: Petition for a Standard section marked open to cross-registration
+      description: For Project-Based students. A repeat returns the existing petition. A petition does not reserve a seat.
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose]
+              properties:
+                purpose: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "200":
+          description: Petition with a tuition advisory.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CrossRegistrationPetition" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section not found. }
+
+  /api/registration/petitions/mine:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: listOwnCrossRegistrationPetitions
+      summary: List the student's cross-registration petitions
+      responses:
+        "200":
+          description: Petitions, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CrossRegistrationPetition" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/registration/petitions:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [ACADEMIC_STAFF]
+      operationId: listCrossRegistrationPetitions
+      summary: List cross-registration petitions for Academic Affairs
+      responses:
+        "200":
+          description: Petitions, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CrossRegistrationPetition" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/registration/sections/{id}/petitions/{student_id}:
+    patch:
+      tags: [registration]
+      x-service: registration
+      x-roles: [ACADEMIC_STAFF]
+      operationId: reviewCrossRegistrationPetition
+      summary: Approve or reject a submitted cross-registration petition
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+        - name: student_id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { enum: [APPROVED, REJECTED] }
+      responses:
+        "200":
+          description: Reviewed petition. The student still submits registration separately.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CrossRegistrationPetition" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Petition or section not found. }
+        "409": { description: The petition already has a decision. }
+
+  /api/registration/planner/save:
+    post:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: savePlannerDraft
+      summary: Save or replace a personal trial timetable by term and name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [term_id, name, section_ids]
+              properties:
+                term_id: { $ref: "#/components/schemas/Id" }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                section_ids:
+                  type: array
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { $ref: "#/components/schemas/ResourceId" }
+      responses:
+        "200":
+          description: Saved draft. Seats and official enrollments are unaffected.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlannerDraft" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Term or section not found. }
+
+  /api/registration/planner/mine:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: listPlannerDrafts
+      summary: List the student's saved trial timetables
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Drafts, newest update first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PlannerDraft" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /api/registration/me/enrollments:
     get:
       tags: [registration]
@@ -1390,6 +1600,9 @@ components:
         capacity: { type: integer }
         enrolled_count: { type: integer }
         seats_available: { type: integer }
+        program_track: { enum: [STANDARD, PROJECT_BASED] }
+        is_cross_enrollment_allowed: { type: boolean }
+        has_lab: { type: boolean }
         schedules:
           type: array
           items: { $ref: "#/components/schemas/Schedule" }
@@ -1459,6 +1672,44 @@ components:
         start_period: { $ref: "#/components/schemas/Period" }
         end_period: { $ref: "#/components/schemas/Period" }
         room_code: { type: string }
+
+    PlannerDraft:
+      type: object
+      required: [public_id, term_id, name, section_ids, updated_at]
+      properties:
+        public_id: { $ref: "#/components/schemas/PublicId" }
+        term_id: { $ref: "#/components/schemas/Id" }
+        name: { type: string }
+        section_ids:
+          type: array
+          items: { $ref: "#/components/schemas/Id" }
+        updated_at: { type: string, format: date-time }
+
+    RegistrationWindow:
+      type: object
+      additionalProperties: false
+      required: [term_id, program_track, cohort_year, opens_at, closes_at, drop_deadline, status]
+      properties:
+        term_id: { $ref: "#/components/schemas/Id" }
+        program_track: { enum: [STANDARD, PROJECT_BASED] }
+        cohort_year: { type: integer, minimum: 2000, maximum: 2100 }
+        opens_at: { type: string, format: date-time }
+        closes_at: { type: string, format: date-time }
+        drop_deadline: { type: string, format: date-time }
+        status: { enum: [SCHEDULED, OPEN, SUSPENDED, CLOSED] }
+
+    CrossRegistrationPetition:
+      type: object
+      required: [student_id, section_id, purpose, status, submitted_at]
+      properties:
+        student_id: { $ref: "#/components/schemas/Id" }
+        section_id: { $ref: "#/components/schemas/Id" }
+        purpose: { type: string }
+        status: { enum: [SUBMITTED, APPROVED, REJECTED] }
+        submitted_at: { type: string, format: date-time }
+        reviewed_by: { $ref: "#/components/schemas/Id" }
+        reviewed_at: { type: string, format: date-time }
+        warning: { type: string }
 
     RegistrationOperation:
       description: A registration command and its outcome (SM-01).

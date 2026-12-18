@@ -391,15 +391,19 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Operation = %d %s, want COMMITTED", w.Code, w.Body.String())
 	}
 
-	// An overlapping section still registers, with an advisory warning that
-	// names the schedule it overlaps (BR-03, ADR-004).
+	// Preview and submission both give the advisory without blocking.
+	wantConflict := Conflict{CourseCode: "CSC10001", SectionCode: "01", DayOfWeek: 2, StartPeriod: 1, EndPeriod: 3, RoomCode: "E101"}
+	preview, err := svc.PreviewRegistration(ctx, studentID, sec2ID)
+	if err != nil || !preview.Eligible || preview.Warning == nil || *preview.Warning != WarningConflictDetected ||
+		len(preview.Conflicts) != 1 || preview.Conflicts[0] != wantConflict {
+		t.Fatalf("overlap preview = %+v, %v", preview, err)
+	}
 	regBody = `{"section_id":"` + strconv.FormatInt(sec2ID, 10) + `","idempotency_key":"second"}`
 	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
 	var overlapping Operation
 	if err := json.Unmarshal(w.Body.Bytes(), &overlapping); w.Code != http.StatusAccepted || err != nil || overlapping.Enrollment == nil {
 		t.Fatalf("overlapping Register = %d %s, want 202", w.Code, w.Body.String())
 	}
-	wantConflict := Conflict{CourseCode: "CSC10001", SectionCode: "01", DayOfWeek: 2, StartPeriod: 1, EndPeriod: 3, RoomCode: "E101"}
 	if overlapping.Warning == nil || *overlapping.Warning != WarningConflictDetected ||
 		len(overlapping.Conflicts) != 1 || overlapping.Conflicts[0] != wantConflict {
 		t.Fatalf("overlapping Register = %+v, want CONFLICT_DETECTED for CSC10001", overlapping)

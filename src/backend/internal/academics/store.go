@@ -68,7 +68,7 @@ func sectionQuery(forLecturer bool) string {
 	return `
 	SELECT s.id, s.public_id::text, ` + termColumns + `,
 		c.id, c.code, c.name, c.credits, c.kind,
-		s.section_code, u.id, u.full_name, s.capacity,
+		s.section_code, u.id, u.full_name, s.capacity, s.program_track, s.is_cross_enrollment_allowed, c.has_lab,
 		(SELECT count(*) FROM enrollments e
 			WHERE e.section_id = s.id AND e.status = 'enrolled')::int,
 		(SELECT e.id FROM enrollments e
@@ -85,7 +85,7 @@ func scanSection(row pgx.CollectableRow) (Section, error) {
 	dest := append([]any{&sec.ID, &sec.PublicID}, termDest(&sec.Term)...)
 	dest = append(dest,
 		&sec.Course.ID, &sec.Course.Code, &sec.Course.Name, &sec.Course.Credits, &sec.Course.Kind,
-		&sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity,
+		&sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity, &sec.ProgramTrack, &sec.CrossEnrollmentAllowed, &sec.HasLab,
 		&sec.EnrolledCount, &sec.EnrollmentID, &sec.TeachingRole)
 	if err := row.Scan(dest...); err != nil {
 		return Section{}, err
@@ -123,11 +123,18 @@ func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, le
 	if lecturer != nil {
 		lecturerFilter = "$5::bigint IS NOT NULL"
 	}
+	trackFilter := ""
+	if studentID != 0 {
+		trackFilter = ` AND EXISTS (SELECT 1 FROM users student WHERE student.id = $1 AND student.is_active
+			AND (s.program_track = coalesce(student.program_track, 'STANDARD')
+				OR (student.program_track = 'PROJECT_BASED' AND s.program_track = 'STANDARD'
+					AND s.is_cross_enrollment_allowed)))`
+	}
 	rows, err := s.db.Query(ctx, sectionQuery(lecturer != nil)+`
 		WHERE ($2::bigint IS NULL OR s.term_id = $2)
 			AND ($3::text IS NULL OR c.kind = $3)
 			AND (c.code ILIKE $4 OR c.name ILIKE $4)
-			AND `+lecturerFilter+`
+			AND `+lecturerFilter+trackFilter+`
 		ORDER BY t.starts_on DESC, c.code, s.section_code`,
 		studentID, f.TermID, kind, dbx.ContainsPattern(f.Query), lecturer)
 	if err != nil {
@@ -206,6 +213,9 @@ type lockedSection struct {
 	Capacity             int32
 	RegistrationOpensAt  time.Time
 	RegistrationClosesAt time.Time
+	ProgramTrack         string
+	CrossEnrollment      bool
+	HasLab               bool
 }
 
 // lockSection locks the section row. Seat counting must happen while the lock
@@ -218,13 +228,16 @@ func (s *Store) lockSection(ctx context.Context, tx pgx.Tx, id int64) (lockedSec
 func (s *Store) readSection(ctx context.Context, tx pgx.Tx, id int64, lock bool) (lockedSection, error) {
 	var sec lockedSection
 	query := `
-		SELECT s.course_id, s.term_id, s.lecturer_id, s.capacity, t.registration_opens_at, t.registration_closes_at
-		FROM sections s JOIN terms t ON t.id = s.term_id
+		SELECT s.course_id, s.term_id, s.lecturer_id, s.capacity, t.registration_opens_at, t.registration_closes_at,
+			s.program_track, s.is_cross_enrollment_allowed, c.has_lab
+		FROM sections s JOIN terms t ON t.id = s.term_id JOIN courses c ON c.id = s.course_id
 		WHERE s.id = $1`
 	if s.useSeatProjection {
 		query = `
-			SELECT s.course_id, s.term_id, s.lecturer_id, seats.capacity, t.registration_opens_at, t.registration_closes_at
+			SELECT s.course_id, s.term_id, s.lecturer_id, seats.capacity, t.registration_opens_at, t.registration_closes_at,
+				s.program_track, s.is_cross_enrollment_allowed, c.has_lab
 			FROM section_seats seats JOIN sections s ON s.id = seats.section_id JOIN terms t ON t.id = s.term_id
+			JOIN courses c ON c.id = s.course_id
 			WHERE seats.section_id = $1`
 	}
 	if lock && s.useSeatProjection {
@@ -234,7 +247,7 @@ func (s *Store) readSection(ctx context.Context, tx pgx.Tx, id int64, lock bool)
 	}
 	err := tx.QueryRow(ctx, query, id).
 		Scan(&sec.CourseID, &sec.TermID, &sec.LecturerID, &sec.Capacity,
-			&sec.RegistrationOpensAt, &sec.RegistrationClosesAt)
+			&sec.RegistrationOpensAt, &sec.RegistrationClosesAt, &sec.ProgramTrack, &sec.CrossEnrollment, &sec.HasLab)
 	if err != nil {
 		return lockedSection{}, fmt.Errorf("lock section %d: %w", id, err)
 	}

@@ -108,6 +108,14 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 	r.protected("GET /api/registration/me/enrollments", h.Enrollments, auth.RoleStudent)
 	r.protected("GET /api/registration/me/timetable", h.Timetable, auth.RoleStudent)
 	r.protected("GET /api/registration/me/exams", h.Exams, auth.RoleStudent)
+	r.protected("GET /api/registration/sections/{id}/eligibility", h.PreviewRegistration, auth.RoleStudent)
+	r.protected("PUT /api/registration/windows", h.SetRegistrationWindow, auth.RoleAcademicStaff)
+	r.protected("POST /api/registration/sections/{id}/petition", h.SubmitPetition, auth.RoleStudent)
+	r.protected("GET /api/registration/petitions/mine", h.ListPetitions, auth.RoleStudent)
+	r.protected("GET /api/registration/petitions", h.ListPetitions, auth.RoleAcademicStaff)
+	r.protected("PATCH /api/registration/sections/{id}/petitions/{student_id}", h.ReviewPetition, auth.RoleAcademicStaff)
+	r.protected("POST /api/registration/planner/save", h.SavePlannerDraft, auth.RoleStudent)
+	r.protected("GET /api/registration/planner/mine", h.PlannerDrafts, auth.RoleStudent)
 }
 
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {

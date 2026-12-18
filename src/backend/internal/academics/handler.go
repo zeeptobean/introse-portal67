@@ -347,15 +347,17 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, er
 		httpx.BadRequest(w, assignmentErr.Error())
 	case errors.Is(err, ErrIdempotencyKey):
 		httpx.BadRequest(w, err.Error())
-	case errors.Is(err, ErrSectionNotFound), errors.Is(err, ErrEnrollmentNotFound), errors.Is(err, ErrOperationNotFound):
+	case errors.Is(err, ErrSectionNotFound), errors.Is(err, ErrEnrollmentNotFound), errors.Is(err, ErrOperationNotFound),
+		errors.Is(err, ErrPetitionNotFound):
 		writeError(w, http.StatusNotFound, code, err)
 	case errors.Is(err, ErrNotStudent), errors.Is(err, ErrNotAssigned),
-		errors.Is(err, ErrRegistrationNotOpen), errors.Is(err, ErrRegistrationClosed):
+		errors.Is(err, ErrRegistrationNotOpen), errors.Is(err, ErrRegistrationClosed),
+		errors.Is(err, ErrTrackRestricted), errors.Is(err, ErrPetitionRequired):
 		// TC-12: outside the registration window the student may not act.
 		writeError(w, http.StatusForbidden, code, err)
 	case errors.Is(err, ErrAlreadyEnrolled), errors.Is(err, ErrCourseTaken), errors.Is(err, ErrSectionFull),
 		errors.Is(err, ErrGradingClosed), errors.Is(err, ErrAlreadyCancelled), errors.Is(err, ErrAlreadyGraded),
-		errors.Is(err, ErrIdempotencyReuse):
+		errors.Is(err, ErrIdempotencyReuse), errors.Is(err, ErrIncompleteBundle), errors.Is(err, ErrPetitionReviewed):
 		writeError(w, http.StatusConflict, code, err)
 	case errors.Is(err, ErrSeatsUnavailable):
 		w.Header().Set("Retry-After", "1")

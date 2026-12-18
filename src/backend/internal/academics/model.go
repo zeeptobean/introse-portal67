@@ -118,16 +118,19 @@ type Classroom struct {
 }
 
 type Section struct {
-	ID             int64      `json:"id,string"`
-	PublicID       *string    `json:"public_id,omitempty"`
-	Term           Term       `json:"term"`
-	Course         Course     `json:"course"`
-	SectionCode    string     `json:"section_code"`
-	Lecturer       Lecturer   `json:"lecturer"`
-	Capacity       int32      `json:"capacity"`
-	EnrolledCount  int32      `json:"enrolled_count"`
-	SeatsAvailable int32      `json:"seats_available"`
-	Schedules      []Schedule `json:"schedules"`
+	ID                     int64      `json:"id,string"`
+	PublicID               *string    `json:"public_id,omitempty"`
+	Term                   Term       `json:"term"`
+	Course                 Course     `json:"course"`
+	SectionCode            string     `json:"section_code"`
+	Lecturer               Lecturer   `json:"lecturer"`
+	Capacity               int32      `json:"capacity"`
+	EnrolledCount          int32      `json:"enrolled_count"`
+	SeatsAvailable         int32      `json:"seats_available"`
+	Schedules              []Schedule `json:"schedules"`
+	ProgramTrack           string     `json:"program_track"`
+	CrossEnrollmentAllowed bool       `json:"is_cross_enrollment_allowed"`
+	HasLab                 bool       `json:"has_lab"`
 	// EnrollmentID is set when the current student has an active enrollment.
 	EnrollmentID *int64 `json:"enrollment_id,string,omitempty"`
 	// TeachingRole is set in a lecturer's own section list.

@@ -15,6 +15,26 @@ The catalog's availability includes pending claims. PostgreSQL still checks
 capacity when it writes the enrollment. The worker also refreshes open
 sections every 30 seconds to repair stale Redis counts and holders.
 
+## Academic Affairs settings
+
+Use `PUT /api/registration/windows` to configure a term, track and cohort.
+Once a term has scoped windows, a student needs a matching window in
+`OPEN` state. Add uses the window close and drop uses the separate drop
+deadline. Both limits are exclusive. Terms without scoped windows use the
+existing term dates so seeded deployments can continue to register.
+
+The catalog defaults existing offerings to Standard. Academic owns
+`sections.program_track`, `sections.is_cross_enrollment_allowed` and
+`courses.has_lab` and publishes changes to Registration. Standard students
+see Standard sections. Project-Based students see their own track and
+Standard sections marked for cross-registration. Standard enrollment by
+a Project-Based student requires an approved petition. An approval
+confers eligibility and the student submits a separate seat claim.
+
+Courses marked `has_lab` require both Theory and Practice schedules on the
+section. `GET /api/registration/sections/{id}/eligibility` runs the current
+rules and returns any advisory timetable overlap. Preview never claims a seat.
+
 ## Upgrade and recover
 
 - Stop old registration writers before switching to this version. Keep the

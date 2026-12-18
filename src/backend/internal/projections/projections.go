@@ -38,13 +38,15 @@ func User(ctx context.Context, tx pgx.Tx, event events.Event) error {
 		return err
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO users (id, institutional_id, full_name, email, role, is_active, version, public_id)
-		SELECT id, institutional_id, full_name, email, role, is_active, version, public_id
+		INSERT INTO users (id, institutional_id, full_name, email, role, is_active, version, public_id, program_track, cohort_year)
+		SELECT id, institutional_id, full_name, email, role, is_active, version, public_id, program_track, cohort_year
 		FROM jsonb_populate_record(NULL::users, $1)
 		ON CONFLICT (id) DO UPDATE SET institutional_id = excluded.institutional_id,
 			full_name = excluded.full_name, email = excluded.email, role = excluded.role,
-			is_active = excluded.is_active, version = excluded.version
-		WHERE users.version < excluded.version`, event.Data)
+			is_active = excluded.is_active, version = excluded.version,
+			program_track = CASE WHEN $1::jsonb ? 'program_track' THEN excluded.program_track ELSE users.program_track END,
+			cohort_year = CASE WHEN $1::jsonb ? 'cohort_year' THEN excluded.cohort_year ELSE users.cohort_year END
+		WHERE users.version < excluded.version OR (users.version = excluded.version AND $1::jsonb ? 'program_track')`, event.Data)
 	if err != nil {
 		return err
 	}
@@ -218,7 +220,14 @@ func registrationCatalog(ctx context.Context, tx pgx.Tx, event events.Event) err
 	if entity == "section" {
 		return projectSection(ctx, tx, row, id, event.Data)
 	}
-	return row.upsert(ctx, tx, event.Data, "")
+	if err := row.upsert(ctx, tx, event.Data, ""); err != nil {
+		return err
+	}
+	if entity == "course" {
+		_, err = tx.Exec(ctx, "UPDATE courses SET has_lab = coalesce(($2::jsonb->>'has_lab')::boolean, has_lab) WHERE id = $1",
+			id, event.Data)
+	}
+	return err
 }
 
 func projectSection(ctx context.Context, tx pgx.Tx, row catalogRow, id int64, data json.RawMessage) error {
@@ -245,7 +254,10 @@ func projectSection(ctx context.Context, tx pgx.Tx, row catalogRow, id int64, da
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "UPDATE sections SET capacity = $2 WHERE id = $1 AND capacity <> $2", id, effective)
+	_, err = tx.Exec(ctx, `
+		UPDATE sections SET capacity = $2, program_track = coalesce($3::jsonb->>'program_track', program_track),
+			is_cross_enrollment_allowed = coalesce(($3::jsonb->>'is_cross_enrollment_allowed')::boolean, is_cross_enrollment_allowed)
+		WHERE id = $1`, id, effective, data)
 	return err
 }
 

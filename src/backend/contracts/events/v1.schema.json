@@ -63,6 +63,8 @@
         "id": { "$ref": "#/$defs/positiveInteger" },
         "public_id": { "$ref": "#/$defs/publicID" },
         "institutional_id": { "type": ["string", "null"] },
+        "program_track": { "enum": ["STANDARD", "PROJECT_BASED", null] },
+        "cohort_year": { "type": ["integer", "null"], "minimum": 2000, "maximum": 2100 },
         "full_name": { "type": "string", "minLength": 1 },
         "email": { "type": "string", "minLength": 1 },
         "role": { "enum": ["STUDENT", "LECTURER", "ACADEMIC_STAFF", "AFFAIRS_STAFF", "SYSTEM_ADMIN"] },
