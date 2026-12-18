@@ -347,7 +347,7 @@ func (s *Store) saveOfficialTotals(ctx context.Context, tx pgx.Tx, sectionID int
 	return nil
 }
 
-func (s *Service) CorrectGrade(ctx context.Context, reviewerID, sectionID, version int64, change ComponentScore, reason string) (int64, error) {
+func (s *Service) CorrectGrade(ctx context.Context, reviewerID, sectionID, version int64, change ComponentScore, reason string, appealPublicID *string) (int64, error) {
 	if err := validateScore(change.Score); err != nil {
 		return 0, &GradeInputError{Message: err.Error()}
 	}
@@ -361,6 +361,20 @@ func (s *Service) CorrectGrade(ctx context.Context, reviewerID, sectionID, versi
 		}
 		if sheet.Status != sheetFinalized || sheet.Version != version {
 			return ErrGradeSheetConflict
+		}
+		var appealID *int64
+		var appealVersion int64
+		if appealPublicID != nil {
+			err := tx.QueryRow(ctx, `
+				SELECT id, version FROM grade_appeals WHERE public_id = $1::text::uuid AND enrollment_id = $2
+					AND component_name = $3 AND status = 'APPROVED' FOR UPDATE`,
+				appealPublicID, change.EnrollmentID, change.Component).Scan(&appealID, &appealVersion)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrAppealConflict
+			}
+			if err != nil {
+				return err
+			}
 		}
 		var previous float64
 		err = tx.QueryRow(ctx, `
@@ -377,9 +391,9 @@ func (s *Service) CorrectGrade(ctx context.Context, reviewerID, sectionID, versi
 			return &GradeInputError{Message: "the corrected score must differ from the current score"}
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO grade_corrections (section_id, enrollment_id, component_name, old_score, new_score, reason, approved_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			sectionID, change.EnrollmentID, change.Component, previous, change.Score, reason, reviewerID); err != nil {
+			INSERT INTO grade_corrections (section_id, enrollment_id, component_name, old_score, new_score, reason, approved_by, appeal_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			sectionID, change.EnrollmentID, change.Component, previous, change.Score, reason, reviewerID, appealID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -390,6 +404,11 @@ func (s *Service) CorrectGrade(ctx context.Context, reviewerID, sectionID, versi
 		}
 		if err := s.store.saveOfficialTotals(ctx, tx, sectionID, &change.EnrollmentID, reviewerID); err != nil {
 			return err
+		}
+		if appealID != nil {
+			if err := transitionAppeal(ctx, tx, *appealID, appealVersion+1, reviewerID, "COMPLETED", reason); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, "UPDATE grade_sheets SET version = version + 1 WHERE section_id = $1", sectionID)
 		return err

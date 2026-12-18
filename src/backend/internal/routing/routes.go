@@ -24,6 +24,8 @@ var Routes = map[string][]string{
 		"GET /api/grades/sections/{id}/sheet", "PUT /api/grades/sections/{id}/rubric", "PUT /api/grades/sections/{id}/components",
 		"POST /api/grades/sections/{id}/submit", "PATCH /api/grades/sections/{id}/review",
 		"POST /api/grades/sections/{id}/corrections", "GET /api/grades/me/sections/{id}/components",
+		"PUT /api/grades/appeal-windows", "POST /api/grades/me/sections/{id}/appeals", "GET /api/grades/me/appeals",
+		"GET /api/grades/appeals", "PATCH /api/grades/appeals/{id}",
 	},
 	Registration: {
 		"GET /api/registration/sections", "POST /api/registration/sections/register", "DELETE /api/registration/sections/{id}",

@@ -20,5 +20,12 @@ Academic Affairs can record a correction, which preserves the previous
 and new component score, reason and approving officer.
 
 The split Grades service owns sheets, rubric components, draft scores,
-sheet audit events and correction history. This placement follows the
-existing split gradebook ownership. PA3 shows those tables under Academic.
+sheet audit events, correction history and appeal windows. It also owns
+the appeal records so an approved appeal and its correction can commit
+together. PA3 shows the gradebook tables under Academic and appeals under
+Affairs.
+
+Academic Affairs opens a term's appeal window before students can appeal
+a finalized component. Academic Affairs records each review decision.
+Passing an approved appeal's UUID as `appeal_id` when recording the correction
+completes the appeal in the same transaction.

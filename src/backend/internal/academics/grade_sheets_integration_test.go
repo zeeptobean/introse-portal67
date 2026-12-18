@@ -104,9 +104,31 @@ func TestGradeSheetLifecycle(t *testing.T) {
 	if items, err := svc.FinalizedComponents(ctx, students[0], sectionID); err != nil || len(items) != 2 {
 		t.Fatalf("finalized components = %+v, %v", items, err)
 	}
-	score.Score = 10
-	if _, err := svc.CorrectGrade(ctx, reviewer, sectionID, version, score, "Corrected lab transcription"); err != nil {
+	if _, err := svc.submitGradeAppeal(ctx, students[0], sectionID, score.Component, "Check score"); !errors.Is(err, ErrAppealClosed) {
+		t.Fatalf("appeal accepted without an open window: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO appeal_windows (term_id, opens_at, closes_at, status)
+		SELECT term_id, now() - interval '1 hour', now() + interval '1 hour', 'OPEN'
+		FROM sections WHERE id = $1`, sectionID); err != nil {
 		t.Fatal(err)
+	}
+	appeal, err := svc.submitGradeAppeal(ctx, students[0], sectionID, score.Component, "Check score")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.store.reviewGradeAppeal(ctx, appeal.PublicID, appeal.Version, reviewer, "UNDER_REVIEW", "Evidence received"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.store.reviewGradeAppeal(ctx, appeal.PublicID, appeal.Version+1, reviewer, "APPROVED", "Evidence verified"); err != nil {
+		t.Fatal(err)
+	}
+	score.Score = 10
+	if _, err := svc.CorrectGrade(ctx, reviewer, sectionID, version, score, "Corrected lab transcription", &appeal.PublicID); err != nil {
+		t.Fatal(err)
+	}
+	if appeals, err := svc.store.listGradeAppeals(ctx, students[0]); err != nil || len(appeals) != 1 || appeals[0].Status != "COMPLETED" {
+		t.Fatalf("appeal was not completed by its correction: %+v, %v", appeals, err)
 	}
 	if history, err := svc.GradeHistory(ctx, primary, sectionID); err != nil || len(history) != 2 ||
 		history[0].Score != 9.4 || history[1].Score != 9.9 {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
@@ -193,8 +194,9 @@ func (h *Handler) CorrectGrade(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		componentScoreInput
-		Version int64  `json:"version"`
-		Reason  string `json:"reason"`
+		Version  int64   `json:"version"`
+		Reason   string  `json:"reason"`
+		AppealID *string `json:"appeal_id,omitempty"`
 	}
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Version <= 0 {
 		httpx.BadRequest(w, "version and a corrected score are required")
@@ -210,8 +212,16 @@ func (h *Handler) CorrectGrade(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, "validate grade correction", err)
 		return
 	}
+	if in.AppealID != nil {
+		id, err := uuid.Parse(*in.AppealID)
+		if err != nil {
+			httpx.BadRequest(w, "invalid appeal_id")
+			return
+		}
+		in.AppealID = new(id.String())
+	}
 	u, _ := auth.UserFromContext(r.Context())
-	version, err := h.service.CorrectGrade(r.Context(), u.ID, id, in.Version, score, in.Reason)
+	version, err := h.service.CorrectGrade(r.Context(), u.ID, id, in.Version, score, in.Reason, in.AppealID)
 	if err != nil {
 		h.fail(w, r, "correct finalized grade", err)
 		return

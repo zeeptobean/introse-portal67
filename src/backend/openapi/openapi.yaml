@@ -1140,6 +1140,116 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { description: Section or grade sheet not found. }
 
+  /api/grades/appeal-windows:
+    put:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: setAppealWindow
+      summary: Configure a term's grade appeal window
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppealWindow" }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppealWindow" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Term, grade appeal or eligible component not found. }
+        "409": { description: An appeal is already open or its state has changed. }
+
+  /api/grades/me/sections/{id}/appeals:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [STUDENT]
+      operationId: submitGradeAppeal
+      summary: Appeal one finalized component during the active window
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeAppealInput" }
+      responses:
+        "201":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeAppeal" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Term, grade appeal or eligible component not found. }
+        "409": { description: An appeal is already open or its state has changed. }
+
+  /api/grades/me/appeals:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [STUDENT]
+      operationId: listOwnGradeAppeals
+      summary: List the student's grade appeals
+      responses:
+        "200":
+          description: Appeals, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/GradeAppeal" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/grades/appeals:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: listGradeAppeals
+      summary: List grade appeals for Academic Affairs
+      responses:
+        "200":
+          description: Appeals, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/GradeAppeal" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/grades/appeals/{id}:
+    patch:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: reviewGradeAppeal
+      summary: Review a grade appeal at its current version
+      parameters:
+        - $ref: "#/components/parameters/PublicIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeAppealReview" }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeAppealState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Term, grade appeal or eligible component not found. }
+        "409": { description: An appeal is already open or its state has changed. }
+
   /api/affairs/me/tuition:
     get:
       tags: [affairs]
@@ -1486,6 +1596,11 @@ components:
       description: RS256 access token from `POST /api/auth/login` or `POST /api/auth/refresh`. It expires after 15 minutes.
 
   parameters:
+    PublicIdPath:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/PublicId" }
     ResourceIdPath:
       name: id
       in: path
@@ -2089,6 +2204,49 @@ components:
           required: [reason]
           properties:
             reason: { type: string, minLength: 1, maxLength: 1000 }
+            appeal_id: { $ref: "#/components/schemas/PublicId" }
+
+    AppealWindow:
+      type: object
+      required: [term_id, opens_at, closes_at, status]
+      properties:
+        term_id: { $ref: "#/components/schemas/Id" }
+        opens_at: { type: string, format: date-time }
+        closes_at: { type: string, format: date-time }
+        status: { enum: [OPEN, CLOSED] }
+
+    GradeAppealInput:
+      type: object
+      required: [component, reason]
+      properties:
+        component: { type: string, minLength: 1 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+
+    GradeAppealReview:
+      type: object
+      required: [status, version, reason]
+      properties:
+        status: { enum: [UNDER_REVIEW, APPROVED, REJECTED] }
+        version: { type: integer, minimum: 1 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+
+    GradeAppealState:
+      type: object
+      required: [status, version]
+      properties:
+        status: { enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, COMPLETED] }
+        version: { type: integer, minimum: 1 }
+
+    GradeAppeal:
+      allOf:
+        - $ref: "#/components/schemas/GradeAppealState"
+        - $ref: "#/components/schemas/GradeAppealInput"
+        - type: object
+          required: [public_id, enrollment_id, submitted_at]
+          properties:
+            public_id: { $ref: "#/components/schemas/PublicId" }
+            enrollment_id: { $ref: "#/components/schemas/Id" }
+            submitted_at: { type: string, format: date-time }
 
     GradeRevision:
       type: object

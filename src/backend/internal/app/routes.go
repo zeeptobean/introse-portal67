@@ -105,6 +105,11 @@ func (r serviceRoutes) mountGrades(h *academics.Handler) {
 	r.protected("PATCH /api/grades/sections/{id}/review", h.ReviewGradeSheet, auth.RoleAcademicStaff)
 	r.protected("POST /api/grades/sections/{id}/corrections", h.CorrectGrade, auth.RoleAcademicStaff)
 	r.protected("GET /api/grades/me/sections/{id}/components", h.FinalizedComponents, auth.RoleStudent)
+	r.protected("PUT /api/grades/appeal-windows", h.SetAppealWindow, auth.RoleAcademicStaff)
+	r.protected("POST /api/grades/me/sections/{id}/appeals", h.SubmitGradeAppeal, auth.RoleStudent)
+	r.protected("GET /api/grades/me/appeals", h.GradeAppeals, auth.RoleStudent)
+	r.protected("GET /api/grades/appeals", h.GradeAppeals, auth.RoleAcademicStaff)
+	r.protected("PATCH /api/grades/appeals/{id}", h.ReviewGradeAppeal, auth.RoleAcademicStaff)
 }
 
 func (r serviceRoutes) mountRegistration(h *academics.Handler) {
