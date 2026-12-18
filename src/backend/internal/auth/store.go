@@ -50,32 +50,33 @@ func (s *Store) userByID(ctx context.Context, id int64) (User, error) {
 	return u, nil
 }
 
-// credentialsByEmail returns pgx.ErrNoRows (wrapped) when no user has the
-// given email.
-func (s *Store) credentialsByEmail(ctx context.Context, email string) (credentials, error) {
-	rows, err := s.db.Query(ctx, "SELECT "+userColumns+", password_hash FROM users WHERE email = $1", email)
+// credentialsByIdentifier returns pgx.ErrNoRows (wrapped) when no user has the
+// given institutional identifier (MSSV or MSCB).
+func (s *Store) credentialsByIdentifier(ctx context.Context, identifier string) (credentials, error) {
+	rows, err := s.db.Query(ctx, "SELECT "+userColumns+", password_hash FROM users WHERE institutional_id = $1", identifier)
 	if err != nil {
-		return credentials{}, fmt.Errorf("find credentials by email: %w", err)
+		return credentials{}, fmt.Errorf("find credentials by identifier: %w", err)
 	}
 	c, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[credentials])
 	if err != nil {
-		return credentials{}, fmt.Errorf("find credentials by email: %w", err)
+		return credentials{}, fmt.Errorf("find credentials by identifier: %w", err)
 	}
 	return c, nil
 }
 
+// updateUser changes profile fields. The institutional identifier is the
+// sign-in key and cannot change (BR-18).
 func (s *Store) updateUser(ctx context.Context, id int64, input UserUpdate) (User, error) {
-	if input.DateOfBirth == nil && input.FullName == nil && input.InstitutionalID == nil {
+	if input.DateOfBirth == nil && input.FullName == nil {
 		return User{}, errors.New("update user: no fields to update")
 	}
 	rows, err := s.db.Query(ctx, `
 		UPDATE users
 		SET full_name = COALESCE($2, full_name),
-			institutional_id = COALESCE($3, institutional_id),
-			date_of_birth = COALESCE($4, date_of_birth)
+			date_of_birth = COALESCE($3, date_of_birth)
 		WHERE id = $1
 		RETURNING `+userColumns,
-		id, input.FullName, input.InstitutionalID, input.DateOfBirth)
+		id, input.FullName, input.DateOfBirth)
 	if err != nil {
 		return User{}, fmt.Errorf("update user %d: %w", id, err)
 	}

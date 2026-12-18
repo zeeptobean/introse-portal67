@@ -21,7 +21,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [the sign-in page](http://localhost:5173/sign-in). Sign in with `student1@portal67.test`, `lecturer1@portal67.test` or `staff1@portal67.test`. All [demo accounts](../backend/db/seeds/00001_demo_users.sql) use the password `portal67`. Stop the dev server with Ctrl+C and run `docker compose down` in the backend terminal when finished.
+Open [the sign-in page](http://localhost:5173/sign-in). Sign in with student ID `24120001`, lecturer ID `GV0001` or staff ID `NV0001`. All [demo accounts](../backend/db/seeds/00001_demo_users.sql) use the password `portal67`. Stop the dev server with Ctrl+C and run `docker compose down` in the backend terminal when finished.
 
 ### Frontend configuration
 

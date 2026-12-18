@@ -109,11 +109,14 @@ paths:
       tags: [identity]
       x-service: identity
       operationId: login
-      summary: Log in with email and password
+      summary: Log in with student or staff ID and password
       description: |
+        Users sign in with their institutional identifier: the student ID
+        (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
+        outer whitespace and converting it to upper case.
         On success, sets a fresh `session` cookie and returns the user.
-        Limits: 30 attempts per client IP and 5 failed attempts per email in a
-        15-minute window. A successful login clears the email counter.
+        Limits: 30 attempts per client IP and 5 failed attempts per identifier
+        in a 15-minute window. A successful login clears the identifier counter.
       security: []
       requestBody:
         required: true
@@ -132,7 +135,7 @@ paths:
               schema: { $ref: "#/components/schemas/User" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
-          description: "`invalid email or password`"
+          description: "`invalid student/staff ID or password`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -960,20 +963,24 @@ components:
     LoginRequest:
       type: object
       additionalProperties: false
-      required: [email, password]
+      required: [identifier, password]
       properties:
-        email: { type: string, minLength: 1 }
+        identifier:
+          type: string
+          minLength: 1
+          description: Student ID (MSSV) or staff ID (MSCB).
+          examples: ["24120001", "GV0001"]
         password: { type: string, minLength: 1 }
 
     User:
       type: object
-      required: [id, email, full_name, date_of_birth, role, is_active, created_at]
+      required: [id, institutional_id, email, full_name, date_of_birth, role, is_active, created_at]
       properties:
         id: { $ref: "#/components/schemas/Id" }
-        email: { type: string, format: email }
         institutional_id:
           type: string
-          description: Student or staff number. Omitted when the user has none.
+          description: Student ID (MSSV) or staff ID (MSCB). Users sign in with it, and it never changes.
+        email: { type: string, format: email }
         full_name: { type: string }
         date_of_birth: { type: string, format: date-time }
         role: { $ref: "#/components/schemas/Role" }

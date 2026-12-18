@@ -15,18 +15,18 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
 )
 
-func TestNormalizeEmail(t *testing.T) {
+func TestNormalizeIdentifier(t *testing.T) {
 	tests := []struct {
 		in, want string
 	}{
-		{"Student1@Portal67.TEST", "student1@portal67.test"},
-		{"  \t Student1@Portal67.Test \n ", "student1@portal67.test"},
-		{"already@lower.test", "already@lower.test"},
+		{"gv0001", "GV0001"},
+		{"  \t nv0001 \n ", "NV0001"},
+		{" 24120001 ", "24120001"},
 		{"", ""},
 	}
 	for _, tc := range tests {
-		if got := NormalizeEmail(tc.in); got != tc.want {
-			t.Errorf("NormalizeEmail(%q) = %q, want %q", tc.in, got, tc.want)
+		if got := NormalizeIdentifier(tc.in); got != tc.want {
+			t.Errorf("NormalizeIdentifier(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }
@@ -192,23 +192,23 @@ func TestHandlerValidationAndRateLimits(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	missingCreds := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"","password":""}`))
+	missingCreds := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"identifier":"","password":""}`))
 	missingCreds.RemoteAddr = "198.51.100.3:1111"
 	h.Login(w, missingCreds)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("Login(empty creds) status = %d, want 400", w.Code)
 	}
 
-	// Pre-exhaust email limiter so Login returns 429 before invoking service.Authenticate.
-	for range loginAttemptsPerEmail {
-		h.loginByEmail.allow("student@portal67.test")
+	// Pre-exhaust identifier limiter so Login returns 429 before invoking service.Authenticate.
+	for range loginAttemptsPerIdentifier {
+		h.loginByIdentifier.allow("GV0001")
 	}
 	w = httptest.NewRecorder()
-	limitedEmail := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":" Student@Portal67.Test ","password":"secret"}`))
-	limitedEmail.RemoteAddr = "198.51.100.4:1111"
-	h.Login(w, limitedEmail)
+	limitedIdentifier := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"identifier":" gv0001 ","password":"secret"}`))
+	limitedIdentifier.RemoteAddr = "198.51.100.4:1111"
+	h.Login(w, limitedIdentifier)
 	if w.Code != http.StatusTooManyRequests {
-		t.Fatalf("Login(email rate limit) status = %d, want 429", w.Code)
+		t.Fatalf("Login(identifier rate limit) status = %d, want 429", w.Code)
 	}
 
 	// Exhaust IP limiter on a fresh handler and confirm 429.

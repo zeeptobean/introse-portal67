@@ -23,14 +23,14 @@ export const options = {
 const BASE = __ENV.GATEWAY_URL || "http://127.0.0.1:8080";
 const SECTION_ID = String(__ENV.SECTION_ID || "1");
 
-function loginSession(email) {
+function loginSession(identifier) {
   const res = http.post(
     `${BASE}/api/auth/login`,
-    JSON.stringify({ email, password: "portal67" }),
+    JSON.stringify({ identifier, password: "portal67" }),
     { headers: { "Content-Type": "application/json" } },
   );
   if (res.status !== 200 || !res.cookies.session || !res.cookies.session.length) {
-    throw new Error(`setup login failed for ${email} with status ${res.status}`);
+    throw new Error(`setup login failed for ${identifier} with status ${res.status}`);
   }
   return res.cookies.session[0].value;
 }
@@ -38,8 +38,8 @@ function loginSession(email) {
 export function setup() {
   return {
     cookies: [
-      loginSession("student1@portal67.test"),
-      loginSession("student2@portal67.test"),
+      loginSession("24120001"),
+      loginSession("24120002"),
     ],
   };
 }

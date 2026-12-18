@@ -219,8 +219,8 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	var sectionID int64
 	err := pool.QueryRow(ctx, `
 		WITH lecturer AS (
-			INSERT INTO users (email, password_hash, full_name, date_of_birth, role)
-			VALUES ('lecturer@example.test', 'unused', 'Test Lecturer', '1990-01-01', 'lecturer') RETURNING id
+			INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
+			VALUES ('lecturer@example.test', 'unused', 'GV9000', 'Test Lecturer', '1990-01-01', 'lecturer') RETURNING id
 		), scale AS (
 			INSERT INTO grading_scales (name) VALUES ('Test scale') RETURNING id
 		), term AS (
@@ -237,8 +237,8 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		t.Fatal(err)
 	}
 	rows, err := pool.Query(ctx, `
-		INSERT INTO users (email, password_hash, full_name, date_of_birth, role)
-		SELECT 'student' || n || '@example.test', 'unused', 'Test Student', '2005-01-01', 'student'
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
+		SELECT 'student' || n || '@example.test', 'unused', 'T' || n, 'Test Student', '2005-01-01', 'student'
 		FROM generate_series(1, $1::integer) AS n RETURNING id`, students)
 	if err != nil {
 		t.Fatal(err)

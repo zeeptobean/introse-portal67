@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/alexedwards/scs/v2"
@@ -18,12 +19,13 @@ import (
 
 const sessionUserIDKey = "userID"
 
-// Login attempts are limited per client IP and per email. Successful logins
-// clear the email's counter but still count against the IP.
+// Login attempts are limited per client IP and per institutional identifier.
+// Successful logins clear the identifier's counter but still count against
+// the IP.
 const (
-	loginWindow           = 15 * time.Minute
-	loginAttemptsPerIP    = 30
-	loginAttemptsPerEmail = 5
+	loginWindow                = 15 * time.Minute
+	loginAttemptsPerIP         = 30
+	loginAttemptsPerIdentifier = 5
 )
 
 // Handler exposes HTTP endpoints for login, logout, and account identity.
@@ -31,7 +33,7 @@ type Handler struct {
 	service            *Service
 	sessions           *scs.SessionManager
 	loginByIP          *limiter
-	loginByEmail       *limiter
+	loginByIdentifier  *limiter
 	SharedLoginLimiter SharedLoginLimiter
 }
 
@@ -42,16 +44,17 @@ type SharedLoginLimiter interface {
 
 func NewHandler(service *Service, sessions *scs.SessionManager) *Handler {
 	return &Handler{
-		service:      service,
-		sessions:     sessions,
-		loginByIP:    newLimiter(loginAttemptsPerIP, loginWindow),
-		loginByEmail: newLimiter(loginAttemptsPerEmail, loginWindow),
+		service:           service,
+		sessions:          sessions,
+		loginByIP:         newLimiter(loginAttemptsPerIP, loginWindow),
+		loginByIdentifier: newLimiter(loginAttemptsPerIdentifier, loginWindow),
 	}
 }
 
 type loginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	// Identifier is the MSSV of a student or the MSCB of a lecturer or staff member.
+	Identifier string `json:"identifier"`
+	Password   string `json:"password"`
 }
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
@@ -65,17 +68,17 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, "invalid JSON body")
 		return
 	}
-	if in.Email == "" || in.Password == "" {
-		httpx.BadRequest(w, "email and password are required")
+	if strings.TrimSpace(in.Identifier) == "" || in.Password == "" {
+		httpx.BadRequest(w, "identifier and password are required")
 		return
 	}
-	emailKey := NormalizeEmail(in.Email)
-	if ok, retry := h.allowLogin(ctx, "email", emailKey, loginAttemptsPerEmail, h.loginByEmail); !ok {
+	identifierKey := NormalizeIdentifier(in.Identifier)
+	if ok, retry := h.allowLogin(ctx, "identifier", identifierKey, loginAttemptsPerIdentifier, h.loginByIdentifier); !ok {
 		tooManyAttempts(w, retry)
 		return
 	}
 
-	u, err := h.service.Authenticate(ctx, in.Email, in.Password)
+	u, err := h.service.Authenticate(ctx, in.Identifier, in.Password)
 	switch {
 	case errors.Is(err, ErrInvalidCredentials):
 		httpx.Error(w, http.StatusUnauthorized, err.Error())
@@ -88,9 +91,9 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w)
 		return
 	}
-	h.loginByEmail.reset(emailKey)
+	h.loginByIdentifier.reset(identifierKey)
 	if h.SharedLoginLimiter != nil {
-		h.SharedLoginLimiter.Reset(ctx, "email", emailKey)
+		h.SharedLoginLimiter.Reset(ctx, "identifier", identifierKey)
 	}
 
 	// A fresh token on privilege change prevents session fixation.

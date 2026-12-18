@@ -1,7 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
+const identifiers: Record<string, string> = {
+  student: "24120001",
+  lecturer: "GV0001",
+  staff: "NV0001",
+};
 async function login(page: Page, role = "student") {
   await page.goto("/sign-in");
-  await page.getByLabel("Email", { exact: true }).fill(`${role}1@portal67.test`);
+  await page.getByLabel("Student or staff ID", { exact: true }).fill(identifiers[role]);
   await page.getByLabel("Password", { exact: true }).fill("portal67");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/${role}(?:/|$)`));

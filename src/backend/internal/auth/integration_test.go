@@ -59,13 +59,13 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 
 	svc := NewService(NewStore(pool))
 
-	u, err := svc.Authenticate(ctx, " AUTH-ACTIVE@Example.Test ", "portal67")
+	u, err := svc.Authenticate(ctx, " 24127001 ", "portal67")
 	if err != nil || u.ID != activeID {
 		t.Fatalf("Authenticate(active) = (%+v, %v), want id %d", u, err, activeID)
 	}
 
 	// Legacy hash authenticates and transparently upgrades to hashParams.
-	lu, err := svc.Authenticate(ctx, "auth-legacy@example.test", "portal67")
+	lu, err := svc.Authenticate(ctx, "24127002", "portal67")
 	if err != nil || lu.ID != legacyID {
 		t.Fatalf("Authenticate(legacy) = (%+v, %v), want id %d", lu, err, legacyID)
 	}
@@ -77,13 +77,13 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 		t.Fatal("legacy password hash was not upgraded after successful login")
 	}
 
-	if _, err := svc.Authenticate(ctx, "auth-active@example.test", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := svc.Authenticate(ctx, "24127001", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Authenticate(wrong pass) = %v, want ErrInvalidCredentials", err)
 	}
-	if _, err := svc.Authenticate(ctx, "nobody@example.test", "portal67"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := svc.Authenticate(ctx, "24199999", "portal67"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Authenticate(unknown) = %v, want ErrInvalidCredentials", err)
 	}
-	if _, err := svc.Authenticate(ctx, "auth-inactive@example.test", "portal67"); !errors.Is(err, ErrInactive) {
+	if _, err := svc.Authenticate(ctx, "24127003", "portal67"); !errors.Is(err, ErrInactive) {
 		t.Fatalf("Authenticate(inactive) = %v, want ErrInactive", err)
 	}
 
@@ -117,7 +117,7 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 	mux.Handle("GET /api/auth/staff/students", h.RequireLogin(http.HandlerFunc(h.ListStudents)))
 	serverHandler := sessions.LoadAndSave(mux)
 
-	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"auth-active@example.test","password":"portal67"}`))
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"identifier":"24127001","password":"portal67"}`))
 	loginReq.RemoteAddr = "127.0.0.1:10000"
 	loginRec := httptest.NewRecorder()
 	serverHandler.ServeHTTP(loginRec, loginReq)

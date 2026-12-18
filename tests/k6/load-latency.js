@@ -21,7 +21,7 @@ const BASE = __ENV.GATEWAY_URL || "http://127.0.0.1:8080";
 export function setup() {
   const res = http.post(
     `${BASE}/api/auth/login`,
-    JSON.stringify({ email: "student1@portal67.test", password: "portal67" }),
+    JSON.stringify({ identifier: "24120001", password: "portal67" }),
     { headers: { "Content-Type": "application/json" } },
   );
   if (res.status !== 200 || !res.cookies.session || !res.cookies.session.length) {
