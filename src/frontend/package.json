@@ -16,11 +16,13 @@
     "format": "vp fmt",
     "test": "vp test run",
     "test:browser": "playwright test",
+    "gen:api": "openapi-typescript ../backend/openapi/openapi.yaml -o src/lib/api/schema.d.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
   },
   "dependencies": {
     "cookie": "^2.0.1",
+    "openapi-fetch": "^0.17.0",
     "sveltekit-superforms": "^3.0.0",
     "zod": "^4.6.7"
   },
@@ -31,6 +33,7 @@
     "@sveltejs/kit": "^3.0.0",
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
     "@types/node": "22.19.0",
+    "openapi-typescript": "^7.13.0",
     "svelte": "^5.57.1",
     "svelte-check": "^4.6.0",
     "typescript": "^6.0.3",
@@ -40,5 +43,5 @@
   "engines": {
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
-  "packageManager": "pnpm@10.33.0"
+  "packageManager": "pnpm@12.29.0"
 }
