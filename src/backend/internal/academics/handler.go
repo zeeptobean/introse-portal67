@@ -154,6 +154,44 @@ func (h *Handler) LecturerSections(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, sections)
 }
 
+// SectionLecturers lists a section's primary lecturer, co-lecturers and
+// teaching assistants.
+func (h *Handler) SectionLecturers(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.PathID(w, r)
+	if !ok {
+		return
+	}
+	lecturers, err := h.service.SectionLecturers(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, "list section lecturers", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, lecturers)
+}
+
+type assignLecturersRequest struct {
+	Lecturers []LecturerAssignment `json:"lecturers"`
+}
+
+// AssignLecturers replaces a section's teaching staff.
+func (h *Handler) AssignLecturers(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.PathID(w, r)
+	if !ok {
+		return
+	}
+	var in assignLecturersRequest
+	if err := httpx.DecodeJSON(w, r, &in); err != nil {
+		httpx.BadRequest(w, "invalid JSON body")
+		return
+	}
+	lecturers, err := h.service.AssignLecturers(r.Context(), id, in.Lecturers)
+	if err != nil {
+		h.fail(w, r, "assign section lecturers", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, lecturers)
+}
+
 func (h *Handler) Roster(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.PathID(w, r)
 	if !ok {
@@ -209,6 +247,7 @@ func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, err error) {
 	var conflictErr *ScheduleConflictError
 	var gradeErr *GradeInputError
+	var assignmentErr *AssignmentError
 	switch {
 	case errors.As(err, &conflictErr):
 		httpx.WriteJSON(w, http.StatusConflict, map[string]any{
@@ -217,9 +256,11 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, er
 		})
 	case errors.As(err, &gradeErr):
 		httpx.BadRequest(w, gradeErr.Error())
+	case errors.As(err, &assignmentErr):
+		httpx.BadRequest(w, assignmentErr.Error())
 	case errors.Is(err, ErrSectionNotFound), errors.Is(err, ErrEnrollmentNotFound):
 		httpx.Error(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrNotStudent), errors.Is(err, ErrNotAssigned):
+	case errors.Is(err, ErrNotStudent), errors.Is(err, ErrNotAssigned), errors.Is(err, ErrGradingNotAllowed):
 		httpx.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrAlreadyEnrolled), errors.Is(err, ErrCourseTaken), errors.Is(err, ErrSectionFull),
 		errors.Is(err, ErrRegistrationNotOpen), errors.Is(err, ErrRegistrationClosed), errors.Is(err, ErrGradingClosed),

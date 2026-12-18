@@ -247,6 +247,9 @@ paths:
       x-roles: [LECTURER]
       operationId: listLecturerSections
       summary: Sections taught by the current lecturer
+      description: |
+        Every section the lecturer is assigned to as primary lecturer,
+        co-lecturer or teaching assistant, with `teaching_role` set.
       responses:
         "200":
           description: The lecturer's sections.
@@ -257,6 +260,80 @@ paths:
                 items: { $ref: "#/components/schemas/Section" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/academic/sections/{id}/lecturers:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF, LECTURER]
+      operationId: listSectionLecturers
+      summary: Teaching staff of a section
+      description: The primary lecturer first, then co-lecturers and teaching assistants.
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200":
+          description: The section's teaching assignments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SectionLecturer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    post:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: assignSectionLecturers
+      summary: Assign the primary lecturer, co-lecturers and teaching assistants
+      description: |
+        Replaces the section's teaching staff with the given list, which must
+        name exactly one `PRIMARY` lecturer and only active lecturers, each
+        once. The primary lecturer becomes the section's `lecturer`. Anyone
+        left out of the list, including a former primary lecturer, loses
+        access to the section's gradebook.
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lecturers]
+              properties:
+                lecturers:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: "#/components/schemas/LecturerAssignment" }
+      responses:
+        "200":
+          description: The section's new teaching assignments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SectionLecturer" }
+        "400":
+          description: |
+            Invalid body or assignment, for example
+            `exactly one lecturer must be PRIMARY` or
+            `every assigned user must be an active lecturer`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
@@ -501,6 +578,8 @@ paths:
       operationId: saveSectionGrades
       summary: Record or change scores
       description: |
+        Open to the section's primary lecturer and co-lecturers; teaching
+        assistants may read the roster and history but not save scores.
         Saves all scores in one transaction. Each `enrollment_id` must be an
         active enrollment of this section and may appear once. Every changed
         score is added to the grade history. Refused after the term's
@@ -536,7 +615,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/NotAssigned" }
+        "403":
+          description: |
+            `permission denied` (not a lecturer), `you do not teach this section`
+            or `teaching assistants cannot enter grades`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/SectionNotFound" }
         "409":
           description: "`grading for this term has closed; grades are final`"
@@ -880,7 +965,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     NotAssigned:
-      description: "`permission denied` (not a lecturer) or `you are not the lecturer of this section`."
+      description: "`permission denied` (not a lecturer) or `you do not teach this section`."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -1062,6 +1147,34 @@ components:
         enrollment_id:
           $ref: "#/components/schemas/Id"
           description: Present only for a student with an active enrollment in this section.
+        teaching_role:
+          $ref: "#/components/schemas/TeachingRole"
+          description: Present only in the lecturer's own section list.
+
+    TeachingRole:
+      type: string
+      description: |
+        A lecturer's assignment on a section (PA3 `academic.section_lecturers`).
+        `PRIMARY` and `CO_LECTURER` may enter grades; `TA` may read the roster
+        and grade history.
+      enum: [PRIMARY, CO_LECTURER, TA]
+
+    SectionLecturer:
+      type: object
+      required: [id, full_name, role, assigned_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/TeachingRole" }
+        assigned_at: { type: string, format: date-time }
+
+    LecturerAssignment:
+      type: object
+      additionalProperties: false
+      required: [lecturer_id, role]
+      properties:
+        lecturer_id: { $ref: "#/components/schemas/Id" }
+        role: { $ref: "#/components/schemas/TeachingRole" }
 
     # ---------------------------------------------------------- registration
 

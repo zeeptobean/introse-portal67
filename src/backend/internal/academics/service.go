@@ -31,8 +31,55 @@ func (s *Service) Sections(ctx context.Context, f SectionFilter, studentID int64
 	return s.store.listSections(ctx, f, studentID, 0)
 }
 
+// LecturerSections lists the sections the lecturer is assigned to, with their
+// teaching role on each.
 func (s *Service) LecturerSections(ctx context.Context, lecturerID int64) ([]Section, error) {
 	return s.store.listSections(ctx, SectionFilter{}, 0, lecturerID)
+}
+
+// SectionLecturers lists the teaching staff of a section.
+func (s *Service) SectionLecturers(ctx context.Context, sectionID int64) ([]SectionLecturer, error) {
+	return s.store.sectionLecturers(ctx, sectionID)
+}
+
+// maxSectionLecturers bounds the teaching staff of one section.
+const maxSectionLecturers = 20
+
+// AssignLecturers replaces the teaching staff of a section: exactly one
+// primary lecturer, plus any co-lecturers and teaching assistants. Changing
+// the primary lecturer also changes the section's lecturer. A former primary
+// lecturer who is not in the new list loses access to the section.
+func (s *Service) AssignLecturers(ctx context.Context, sectionID int64, staff []LecturerAssignment) ([]SectionLecturer, error) {
+	if len(staff) == 0 {
+		return nil, &AssignmentError{Message: "at least one lecturer is required"}
+	}
+	if len(staff) > maxSectionLecturers {
+		return nil, &AssignmentError{Message: fmt.Sprintf("a section has at most %d lecturers", maxSectionLecturers)}
+	}
+	primaries := 0
+	seen := make(map[int64]bool, len(staff))
+	for i, a := range staff {
+		if a.LecturerID <= 0 {
+			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer_id is required", i+1)}
+		}
+		if !a.Role.valid() {
+			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: role must be PRIMARY, CO_LECTURER or TA", i+1)}
+		}
+		if seen[a.LecturerID] {
+			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer %d is listed twice", i+1, a.LecturerID)}
+		}
+		seen[a.LecturerID] = true
+		if a.Role == TeachingPrimary {
+			primaries++
+		}
+	}
+	if primaries != 1 {
+		return nil, &AssignmentError{Message: "exactly one lecturer must be PRIMARY"}
+	}
+	if err := s.store.assignLecturers(ctx, sectionID, staff); err != nil {
+		return nil, err
+	}
+	return s.store.sectionLecturers(ctx, sectionID)
 }
 
 // Register enrolls the student in the section. Every registration and
@@ -270,7 +317,8 @@ func gpa(points float64, credits int) *float64 {
 	return &v
 }
 
-// Roster lists the students actively enrolled in the lecturer's section.
+// Roster lists the students actively enrolled in a section the lecturer is
+// assigned to.
 func (s *Service) Roster(ctx context.Context, lecturerID, sectionID int64) ([]RosterEntry, error) {
 	if err := s.checkLecturer(ctx, lecturerID, sectionID); err != nil {
 		return nil, err
@@ -278,7 +326,8 @@ func (s *Service) Roster(ctx context.Context, lecturerID, sectionID int64) ([]Ro
 	return s.store.roster(ctx, sectionID)
 }
 
-// GradeHistory lists every score saved in the lecturer's section, oldest first.
+// GradeHistory lists every score saved in a section the lecturer is assigned
+// to, oldest first.
 func (s *Service) GradeHistory(ctx context.Context, lecturerID, sectionID int64) ([]GradeRevision, error) {
 	if err := s.checkLecturer(ctx, lecturerID, sectionID); err != nil {
 		return nil, err
@@ -286,23 +335,26 @@ func (s *Service) GradeHistory(ctx context.Context, lecturerID, sectionID int64)
 	return s.store.gradeHistory(ctx, sectionID)
 }
 
+// checkLecturer allows any teaching assignment on the section, including a
+// teaching assistant's.
 func (s *Service) checkLecturer(ctx context.Context, lecturerID, sectionID int64) error {
-	assigned, err := s.store.sectionLecturer(ctx, sectionID)
+	role, err := s.store.teachingRole(ctx, sectionID, lecturerID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrSectionNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if assigned != lecturerID {
+	if role == nil {
 		return ErrNotAssigned
 	}
 	return nil
 }
 
-// SaveGrades records scores for active enrollments of the lecturer's section
-// until the term's grading deadline. Either all grades are saved or none are,
-// and every changed score is added to the grade history.
+// SaveGrades records scores for active enrollments of a section the lecturer
+// teaches as primary lecturer or co-lecturer, until the term's grading
+// deadline. Either all grades are saved or none are, and every changed score
+// is added to the grade history.
 func (s *Service) SaveGrades(ctx context.Context, lecturerID, sectionID int64, grades []GradeInput) ([]RosterEntry, error) {
 	if len(grades) == 0 {
 		return nil, &GradeInputError{Message: "at least one grade is required"}
@@ -322,15 +374,18 @@ func (s *Service) SaveGrades(ctx context.Context, lecturerID, sectionID int64, g
 	}
 
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
-		assigned, gradingClosesAt, err := s.store.lockSectionShared(ctx, tx, sectionID)
+		role, gradingClosesAt, err := s.store.lockSectionShared(ctx, tx, sectionID, lecturerID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrSectionNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if assigned != lecturerID {
+		if role == nil {
 			return ErrNotAssigned
+		}
+		if !role.canGrade() {
+			return ErrGradingNotAllowed
 		}
 		if !time.Now().Before(gradingClosesAt) {
 			return ErrGradingClosed

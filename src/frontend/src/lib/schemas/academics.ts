@@ -25,6 +25,8 @@ export const sectionSchema = z.object({
   seats_available: z.number().int(),
   meetings: list(meetingSchema),
   enrollment_id: idSchema.optional(),
+  // Set in a lecturer's own section list.
+  teaching_role: z.enum(["PRIMARY", "CO_LECTURER", "TA"]).optional(),
 });
 export const enrollmentSchema = z.object({
   id: idSchema,

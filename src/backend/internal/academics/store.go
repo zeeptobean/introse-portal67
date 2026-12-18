@@ -2,6 +2,7 @@ package academics
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -54,19 +55,30 @@ func (s *Store) listTerms(ctx context.Context) ([]Term, error) {
 
 // sectionQuery selects sections with the current number of active
 // enrollments. $1 is the viewing student's ID (0 for none), used to report
-// that student's active enrollment in each section.
-const sectionQuery = `
+// that student's active enrollment in each section. For a lecturer's own list,
+// $5 is the lecturer, and only sections they are assigned to are selected,
+// with their teaching role. Other lists leave $5 NULL and never read the
+// assignments, which only the academic and grades schemas hold.
+func sectionQuery(forLecturer bool) string {
+	role, join := "NULL::text", ""
+	if forLecturer {
+		role = "sl.role"
+		join = " JOIN section_lecturers sl ON sl.section_id = s.id AND sl.lecturer_id = $5"
+	}
+	return `
 	SELECT s.id, ` + termColumns + `,
 		c.id, c.code, c.name, c.credits, c.kind,
 		s.section_code, u.id, u.full_name, s.capacity,
 		(SELECT count(*) FROM enrollments e
 			WHERE e.section_id = s.id AND e.status = 'enrolled')::int,
 		(SELECT e.id FROM enrollments e
-			WHERE e.section_id = s.id AND e.student_id = $1 AND e.status = 'enrolled')
+			WHERE e.section_id = s.id AND e.student_id = $1 AND e.status = 'enrolled'),
+		` + role + `
 	FROM sections s
 	JOIN terms t ON t.id = s.term_id
 	JOIN courses c ON c.id = s.course_id
-	JOIN users u ON u.id = s.lecturer_id`
+	JOIN users u ON u.id = s.lecturer_id` + join
+}
 
 func scanSection(row pgx.CollectableRow) (Section, error) {
 	var sec Section
@@ -74,7 +86,7 @@ func scanSection(row pgx.CollectableRow) (Section, error) {
 	dest = append(dest,
 		&sec.Course.ID, &sec.Course.Code, &sec.Course.Name, &sec.Course.Credits, &sec.Course.Kind,
 		&sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity,
-		&sec.EnrolledCount, &sec.EnrollmentID)
+		&sec.EnrolledCount, &sec.EnrollmentID, &sec.TeachingRole)
 	if err := row.Scan(dest...); err != nil {
 		return Section{}, err
 	}
@@ -83,7 +95,8 @@ func scanSection(row pgx.CollectableRow) (Section, error) {
 }
 
 // listSections returns sections matching the filter with their meetings.
-// lecturerID restricts the list to one lecturer's sections when non-zero.
+// lecturerID restricts the list to the sections a lecturer is assigned to when
+// non-zero.
 func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, lecturerID int64) ([]Section, error) {
 	var kind *string
 	if f.Kind != nil {
@@ -94,11 +107,15 @@ func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, le
 	if lecturerID != 0 {
 		lecturer = &lecturerID
 	}
-	rows, err := s.db.Query(ctx, sectionQuery+`
+	lecturerFilter := "$5::bigint IS NULL"
+	if lecturer != nil {
+		lecturerFilter = "$5::bigint IS NOT NULL"
+	}
+	rows, err := s.db.Query(ctx, sectionQuery(lecturer != nil)+`
 		WHERE ($2::bigint IS NULL OR s.term_id = $2)
 			AND ($3::text IS NULL OR c.kind = $3)
 			AND (c.code ILIKE $4 OR c.name ILIKE $4)
-			AND ($5::bigint IS NULL OR s.lecturer_id = $5)
+			AND `+lecturerFilter+`
 		ORDER BY t.starts_on DESC, c.code, s.section_code`,
 		studentID, f.TermID, kind, dbx.ContainsPattern(f.Query), lecturer)
 	if err != nil {
@@ -457,28 +474,117 @@ func (s *Store) results(ctx context.Context, studentID int64) ([]CourseResult, e
 	return results, nil
 }
 
-// lockSectionShared returns the section's lecturer and the term's grading
-// deadline, and holds a share lock so that enrollments cannot be cancelled
-// while grades are written.
-func (s *Store) lockSectionShared(ctx context.Context, tx pgx.Tx, sectionID int64) (lecturerID int64, gradingClosesAt time.Time, err error) {
+// teachingRoleQuery selects the lecturer's ($2) assignment on the section ($1),
+// NULL when they have none. The grades projection may briefly hold an old
+// row for the same lecturer, so the newest assignment wins.
+const teachingRoleQuery = `(SELECT sl.role FROM section_lecturers sl
+	WHERE sl.section_id = s.id AND sl.lecturer_id = $2 ORDER BY sl.id DESC LIMIT 1)`
+
+// lockSectionShared returns the lecturer's teaching role on the section (nil
+// when unassigned) and the term's grading deadline, and holds a share lock so
+// that enrollments cannot be cancelled while grades are written.
+func (s *Store) lockSectionShared(ctx context.Context, tx pgx.Tx, sectionID, lecturerID int64) (role *TeachingRole, gradingClosesAt time.Time, err error) {
 	err = tx.QueryRow(ctx, `
-		SELECT s.lecturer_id, t.grading_closes_at
+		SELECT `+teachingRoleQuery+`, t.grading_closes_at
 		FROM sections s JOIN terms t ON t.id = s.term_id
 		WHERE s.id = $1
-		FOR SHARE OF s`, sectionID).Scan(&lecturerID, &gradingClosesAt)
+		FOR SHARE OF s`, sectionID, lecturerID).Scan(&role, &gradingClosesAt)
 	if err != nil {
-		return 0, time.Time{}, fmt.Errorf("lock section %d: %w", sectionID, err)
+		return nil, time.Time{}, fmt.Errorf("lock section %d: %w", sectionID, err)
 	}
-	return lecturerID, gradingClosesAt, nil
+	return role, gradingClosesAt, nil
 }
 
-func (s *Store) sectionLecturer(ctx context.Context, sectionID int64) (int64, error) {
-	var lecturerID int64
-	err := s.db.QueryRow(ctx, "SELECT lecturer_id FROM sections WHERE id = $1", sectionID).Scan(&lecturerID)
+// teachingRole returns the lecturer's role on the section, nil when they are
+// not assigned, or pgx.ErrNoRows (wrapped) when the section does not exist.
+func (s *Store) teachingRole(ctx context.Context, sectionID, lecturerID int64) (*TeachingRole, error) {
+	var role *TeachingRole
+	err := s.db.QueryRow(ctx, "SELECT "+teachingRoleQuery+" FROM sections s WHERE s.id = $1",
+		sectionID, lecturerID).Scan(&role)
 	if err != nil {
-		return 0, fmt.Errorf("find section %d: %w", sectionID, err)
+		return nil, fmt.Errorf("find section %d: %w", sectionID, err)
 	}
-	return lecturerID, nil
+	return role, nil
+}
+
+// sectionLecturers lists the teaching staff of a section, primary lecturer
+// first.
+func (s *Store) sectionLecturers(ctx context.Context, sectionID int64) ([]SectionLecturer, error) {
+	var exists bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM sections WHERE id = $1)", sectionID).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("find section %d: %w", sectionID, err)
+	}
+	if !exists {
+		return nil, ErrSectionNotFound
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT u.id, u.full_name, sl.role, sl.assigned_at
+		FROM section_lecturers sl JOIN users u ON u.id = sl.lecturer_id
+		WHERE sl.section_id = $1
+		ORDER BY array_position(ARRAY['PRIMARY', 'CO_LECTURER', 'TA'], sl.role), u.full_name, u.id`, sectionID)
+	if err != nil {
+		return nil, fmt.Errorf("list section lecturers: %w", err)
+	}
+	lecturers, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (SectionLecturer, error) {
+		var l SectionLecturer
+		err := row.Scan(&l.ID, &l.FullName, &l.Role, &l.AssignedAt)
+		return l, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list section lecturers: %w", err)
+	}
+	return lecturers, nil
+}
+
+// assignLecturers replaces the teaching staff of a section. The section's
+// lecturer_id follows the PRIMARY entry, and a database trigger moves the
+// PRIMARY assignment with it. Every lecturer must be an active LECTURER.
+func (s *Store) assignLecturers(ctx context.Context, sectionID int64, staff []LecturerAssignment) error {
+	ids := make([]int64, len(staff))
+	roles := make([]string, len(staff))
+	var primary int64
+	for i, a := range staff {
+		ids[i], roles[i] = a.LecturerID, string(a.Role)
+		if a.Role == TeachingPrimary {
+			primary = a.LecturerID
+		}
+	}
+	return s.withTx(ctx, func(tx pgx.Tx) error {
+		var current int64
+		err := tx.QueryRow(ctx, "SELECT lecturer_id FROM sections WHERE id = $1 FOR UPDATE", sectionID).Scan(&current)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrSectionNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock section %d: %w", sectionID, err)
+		}
+		var lecturers int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM users WHERE id = ANY($1) AND role = 'LECTURER' AND is_active`, ids).Scan(&lecturers); err != nil {
+			return fmt.Errorf("check lecturers: %w", err)
+		}
+		if lecturers != len(ids) {
+			return &AssignmentError{Message: "every assigned user must be an active lecturer"}
+		}
+		if current != primary {
+			if _, err := tx.Exec(ctx, "UPDATE sections SET lecturer_id = $2 WHERE id = $1", sectionID, primary); err != nil {
+				return fmt.Errorf("change primary lecturer: %w", err)
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM section_lecturers WHERE section_id = $1 AND lecturer_id <> ALL($2)`, sectionID, ids); err != nil {
+			return fmt.Errorf("remove section lecturers: %w", err)
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO section_lecturers AS sl (section_id, lecturer_id, role)
+			SELECT $1, a.lecturer_id, a.role FROM unnest($2::bigint[], $3::text[]) AS a (lecturer_id, role)
+			ON CONFLICT (section_id, lecturer_id) DO UPDATE SET role = excluded.role
+			WHERE sl.role <> excluded.role`, sectionID, ids, roles)
+		if err != nil {
+			return fmt.Errorf("assign section lecturers: %w", err)
+		}
+		return nil
+	})
 }
 
 func (s *Store) roster(ctx context.Context, sectionID int64) ([]RosterEntry, error) {
