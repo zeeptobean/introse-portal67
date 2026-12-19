@@ -118,6 +118,8 @@ type Classroom struct {
 }
 
 type Section struct {
+	DepartmentID           *int64     `json:"department_id,string,omitempty"`
+	CohortYear             *int16     `json:"cohort_year,omitempty"`
 	ID                     int64      `json:"id,string"`
 	PublicID               *string    `json:"public_id,omitempty"`
 	Term                   Term       `json:"term"`
@@ -138,9 +140,12 @@ type Section struct {
 }
 
 type SectionFilter struct {
-	TermID *int64
-	Kind   *CourseKind
-	Query  string
+	DepartmentID *int64
+	CohortYear   *int64
+	Campus       string
+	TermID       *int64
+	Kind         *CourseKind
+	Query        string
 }
 
 type Enrollment struct {

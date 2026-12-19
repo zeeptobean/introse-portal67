@@ -69,7 +69,7 @@ func sectionQuery(forLecturer bool) string {
 	return `
 	SELECT s.id, s.public_id::text, ` + termColumns + `,
 		c.id, c.code, c.name, c.credits, c.kind,
-		s.section_code, u.id, u.full_name, s.capacity, s.program_track, s.is_cross_enrollment_allowed, c.has_lab,
+		c.department_id, s.cohort_year, s.section_code, u.id, u.full_name, s.capacity, s.program_track, s.is_cross_enrollment_allowed, c.has_lab,
 		(SELECT count(*) FROM enrollments e
 			WHERE e.section_id = s.id AND e.status = 'enrolled')::int,
 		(SELECT e.id FROM enrollments e
@@ -86,7 +86,7 @@ func scanSection(row pgx.CollectableRow) (Section, error) {
 	dest := append([]any{&sec.ID, &sec.PublicID}, termDest(&sec.Term)...)
 	dest = append(dest,
 		&sec.Course.ID, &sec.Course.Code, &sec.Course.Name, &sec.Course.Credits, &sec.Course.Kind,
-		&sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity, &sec.ProgramTrack, &sec.CrossEnrollmentAllowed, &sec.HasLab,
+		&sec.DepartmentID, &sec.CohortYear, &sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity, &sec.ProgramTrack, &sec.CrossEnrollmentAllowed, &sec.HasLab,
 		&sec.EnrolledCount, &sec.EnrollmentID, &sec.TeachingRole)
 	if err := row.Scan(dest...); err != nil {
 		return Section{}, err
@@ -127,6 +127,7 @@ func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, le
 	trackFilter := ""
 	if studentID != 0 {
 		trackFilter = ` AND EXISTS (SELECT 1 FROM users student WHERE student.id = $1 AND student.is_active
+			AND (s.cohort_year IS NULL OR s.cohort_year=student.cohort_year)
 			AND (s.program_track = coalesce(student.program_track, 'STANDARD')
 				OR (student.program_track = 'PROJECT_BASED' AND s.program_track = 'STANDARD'
 					AND s.is_cross_enrollment_allowed)))`
@@ -135,9 +136,13 @@ func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, le
 		WHERE ($2::bigint IS NULL OR s.term_id = $2)
 			AND ($3::text IS NULL OR c.kind = $3)
 			AND (c.code ILIKE $4 OR c.name ILIKE $4)
+			AND ($6::bigint IS NULL OR c.department_id=$6)
+			AND ($7::smallint IS NULL OR s.cohort_year IS NULL OR s.cohort_year=$7)
+			AND ($8::text='' OR EXISTS (SELECT 1 FROM section_schedules m JOIN classrooms r ON r.id=m.classroom_id
+				WHERE m.section_id=s.id AND r.campus=$8))
 			AND `+lecturerFilter+trackFilter+`
 		ORDER BY t.starts_on DESC, c.code, s.section_code`,
-		studentID, f.TermID, kind, dbx.ContainsPattern(f.Query), lecturer)
+		studentID, f.TermID, kind, dbx.ContainsPattern(f.Query), lecturer, f.DepartmentID, f.CohortYear, f.Campus)
 	if err != nil {
 		return nil, fmt.Errorf("list sections: %w", err)
 	}

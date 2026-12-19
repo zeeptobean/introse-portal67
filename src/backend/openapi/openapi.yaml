@@ -488,6 +488,12 @@ paths:
       summary: Browse the registration catalog
       parameters:
         - $ref: "#/components/parameters/TermIdQuery"
+        - { name: department_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: campus, in: query, schema: { enum: [CS1_NV_CU, CS2_LINH_TRUNG] } }
+        - name: cohort_year
+          in: query
+          description: Includes unrestricted sections. Student scope always applies.
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
         - name: kind
           in: query
           schema: { $ref: "#/components/schemas/CourseKind" }
@@ -559,6 +565,12 @@ paths:
         `enrolled_count` counts committed enrollments. `seats_available` also reflects pending Redis claims.
       parameters:
         - $ref: "#/components/parameters/TermIdQuery"
+        - { name: department_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: campus, in: query, schema: { enum: [CS1_NV_CU, CS2_LINH_TRUNG] } }
+        - name: cohort_year
+          in: query
+          description: Includes unrestricted sections. Student scope always applies.
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
         - name: kind
           in: query
           required: false
@@ -2302,6 +2314,7 @@ components:
         - type: object
           required: [has_lab]
           properties:
+            department_id: { $ref: "#/components/schemas/Id" }
             has_lab: { type: boolean }
 
     CatalogClassroom:
@@ -2369,6 +2382,8 @@ components:
         capacity: { type: integer }
         enrolled_count: { type: integer }
         seats_available: { type: integer }
+        department_id: { $ref: "#/components/schemas/Id" }
+        cohort_year: { type: integer, minimum: 2000, maximum: 2100 }
         program_track: { enum: [STANDARD, PROJECT_BASED] }
         is_cross_enrollment_allowed: { type: boolean }
         has_lab: { type: boolean }

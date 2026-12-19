@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	ErrCohortRestricted = errors.New("this section is outside the student's cohort")
 	ErrTrackRestricted  = errors.New("this section is outside the student's program track")
 	ErrPetitionRequired = errors.New("an approved cross-registration petition is required")
 	ErrIncompleteBundle = errors.New("this lab course needs both theory and practice schedules")
@@ -92,13 +93,13 @@ func (s *Store) registrationWindows(ctx context.Context, studentID int64, termID
 
 func (s *Service) checkRegistrationPolicy(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim, action string) error {
 	var track string
-	var approved bool
+	var approved, cohortAllowed bool
 	var dropDeadline time.Time
 	query := `
-		SELECT u.program_track, w.opens_at, w.closes_at, w.drop_deadline,
+		SELECT u.program_track, (s.cohort_year IS NULL OR s.cohort_year IS NOT DISTINCT FROM u.cohort_year), w.opens_at, w.closes_at, w.drop_deadline,
 			EXISTS (SELECT 1 FROM cross_registration_petitions p
 				WHERE p.student_id = u.id AND p.section_id = $3 AND p.status = 'APPROVED' AND p.reviewed_at <= $4)
-		FROM users u JOIN registration_windows w ON w.term_id = $2
+		FROM users u JOIN sections s ON s.id=$3 JOIN registration_windows w ON w.term_id = $2
 			AND w.program_track = u.program_track AND w.cohort_year = u.cohort_year
 		WHERE u.id = $1 AND w.status = 'OPEN'`
 	// Previews use a read-only transaction. Serialize actual writes with
@@ -107,7 +108,7 @@ func (s *Service) checkRegistrationPolicy(ctx context.Context, tx pgx.Tx, sec lo
 		query += " FOR SHARE OF w"
 	}
 	err := tx.QueryRow(ctx, query, c.StudentID, sec.TermID, c.SectionID, c.AcceptedAt).
-		Scan(&track, &sec.RegistrationOpensAt, &sec.RegistrationClosesAt, &dropDeadline, &approved)
+		Scan(&track, &cohortAllowed, &sec.RegistrationOpensAt, &sec.RegistrationClosesAt, &dropDeadline, &approved)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrRegistrationClosed
 	}
@@ -119,6 +120,9 @@ func (s *Service) checkRegistrationPolicy(ctx context.Context, tx pgx.Tx, sec lo
 	}
 	if err := checkRegistrationWindow(sec, c.AcceptedAt); err != nil || action == ActionDrop {
 		return err
+	}
+	if !cohortAllowed {
+		return ErrCohortRestricted
 	}
 	if sec.ProgramTrack != track {
 		if track != "PROJECT_BASED" || sec.ProgramTrack != "STANDARD" || !sec.CrossEnrollment {
@@ -215,6 +219,7 @@ func (s *Store) submitPetition(ctx context.Context, studentID, sectionID int64, 
 			INSERT INTO cross_registration_petitions (student_id, section_id, purpose)
 			SELECT u.id, s.id, $3 FROM users u CROSS JOIN sections s
 			WHERE u.id = $1 AND u.program_track = 'PROJECT_BASED' AND s.id = $2
+				AND (s.cohort_year IS NULL OR s.cohort_year=u.cohort_year)
 				AND s.program_track = 'STANDARD' AND s.is_cross_enrollment_allowed
 			ON CONFLICT (student_id, section_id) DO NOTHING`, studentID, sectionID, purpose)
 		if err != nil {

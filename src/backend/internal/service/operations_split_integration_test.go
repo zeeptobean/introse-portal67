@@ -9,6 +9,7 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/app"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/projections"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/routing"
 	"net/http"
 	"net/http/httptest"
@@ -134,4 +135,62 @@ func TestAnnouncementAudience(t *testing.T) {
 			t.Fatal(tc, got)
 		}
 	}
+}
+
+func TestSectionScopeAfterSplit(t *testing.T) {
+	ctx, admin, dsn := serviceTestDB(t)
+	call := domainRequest(t, ctx, dsn, routing.Registration)
+	pool := domainPool(t, ctx, dsn, routing.Registration)
+	const path = "/api/registration/sections"
+	if _, err := admin.Exec(ctx, `
+		UPDATE registration.registration_windows SET opens_at=now()-interval '1 day',closes_at=now()+interval '1 day',drop_deadline=now()+interval '1 day',status='OPEN';
+		UPDATE academic.courses SET department_id=1 WHERE id=(SELECT course_id FROM academic.sections WHERE id=9);
+		UPDATE academic.sections SET cohort_year=2025 WHERE id=9`); err != nil {
+		t.Fatal(err)
+	}
+	project := func(kind string) {
+		e := loadEvent(t, ctx, admin, "academic", "academic."+kind+".upserted")
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return projections.For("registration")["academic"](ctx, tx, e) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project("course")
+	project("section")
+	var term int
+	var campus string
+	if err := admin.QueryRow(ctx, `SELECT s.term_id,r.campus FROM registration.sections s JOIN registration.section_schedules m ON m.section_id=s.id JOIN registration.classrooms r ON r.id=m.classroom_id WHERE s.id=9 LIMIT 1`).Scan(&term, &campus); err != nil {
+		t.Fatal(err)
+	}
+	list := func(id int64, role, query string, want bool) {
+		t.Helper()
+		var rows []struct{ ID string }
+		data := call(id, role, "GET", path+query, "", 200)
+		if err := json.Unmarshal([]byte(data), &rows); err != nil {
+			t.Fatal(err)
+		}
+		seen := false
+		for _, row := range rows {
+			if row.ID == "9" {
+				seen = true
+			}
+		}
+		if seen != want {
+			t.Fatalf("%s %s: section 9 visible=%v", role, query, seen)
+		}
+	}
+	list(6, "ACADEMIC_STAFF", "?department_id=1&cohort_year=2025&campus="+campus, true)
+	list(6, "ACADEMIC_STAFF", "?department_id=999", false)
+	list(6, "ACADEMIC_STAFF", "?cohort_year=2024", false)
+	list(1, "STUDENT", "?cohort_year=2025", false)
+	call(1, "STUDENT", "GET", path+"?campus=invalid", "", 400)
+	call(1, "STUDENT", "GET", path+"?cohort_year=1", "", 400)
+	if got := call(1, "STUDENT", "GET", path+"/9/eligibility", "", 403); !strings.Contains(got, "COHORT_RESTRICTED") {
+		t.Fatal(got)
+	}
+	call(1, "STUDENT", "POST", "/api/registration/planner/save", fmt.Sprintf(`{"term_id":"%d","name":"Plan","section_ids":["9"]}`, term), 400)
+	if _, err := admin.Exec(ctx, "UPDATE academic.sections SET cohort_year=NULL WHERE id=9"); err != nil {
+		t.Fatal(err)
+	}
+	project("section")
+	list(1, "STUDENT", "?department_id=1&cohort_year=2024", true)
 }
