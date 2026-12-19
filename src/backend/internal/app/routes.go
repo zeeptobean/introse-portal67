@@ -61,6 +61,8 @@ func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifi
 		routes.mountAffairs(pool)
 	case routing.Notification:
 		routes.protected("GET /api/notifications/mine", notification.Handler(pool))
+		routes.protected("GET /api/affairs/notifications/mine", notification.Handler(pool))
+		routes.protected("PATCH /api/affairs/notifications/{id}/read", notification.MarkRead(pool))
 	}
 	return requestTrace(mux)
 }
@@ -95,6 +97,7 @@ func (r serviceRoutes) mountAcademic(h *academics.Handler) {
 
 func (r serviceRoutes) mountGrades(h *academics.Handler) {
 	r.protected("GET /api/grades/me/results", h.Results, auth.RoleStudent)
+	r.protected("GET /api/grades/mine", h.Results, auth.RoleStudent)
 	r.protected("GET /api/grades/sections/{id}/grades", h.Roster, auth.RoleLecturer)
 	r.protected("PUT /api/grades/sections/{id}/grades", h.SaveGrades, auth.RoleLecturer)
 	r.protected("GET /api/grades/sections/{id}/grade-history", h.GradeHistory, auth.RoleLecturer)
@@ -113,6 +116,9 @@ func (r serviceRoutes) mountGrades(h *academics.Handler) {
 }
 
 func (r serviceRoutes) mountRegistration(h *academics.Handler) {
+	r.protected("GET /api/academic/sections", h.ListSections)
+	r.protected("GET /api/academic/timetable/mine", h.Timetable, auth.RoleStudent)
+	r.protected("GET /api/academic/exams/mine", h.Exams, auth.RoleStudent)
 	r.protected("GET /api/registration/sections", h.ListSections)
 	r.protected("POST /api/registration/sections/register", h.Register, auth.RoleStudent)
 	r.protected("DELETE /api/registration/sections/{id}", h.Drop, auth.RoleStudent)
@@ -133,6 +139,7 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	fees := tuition.NewHandler(tuition.NewService(tuition.NewStore(pool)))
 	r.protected("GET /api/affairs/me/tuition", fees.Summary, auth.RoleStudent)
+	r.protected("GET /api/affairs/tuition/mine", fees.Summary, auth.RoleStudent)
 	r.protected("GET /api/affairs/staff/students/{id}/tuition", fees.StudentSummary, auth.RoleAffairsStaff)
 	r.protected("POST /api/affairs/staff/charges", fees.AddCharge, auth.RoleAffairsStaff)
 	r.protected("POST /api/affairs/staff/payments", fees.RecordPayment, auth.RoleAffairsStaff)

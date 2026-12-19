@@ -390,6 +390,74 @@ paths:
 
   # ------------------------------------------------------------ registration
 
+  /api/academic/sections:
+    get:
+      tags: [registration]
+      x-service: registration
+      operationId: listSectionsFromAcademicPath
+      summary: Browse the registration catalog
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/CourseKind" }
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Matching records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Section" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/academic/timetable/mine:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: getMyAcademicTimetable
+      summary: Read the student's timetable
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Matching records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TimetableEntry" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/academic/exams/mine:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: getMyAcademicExams
+      summary: Read the student's exam schedule
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Matching records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ExamEntry" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /api/registration/sections:
     get:
       tags: [registration]
@@ -861,6 +929,24 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
+  /api/grades/mine:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [STUDENT]
+      operationId: getMyResultsFromPAPath
+      summary: Current student's grades and GPA by term
+      responses:
+        "200":
+          description: Results.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Results" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
   /api/grades/sections/{id}/grades:
     parameters:
       - $ref: "#/components/parameters/ResourceIdPath"
@@ -1272,6 +1358,28 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
+  /api/affairs/tuition/mine:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT]
+      operationId: getMyTuitionFromPAPath
+      summary: Current student's charges, payments and balance
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Tuition summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TuitionSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/TuitionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
   /api/affairs/staff/students/{id}/tuition:
     get:
       tags: [affairs]
@@ -1599,11 +1707,49 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { description: Request or accessible attachment not found. }
 
+  /api/affairs/notifications/{id}/read:
+    patch:
+      tags: [notification]
+      x-service: notification
+      operationId: markNotificationRead
+      summary: Mark the current recipient's notification as read
+      description: Repeating the request preserves the original read timestamp.
+      parameters:
+        - $ref: "#/components/parameters/PublicIdPath"
+      responses:
+        "200":
+          description: Notification with its read timestamp.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Notification" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: Notification not found for the caller. }
+
   /api/notifications/mine:
     get:
       tags: [notification]
       x-service: notification
       operationId: listMyNotifications
+      summary: Latest 50 notifications for the current user, newest first
+      responses:
+        "200":
+          description: Notifications.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: "#/components/schemas/Notification" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/affairs/notifications/mine:
+    get:
+      tags: [notification]
+      x-service: notification
+      operationId: listMyNotificationsFromPAPath
       summary: Latest 50 notifications for the current user, newest first
       responses:
         "200":
@@ -2620,3 +2766,4 @@ components:
           description: ID of the record the event is about (enrollment, grade, request, charge or payment).
         message: { type: string }
         occurred_at: { type: string, format: date-time }
+        read_at: { type: [string, "null"], format: date-time }

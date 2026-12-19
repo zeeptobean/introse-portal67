@@ -367,9 +367,9 @@ func serviceTestDBFrom(t *testing.T, dir string) (context.Context, *pgxpool.Pool
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		cleanup, done := context.WithTimeout(context.Background(), 15*time.Second)
 		defer done()
-		if _, err := admin.Exec(cleanup, "DROP DATABASE "+quoted); err != nil {
+		if _, err := admin.Exec(cleanup, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
 			t.Errorf("drop test database: %v", err)
 		}
 	})

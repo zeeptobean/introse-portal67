@@ -3,11 +3,13 @@ package notification
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -17,11 +19,12 @@ import (
 )
 
 type Item struct {
-	EventID    string    `json:"event_id"`
-	Kind       string    `json:"kind"`
-	SubjectID  string    `json:"subject_id"`
-	Message    string    `json:"message"`
-	OccurredAt time.Time `json:"occurred_at"`
+	EventID    string     `json:"event_id"`
+	Kind       string     `json:"kind"`
+	SubjectID  string     `json:"subject_id"`
+	Message    string     `json:"message"`
+	OccurredAt time.Time  `json:"occurred_at"`
+	ReadAt     *time.Time `json:"read_at"`
 }
 
 func Handler(pool *pgxpool.Pool) http.HandlerFunc {
@@ -29,7 +32,7 @@ func Handler(pool *pgxpool.Pool) http.HandlerFunc {
 		user, _ := auth.UserFromContext(r.Context())
 		ctx := r.Context()
 		rows, err := pool.Query(ctx, `
-			SELECT event_id::text, kind, subject_id, message, occurred_at
+			SELECT event_id::text, kind, subject_id, message, occurred_at, read_at
 			FROM notifications WHERE recipient_id = $1
 			ORDER BY occurred_at DESC, event_id DESC LIMIT 50`, user.ID)
 		if err != nil {
@@ -47,6 +50,33 @@ func Handler(pool *pgxpool.Pool) http.HandlerFunc {
 			items = []Item{}
 		}
 		httpx.WriteJSON(w, http.StatusOK, items)
+	}
+}
+
+func MarkRead(pool *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := uuid.Parse(r.PathValue("id"))
+		if err != nil {
+			httpx.BadRequest(w, "invalid notification id")
+			return
+		}
+		user, _ := auth.UserFromContext(r.Context())
+		var item Item
+		err = pool.QueryRow(r.Context(), `
+			UPDATE notifications SET read_at = coalesce(read_at, now())
+			WHERE event_id = $1::text::uuid AND recipient_id = $2
+			RETURNING event_id::text, kind, subject_id, message, occurred_at, read_at`, id.String(), user.ID).
+			Scan(&item.EventID, &item.Kind, &item.SubjectID, &item.Message, &item.OccurredAt, &item.ReadAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusNotFound, "notification not found")
+			return
+		}
+		if err != nil {
+			slog.ErrorContext(r.Context(), "mark notification read", "error", err)
+			httpx.InternalError(w)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, item)
 	}
 }
 
