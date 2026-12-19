@@ -39,12 +39,13 @@ type ComponentScore struct {
 }
 
 type GradeSheet struct {
-	totalOnly  bool
-	SectionID  int64            `json:"section_id,string"`
-	Status     string           `json:"status"`
-	Version    int64            `json:"version"`
-	Components []GradeComponent `json:"components"`
-	Scores     []ComponentScore `json:"scores"`
+	ReturnReason *string `json:"return_reason,omitempty"`
+	totalOnly    bool
+	SectionID    int64            `json:"section_id,string"`
+	Status       string           `json:"status"`
+	Version      int64            `json:"version"`
+	Components   []GradeComponent `json:"components"`
+	Scores       []ComponentScore `json:"scores"`
 }
 
 func (s *Store) gradeSheet(ctx context.Context, tx pgx.Tx, sectionID int64, lock bool) (GradeSheet, error) {
@@ -81,6 +82,11 @@ func (s *Service) GradeSheet(ctx context.Context, viewerID, sectionID int64, sta
 		sheet, err = s.store.gradeSheet(ctx, tx, sectionID, false)
 		if err != nil {
 			return err
+		}
+		if sheet.Status == sheetDraft {
+			if err := tx.QueryRow(ctx, `SELECT (SELECT reason FROM grade_sheet_events WHERE section_id=$1 AND status='DRAFT' ORDER BY version DESC LIMIT 1)`, sectionID).Scan(&sheet.ReturnReason); err != nil {
+				return err
+			}
 		}
 		rows, err := tx.Query(ctx, "SELECT name, weight_basis_points FROM grade_components WHERE section_id = $1 ORDER BY name", sectionID)
 		if err != nil {
@@ -470,4 +476,29 @@ func transitionGradeSheet(ctx context.Context, tx pgx.Tx, sectionID, version, ac
 		Aggregate: events.Aggregate{Type: "grade_sheet", ID: strconv.FormatInt(sectionID, 10), Version: version},
 		ActorID:   actorID, Data: data,
 	})
+}
+
+type SubmittedSheet struct {
+	SectionID       int64     `json:"section_id,string"`
+	SectionCode     string    `json:"section_code"`
+	CourseCode      string    `json:"course_code"`
+	TermID          int64     `json:"term_id,string"`
+	PrimaryLecturer string    `json:"primary_lecturer"`
+	StudentCount    int       `json:"student_count"`
+	SubmittedAt     time.Time `json:"submitted_at"`
+	Version         int64     `json:"version"`
+}
+
+func (s *Store) submittedSheets(ctx context.Context, termID *int64) ([]SubmittedSheet, error) {
+	rows, err := s.db.Query(ctx, `
+ SELECT s.id,s.section_code,c.code,s.term_id,u.full_name,
+ (SELECT count(*) FROM enrollments r WHERE r.section_id=s.id AND r.status='enrolled'), e.created_at,h.version
+ FROM grade_sheets h JOIN grade_sheet_events e ON e.section_id=h.section_id AND e.version=h.version
+ JOIN sections s ON s.id=h.section_id JOIN courses c ON c.id=s.course_id JOIN users u ON u.id=s.lecturer_id
+ WHERE h.status='SUBMITTED' AND ($1::bigint IS NULL OR s.term_id=$1)
+ ORDER BY e.created_at,s.id`, termID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.AppendRows([]SubmittedSheet{}, rows, pgx.RowToStructByPos[SubmittedSheet])
 }

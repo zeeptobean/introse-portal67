@@ -75,9 +75,17 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 	}
 	call(teacher, http.MethodPut, path, scores("8.2"), 200)
 	call(teacher, http.MethodPost, path+"/submit", `{"version":2}`, 200)
+	const queue = "/api/grades/sheets/submitted"
+	call(teacher, "GET", queue, "", 403)
+	if !strings.Contains(call(staff, "GET", queue, "", 200), `"student_count":1`) {
+		t.Fatal("missing submission")
+	}
 	call(teacher, http.MethodPost, path+"/finalize", `{"version":3}`, 403)
 	call(staff, http.MethodPost, path+"/return", `{"version":3,"status":"FINALIZED","reason":"Check"}`, 400)
 	call(staff, http.MethodPost, path+"/return", `{"version":3,"reason":"Check"}`, 200)
+	if strings.TrimSpace(call(staff, "GET", queue, "", 200)) != "[]" || !strings.Contains(call(teacher, "GET", path+"/sheet", "", 200), `"return_reason":"Check"`) {
+		t.Fatal("returned sheet or reason missing")
+	}
 	call(teacher, http.MethodPost, path+"/submit", `{"version":4}`, 200)
 	call(staff, http.MethodPost, path+"/finalize", `{"version":5}`, 200)
 	call(teacher, http.MethodPut, path+"/components", scores("9.0"), 403)

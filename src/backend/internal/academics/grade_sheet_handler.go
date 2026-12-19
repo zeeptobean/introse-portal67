@@ -261,3 +261,16 @@ func (h *Handler) CorrectGrade(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, gradeSheetUpdate{sheetFinalized, version})
 }
+
+func (h *Handler) SubmittedSheets(w http.ResponseWriter, r *http.Request) {
+	termID, ok := httpx.QueryID(w, r, "term_id")
+	if !ok {
+		return
+	}
+	sheets, err := h.service.store.submittedSheets(r.Context(), termID)
+	if err != nil {
+		h.fail(w, r, "list submitted sheets", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, sheets)
+}

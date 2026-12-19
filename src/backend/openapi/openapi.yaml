@@ -67,6 +67,34 @@ tags:
     description: Gateway liveness and readiness.
 
 paths:
+  /api/grades/sheets/submitted:
+    get:
+      tags: [grades]
+      operationId: submittedSheets
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      summary: List grade sheets awaiting review, oldest first
+      parameters:
+        - { name: term_id, in: query, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Current submissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    section_id: { type: string }
+                    term_id: { type: string }
+                    section_code: { type: string }
+                    course_code: { type: string }
+                    primary_lecturer: { type: string }
+                    submitted_at: { type: string, format: date-time }
+                    version: { type: integer }
+                    student_count: { type: integer }
+        "403": { description: Academic Affairs only }
   /api/health:
     get:
       tags: [ops]
@@ -2562,6 +2590,7 @@ components:
           required: [section_id, components, scores]
           properties:
             section_id: { $ref: "#/components/schemas/Id" }
+            return_reason: { type: string, description: Latest staff feedback while the returned sheet is in draft. }
             components: { type: array, items: { $ref: "#/components/schemas/GradeComponent" } }
             scores: { type: array, items: { $ref: "#/components/schemas/ComponentScore" } }
 
