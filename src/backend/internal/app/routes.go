@@ -61,6 +61,8 @@ func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifi
 		routes.mountAffairs(pool)
 	case routing.Notification:
 		routes.protected("GET /api/notifications/mine", notification.Handler(pool))
+		routes.protected("GET /api/affairs/notifications/mine", notification.Handler(pool))
+		routes.protected("PATCH /api/affairs/notifications/{id}/read", notification.MarkRead(pool))
 	}
 	return requestTrace(mux)
 }
@@ -87,6 +89,9 @@ func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 }
 
 func (r serviceRoutes) mountAcademic(h *academics.Handler) {
+	r.protected("GET /api/academic/programs", h.Programs, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
+	r.protected("GET /api/academic/classrooms", h.Classrooms, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
+	r.protected("GET /api/academic/courses", h.Courses, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
 	r.protected("GET /api/academic/terms", h.ListTerms)
 	r.protected("GET /api/academic/lecturer/sections", h.LecturerSections, auth.RoleLecturer)
 	r.protected("GET /api/academic/sections/{id}/lecturers", h.SectionLecturers, auth.RoleAcademicStaff, auth.RoleLecturer)
@@ -94,13 +99,33 @@ func (r serviceRoutes) mountAcademic(h *academics.Handler) {
 }
 
 func (r serviceRoutes) mountGrades(h *academics.Handler) {
+	r.protected("PUT /api/grades/sections/{id}", h.SaveComponentScores, auth.RoleLecturer)
+	r.protected("POST /api/grades/sections/{id}/finalize", h.FinalizeGradeSheet, auth.RoleAcademicStaff)
+	r.protected("POST /api/grades/sections/{id}/return", h.ReturnGradeSheet, auth.RoleAcademicStaff)
+	r.protected("POST /api/grades/corrections", h.CorrectGrade, auth.RoleAcademicStaff)
 	r.protected("GET /api/grades/me/results", h.Results, auth.RoleStudent)
+	r.protected("GET /api/grades/mine", h.Results, auth.RoleStudent)
 	r.protected("GET /api/grades/sections/{id}/grades", h.Roster, auth.RoleLecturer)
 	r.protected("PUT /api/grades/sections/{id}/grades", h.SaveGrades, auth.RoleLecturer)
 	r.protected("GET /api/grades/sections/{id}/grade-history", h.GradeHistory, auth.RoleLecturer)
+	r.protected("GET /api/grades/sections/{id}/sheet", h.GradeSheet, auth.RoleLecturer, auth.RoleAcademicStaff)
+	r.protected("PUT /api/grades/sections/{id}/rubric", h.SetGradeRubric, auth.RoleAcademicStaff)
+	r.protected("PUT /api/grades/sections/{id}/components", h.SaveComponentScores, auth.RoleLecturer)
+	r.protected("POST /api/grades/sections/{id}/submit", h.SubmitGradeSheet, auth.RoleLecturer)
+	r.protected("PATCH /api/grades/sections/{id}/review", h.ReviewGradeSheet, auth.RoleAcademicStaff)
+	r.protected("POST /api/grades/sections/{id}/corrections", h.CorrectGrade, auth.RoleAcademicStaff)
+	r.protected("GET /api/grades/me/sections/{id}/components", h.FinalizedComponents, auth.RoleStudent)
+	r.protected("PUT /api/grades/appeal-windows", h.SetAppealWindow, auth.RoleAcademicStaff)
+	r.protected("POST /api/grades/me/sections/{id}/appeals", h.SubmitGradeAppeal, auth.RoleStudent)
+	r.protected("GET /api/grades/me/appeals", h.GradeAppeals, auth.RoleStudent)
+	r.protected("GET /api/grades/appeals", h.GradeAppeals, auth.RoleAcademicStaff)
+	r.protected("PATCH /api/grades/appeals/{id}", h.ReviewGradeAppeal, auth.RoleAcademicStaff)
 }
 
 func (r serviceRoutes) mountRegistration(h *academics.Handler) {
+	r.protected("GET /api/academic/sections", h.ListSections)
+	r.protected("GET /api/academic/timetable/mine", h.Timetable, auth.RoleStudent)
+	r.protected("GET /api/academic/exams/mine", h.Exams, auth.RoleStudent)
 	r.protected("GET /api/registration/sections", h.ListSections)
 	r.protected("POST /api/registration/sections/register", h.Register, auth.RoleStudent)
 	r.protected("DELETE /api/registration/sections/{id}", h.Drop, auth.RoleStudent)
@@ -108,11 +133,20 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 	r.protected("GET /api/registration/me/enrollments", h.Enrollments, auth.RoleStudent)
 	r.protected("GET /api/registration/me/timetable", h.Timetable, auth.RoleStudent)
 	r.protected("GET /api/registration/me/exams", h.Exams, auth.RoleStudent)
+	r.protected("GET /api/registration/sections/{id}/eligibility", h.PreviewRegistration, auth.RoleStudent)
+	r.protected("PUT /api/registration/windows", h.SetRegistrationWindow, auth.RoleAcademicStaff)
+	r.protected("POST /api/registration/sections/{id}/petition", h.SubmitPetition, auth.RoleStudent)
+	r.protected("GET /api/registration/petitions/mine", h.ListPetitions, auth.RoleStudent)
+	r.protected("GET /api/registration/petitions", h.ListPetitions, auth.RoleAcademicStaff)
+	r.protected("PATCH /api/registration/sections/{id}/petitions/{student_id}", h.ReviewPetition, auth.RoleAcademicStaff)
+	r.protected("POST /api/registration/planner/save", h.SavePlannerDraft, auth.RoleStudent)
+	r.protected("GET /api/registration/planner/mine", h.PlannerDrafts, auth.RoleStudent)
 }
 
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	fees := tuition.NewHandler(tuition.NewService(tuition.NewStore(pool)))
 	r.protected("GET /api/affairs/me/tuition", fees.Summary, auth.RoleStudent)
+	r.protected("GET /api/affairs/tuition/mine", fees.Summary, auth.RoleStudent)
 	r.protected("GET /api/affairs/staff/students/{id}/tuition", fees.StudentSummary, auth.RoleAffairsStaff)
 	r.protected("POST /api/affairs/staff/charges", fees.AddCharge, auth.RoleAffairsStaff)
 	r.protected("POST /api/affairs/staff/payments", fees.RecordPayment, auth.RoleAffairsStaff)
@@ -127,6 +161,7 @@ func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	r.protected("GET /api/affairs/requests/{id}", docs.Get)
 	r.protected("PUT /api/affairs/requests/{id}", docs.Revise, auth.RoleStudent)
 	r.protected("PATCH /api/affairs/requests/{id}", docs.Review, auth.RoleAffairsStaff)
+	r.protected("GET /api/affairs/requests/{id}/attachments/{attachment}", docs.Attachment, auth.RoleStudent, auth.RoleAffairsStaff)
 }
 
 func requestTrace(next http.Handler) http.Handler {

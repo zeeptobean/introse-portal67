@@ -37,7 +37,8 @@ var (
 // Claims are the contents of an access token. Subject holds the user ID.
 type Claims struct {
 	jwt.RegisteredClaims
-	Role string `json:"role"`
+	Role            string `json:"role"`
+	AccountPublicID string `json:"account_public_id,omitempty"`
 	// StudentID is the MSSV of a student; StaffID is the MSCB of anyone else.
 	StudentID    string `json:"student_id,omitempty"`
 	StaffID      string `json:"staff_id,omitempty"`

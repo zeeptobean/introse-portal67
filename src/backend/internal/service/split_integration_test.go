@@ -58,6 +58,31 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		t.Fatalf("registration role could read identity credentials or returned wrong error: %v", err)
 	}
 	for _, query := range []string{
+		"UPDATE request_revisions SET purpose = 'rewritten'",
+		"DELETE FROM request_revisions",
+		"UPDATE document_request_events SET comment = 'rewritten'",
+		"DELETE FROM document_request_events",
+		"TRUNCATE document_request_events",
+		"UPDATE request_types SET is_active = false",
+	} {
+		err := asRole("affairs", func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, query)
+			return err
+		})
+		if !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
+			t.Fatalf("affairs role ran %q or returned wrong error: %v", query, err)
+		}
+	}
+	for _, query := range []string{"UPDATE grade_corrections SET reason = 'rewritten'", "DELETE FROM grade_sheet_events"} {
+		err := asRole("grades", func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, query)
+			return err
+		})
+		if !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
+			t.Fatalf("grades role ran %q or returned wrong error: %v", query, err)
+		}
+	}
+	for _, query := range []string{
 		"SELECT password_hash FROM identity.users LIMIT 1",
 		"SELECT 1 FROM academic.sections LIMIT 1",
 		"SELECT 1 FROM academic.outbox LIMIT 1",
@@ -310,7 +335,7 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		SELECT id, 5, 'recorded', amount_vnd, status, paid_at FROM payment`); err != nil {
 		t.Fatal(err)
 	}
-	checkEventContracts(t, ctx, pool)
+	checkEventContracts(t, ctx, pool, "identity", "academic", "grades", "registration", "affairs")
 }
 
 func serviceTestDB(t *testing.T) (context.Context, *pgxpool.Pool, string) {
@@ -342,9 +367,9 @@ func serviceTestDBFrom(t *testing.T, dir string) (context.Context, *pgxpool.Pool
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		cleanup, done := context.WithTimeout(context.Background(), 15*time.Second)
 		defer done()
-		if _, err := admin.Exec(cleanup, "DROP DATABASE "+quoted); err != nil {
+		if _, err := admin.Exec(cleanup, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
 			t.Errorf("drop test database: %v", err)
 		}
 	})

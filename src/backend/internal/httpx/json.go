@@ -20,7 +20,12 @@ func WriteJSON(w http.ResponseWriter, status int, body any) {
 // DecodeJSON decodes a single JSON object from the request body into dst,
 // rejecting unknown fields, trailing data, and bodies larger than 1 MiB.
 func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	return DecodeJSONLimit(w, r, dst, maxBodyBytes)
+}
+
+// DecodeJSONLimit applies the usual JSON checks to explicitly sized uploads.
+func DecodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {

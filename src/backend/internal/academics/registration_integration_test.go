@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
@@ -92,7 +93,7 @@ func TestRegistrationOutbox(t *testing.T) {
 	if _, err := service.Drop(ctx, studentID, sectionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Drop(ctx, studentID, sectionID); !errors.Is(err, ErrEnrollmentNotFound) {
+	if _, err := service.Drop(ctx, studentID, sectionID); !errors.Is(err, ErrAlreadyCancelled) {
 		t.Fatalf("duplicate drop: %v", err)
 	}
 
@@ -376,6 +377,9 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &first); err != nil || first.Status != OperationCommitted || first.Enrollment == nil {
 		t.Fatalf("Register = %+v, err = %v, want COMMITTED", first, err)
 	}
+	if first.ID == "" || !strings.Contains(w.Body.String(), `"operationId":"`+first.ID+`"`) {
+		t.Fatalf("operation aliases disagree: %s", w.Body.String())
+	}
 	e1 := *first.Enrollment
 
 	// The same idempotency key returns the same operation.
@@ -390,15 +394,19 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Operation = %d %s, want COMMITTED", w.Code, w.Body.String())
 	}
 
-	// An overlapping section still registers, with an advisory warning that
-	// names the schedule it overlaps (BR-03, ADR-004).
+	// Preview and submission both give the advisory without blocking.
+	wantConflict := Conflict{CourseCode: "CSC10001", SectionCode: "01", DayOfWeek: 2, StartPeriod: 1, EndPeriod: 3, RoomCode: "E101"}
+	preview, err := svc.PreviewRegistration(ctx, studentID, sec2ID)
+	if err != nil || !preview.Eligible || preview.Warning == nil || *preview.Warning != WarningConflictDetected ||
+		len(preview.Conflicts) != 1 || preview.Conflicts[0] != wantConflict {
+		t.Fatalf("overlap preview = %+v, %v", preview, err)
+	}
 	regBody = `{"section_id":"` + strconv.FormatInt(sec2ID, 10) + `","idempotency_key":"second"}`
 	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
 	var overlapping Operation
 	if err := json.Unmarshal(w.Body.Bytes(), &overlapping); w.Code != http.StatusAccepted || err != nil || overlapping.Enrollment == nil {
 		t.Fatalf("overlapping Register = %d %s, want 202", w.Code, w.Body.String())
 	}
-	wantConflict := Conflict{CourseCode: "CSC10001", SectionCode: "01", DayOfWeek: 2, StartPeriod: 1, EndPeriod: 3, RoomCode: "E101"}
 	if overlapping.Warning == nil || *overlapping.Warning != WarningConflictDetected ||
 		len(overlapping.Conflicts) != 1 || overlapping.Conflicts[0] != wantConflict {
 		t.Fatalf("overlapping Register = %+v, want CONFLICT_DETECTED for CSC10001", overlapping)
@@ -434,8 +442,12 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	}
 
 	sec1Str := strconv.FormatInt(sec1ID, 10)
-	r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sec1Str+"/grades", nil)
-	r.SetPathValue("id", sec1Str)
+	var sectionPublicID string
+	if err := pool.QueryRow(ctx, "SELECT public_id::text FROM sections WHERE id = $1", sec1ID).Scan(&sectionPublicID); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sectionPublicID+"/grades", nil)
+	r.SetPathValue("id", sectionPublicID)
 	if w := serveAs(auth.RoleLecturer, lecturerID, h.Roster, r); w.Code != http.StatusOK {
 		t.Fatalf("Roster status = %d, want 200", w.Code)
 	}
@@ -447,11 +459,44 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Roster missing section error = %v, want ErrSectionNotFound", err)
 	}
 
-	gradeBody := `{"grades":[{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `","score":8.5}]}`
-	r = httptest.NewRequest(http.MethodPut, "/api/grades/sections/"+sec1Str+"/grades", bytes.NewBufferString(gradeBody))
-	r.SetPathValue("id", sec1Str)
-	if w := serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r); w.Code != http.StatusOK {
-		t.Fatalf("SaveGrades status = %d, want 200 (%s)", w.Code, w.Body.String())
+	saveGrades := func(entries string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPut, "/api/grades/sections/"+sec1Str+"/grades",
+			bytes.NewBufferString(`{"grades":[`+entries+`]}`))
+		r.SetPathValue("id", sec1Str)
+		return serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r)
+	}
+	entry := `{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `"`
+	for _, score := range []string{"0.0", "1e-1", "9.9", "10.0"} {
+		if w := saveGrades(entry + `,"score":` + score + "}"); w.Code != http.StatusOK {
+			t.Fatalf("SaveGrades(%s) status = %d (%s)", score, w.Code, w.Body.String())
+		}
+	}
+	if e1.PublicID == nil {
+		t.Fatal("created enrollment has no public ID")
+	}
+	if w := saveGrades(`{"enrollment_id":"` + *e1.PublicID + `","score":8.5}`); w.Code != http.StatusOK {
+		t.Fatalf("SaveGrades by enrollment UUID status = %d (%s)", w.Code, w.Body.String())
+	}
+	for _, field := range []string{"", `,"score":null`, `,"score":8.20000001`, `,"score":8.5000000000000000001`,
+		`,"score":1e-999999999999999999999`, `,"score":-0.1`, `,"score":10.1`, `,"score":"8.5"`} {
+		for _, entries := range []string{`{"enrollment_id":"999999"` + field + "}",
+			entry + `,"score":7.0},{"enrollment_id":"999999"` + field + "}"} {
+			if w := saveGrades(entries); w.Code != http.StatusBadRequest ||
+				!bytes.Contains(w.Body.Bytes(), []byte("score")) {
+				t.Fatalf("SaveGrades(%s) status = %d (%s), want score rejection", entries, w.Code, w.Body.String())
+			}
+		}
+	}
+	for _, table := range []string{"grades", "grade_revisions"} {
+		_, err := pool.Exec(ctx, "UPDATE "+table+" SET score = 8.20000001 WHERE enrollment_id = $1", e1.ID)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.ConstraintName != table+"_score_increment_check" {
+			t.Fatalf("%s accepted or misclassified an over-precise score: %v", table, err)
+		}
+	}
+	history, err := svc.GradeHistory(ctx, lecturerID, sec1ID)
+	if err != nil || len(history) != 5 || history[4].Score != 8.5 {
+		t.Fatalf("grade history after rejection = %+v, err = %v", history, err)
 	}
 
 	r = httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sec1Str+"/grade-history", nil)

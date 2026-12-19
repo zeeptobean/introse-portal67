@@ -2,13 +2,13 @@
 -- after review, and one where staff asked the student for more information.
 -- Requires 00001_demo_users.sql.
 -- +goose Up
-INSERT INTO document_requests (student_id, request_type, purpose, status, version, submitted_at)
-SELECT u.id, r.request_type, r.purpose, r.status, r.version, r.submitted_at::timestamptz
+INSERT INTO document_requests (student_id, request_type, purpose, submitted_at)
+SELECT u.id, r.request_type, r.purpose, r.submitted_at::timestamptz
 FROM (VALUES
-    ('student1@portal67.test', 'ENROLLMENT_VERIFICATION', 'Apply for a student bus pass', 'SUBMITTED', 1, '2026-10-20 09:15+07'),
-    ('student1@portal67.test', 'OFFICIAL_TRANSCRIPT', 'Scholarship application', 'APPROVED', 3, '2026-10-10 14:00+07'),
-    ('student2@portal67.test', 'EXAM_POSTPONEMENT', 'Confirmation of exam absence', 'REQUIRES_INFORMATION', 3, '2026-10-12 08:30+07')
-) AS r (student_email, request_type, purpose, status, version, submitted_at)
+    ('student1@portal67.test', 'ENROLLMENT_VERIFICATION', 'Apply for a student bus pass', '2026-10-20 09:15+07'),
+    ('student1@portal67.test', 'OFFICIAL_TRANSCRIPT', 'Scholarship application', '2026-10-10 14:00+07'),
+    ('student2@portal67.test', 'EXAM_POSTPONEMENT', 'Confirmation of exam absence', '2026-10-12 08:30+07')
+) AS r (student_email, request_type, purpose, submitted_at)
 JOIN users u ON u.email = r.student_email
 WHERE NOT EXISTS (
     SELECT 1 FROM document_requests d WHERE d.student_id = u.id AND d.purpose = r.purpose
@@ -39,6 +39,18 @@ FROM (VALUES
 ) AS e (purpose, from_status, to_status, comment, after)
 JOIN document_requests d ON d.purpose = e.purpose
 JOIN users staff ON staff.email = 'staff1@portal67.test';
+
+UPDATE document_requests d SET status = 'UNDER_REVIEW', version = version + 1
+FROM users u WHERE d.student_id = u.id AND d.status = 'SUBMITTED' AND (
+    (u.email = 'student1@portal67.test' AND d.purpose = 'Scholarship application')
+    OR (u.email = 'student2@portal67.test' AND d.purpose = 'Confirmation of exam absence'));
+
+UPDATE document_requests d SET status = CASE d.request_type
+    WHEN 'OFFICIAL_TRANSCRIPT' THEN 'APPROVED' ELSE 'REQUIRES_INFORMATION' END,
+    version = version + 1
+FROM users u WHERE d.student_id = u.id AND d.status = 'UNDER_REVIEW' AND (
+    (u.email = 'student1@portal67.test' AND d.purpose = 'Scholarship application')
+    OR (u.email = 'student2@portal67.test' AND d.purpose = 'Confirmation of exam absence'));
 
 -- +goose Down
 DELETE FROM request_revisions WHERE document_request_id IN (

@@ -118,15 +118,19 @@ type Classroom struct {
 }
 
 type Section struct {
-	ID             int64      `json:"id,string"`
-	Term           Term       `json:"term"`
-	Course         Course     `json:"course"`
-	SectionCode    string     `json:"section_code"`
-	Lecturer       Lecturer   `json:"lecturer"`
-	Capacity       int32      `json:"capacity"`
-	EnrolledCount  int32      `json:"enrolled_count"`
-	SeatsAvailable int32      `json:"seats_available"`
-	Schedules      []Schedule `json:"schedules"`
+	ID                     int64      `json:"id,string"`
+	PublicID               *string    `json:"public_id,omitempty"`
+	Term                   Term       `json:"term"`
+	Course                 Course     `json:"course"`
+	SectionCode            string     `json:"section_code"`
+	Lecturer               Lecturer   `json:"lecturer"`
+	Capacity               int32      `json:"capacity"`
+	EnrolledCount          int32      `json:"enrolled_count"`
+	SeatsAvailable         int32      `json:"seats_available"`
+	Schedules              []Schedule `json:"schedules"`
+	ProgramTrack           string     `json:"program_track"`
+	CrossEnrollmentAllowed bool       `json:"is_cross_enrollment_allowed"`
+	HasLab                 bool       `json:"has_lab"`
 	// EnrollmentID is set when the current student has an active enrollment.
 	EnrollmentID *int64 `json:"enrollment_id,string,omitempty"`
 	// TeachingRole is set in a lecturer's own section list.
@@ -140,16 +144,18 @@ type SectionFilter struct {
 }
 
 type Enrollment struct {
-	ID           int64      `json:"id,string"`
-	Status       string     `json:"status"`
-	RegisteredAt time.Time  `json:"registered_at"`
-	CancelledAt  *time.Time `json:"cancelled_at"`
-	SectionID    int64      `json:"section_id,string"`
-	SectionCode  string     `json:"section_code"`
-	Term         Term       `json:"term"`
-	Course       Course     `json:"course"`
-	LecturerName string     `json:"lecturer_name"`
-	Graded       bool       `json:"graded"`
+	ID              int64      `json:"id,string"`
+	PublicID        *string    `json:"public_id,omitempty"`
+	Status          string     `json:"status"`
+	RegisteredAt    time.Time  `json:"registered_at"`
+	CancelledAt     *time.Time `json:"cancelled_at"`
+	SectionID       int64      `json:"section_id,string"`
+	SectionPublicID *string    `json:"section_public_id,omitempty"`
+	SectionCode     string     `json:"section_code"`
+	Term            Term       `json:"term"`
+	Course          Course     `json:"course"`
+	LecturerName    string     `json:"lecturer_name"`
+	Graded          bool       `json:"graded"`
 }
 
 // TimetableEntry is a schedule of one of the student's active enrollments.
@@ -216,13 +222,15 @@ type Results struct {
 
 // RosterEntry is a student actively enrolled in a lecturer's section.
 type RosterEntry struct {
-	EnrollmentID    int64      `json:"enrollment_id,string"`
-	StudentID       int64      `json:"student_id,string"`
-	InstitutionalID *string    `json:"institutional_id"`
-	FullName        string     `json:"full_name"`
-	Email           string     `json:"email"`
-	Score           *float64   `json:"score"`
-	GradedAt        *time.Time `json:"graded_at"`
+	EnrollmentID       int64      `json:"enrollment_id,string"`
+	EnrollmentPublicID *string    `json:"enrollment_public_id,omitempty"`
+	StudentID          int64      `json:"student_id,string"`
+	StudentPublicID    *string    `json:"student_public_id,omitempty"`
+	InstitutionalID    *string    `json:"institutional_id"`
+	FullName           string     `json:"full_name"`
+	Email              string     `json:"email"`
+	Score              *float64   `json:"score"`
+	GradedAt           *time.Time `json:"graded_at"`
 }
 
 type GradeInput struct {

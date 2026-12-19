@@ -21,7 +21,7 @@ services:
 
   redis-v2:
     image: redis:7.2-alpine
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory-policy", "noeviction"]
     networks: [prototype-services]
     volumes: [redis_v2_data:/data]
     healthcheck:

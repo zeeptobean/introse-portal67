@@ -79,6 +79,7 @@ const maxTextLength = 1000
 var (
 	ErrRequestNotFound = errors.New("request not found")
 	ErrForbidden       = errors.New("permission denied")
+	ErrRequestKeyReuse = errors.New("idempotency key was already used for a different request")
 )
 
 // ValidationError reports invalid request input.
@@ -108,17 +109,19 @@ type Student struct {
 // Request is a student request with its latest staff reason, if any.
 // History and Revisions are only filled when a single request is loaded.
 type Request struct {
-	ID          int64       `json:"id,string"`
-	Student     Student     `json:"student"`
-	RequestType RequestType `json:"request_type_code"`
-	Purpose     string      `json:"purpose"`
-	Status      Status      `json:"status"`
-	Version     int64       `json:"version"`
-	SubmittedAt time.Time   `json:"submitted_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
-	StaffReason *string     `json:"staff_reason"`
-	History     []Event     `json:"history,omitempty"`
-	Revisions   []Revision  `json:"revisions,omitempty"`
+	ID           int64       `json:"id,string"`
+	PublicID     string      `json:"public_id"`
+	TrackingCode string      `json:"tracking_code"`
+	Student      Student     `json:"student"`
+	RequestType  RequestType `json:"request_type_code"`
+	Purpose      string      `json:"purpose"`
+	Status       Status      `json:"status"`
+	Version      int64       `json:"version"`
+	SubmittedAt  time.Time   `json:"submitted_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	StaffReason  *string     `json:"staff_reason"`
+	History      []Event     `json:"history,omitempty"`
+	Revisions    []Revision  `json:"revisions,omitempty"`
 }
 
 type Actor struct {
@@ -140,20 +143,41 @@ type Event struct {
 // Revision is the purpose the student sent with a submission or with a
 // revision after staff asked for information (BR-16).
 type Revision struct {
-	Number      int       `json:"revision_number"`
-	Purpose     string    `json:"purpose"`
-	SubmittedAt time.Time `json:"submitted_at"`
+	Number      int               `json:"revision_number"`
+	Purpose     string            `json:"purpose"`
+	SubmittedAt time.Time         `json:"submitted_at"`
+	Fields      map[string]string `json:"fields,omitempty"`
+	Attachments []Attachment      `json:"attachments,omitempty"`
+}
+
+type Attachment struct {
+	PublicID     string    `json:"public_id"`
+	OriginalName string    `json:"original_name"`
+	MIMEType     string    `json:"mime_type"`
+	SizeBytes    int64     `json:"size_bytes"`
+	UploadedAt   time.Time `json:"uploaded_at"`
+}
+
+type AttachmentInput struct {
+	OriginalName string `json:"original_name"`
+	MIMEType     string `json:"mime_type"`
+	Content      []byte `json:"content_base64"`
 }
 
 type SubmitInput struct {
-	RequestType RequestType `json:"request_type_code"`
-	Purpose     string      `json:"purpose"`
+	RequestType    RequestType       `json:"request_type_code"`
+	Purpose        string            `json:"purpose"`
+	IdempotencyKey string            `json:"idempotency_key,omitempty"`
+	Fields         map[string]string `json:"fields,omitempty"`
+	Attachments    []AttachmentInput `json:"attachments,omitempty"`
 }
 
 // ReviseInput is the information a student sends after staff asked for it.
 type ReviseInput struct {
-	Purpose string `json:"purpose"`
-	Version int64  `json:"version"`
+	Purpose     string            `json:"purpose"`
+	Version     int64             `json:"version"`
+	Fields      map[string]string `json:"fields,omitempty"`
+	Attachments []AttachmentInput `json:"attachments,omitempty"`
 }
 
 // ReviewInput is a staff status change. Version is the request version the

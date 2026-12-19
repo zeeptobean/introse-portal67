@@ -11,7 +11,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-func checkEventContracts(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+func checkEventContracts(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owners ...string) {
 	t.Helper()
 	file, err := os.Open("../../contracts/events/v1.schema.json")
 	if err != nil {
@@ -31,7 +31,7 @@ func checkEventContracts(t *testing.T, ctx context.Context, pool *pgxpool.Pool) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, owner := range []string{"identity", "academic", "grades", "registration", "affairs"} {
+	for _, owner := range owners {
 		query := "SELECT type, payload FROM " + pgx.Identifier{owner, "outbox"}.Sanitize()
 		rows, err := pool.Query(ctx, query)
 		if err != nil {

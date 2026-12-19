@@ -14,6 +14,7 @@
         "academic.section_lecturer.upserted", "academic.section_lecturer.deleted",
         "academic.grade.recorded", "academic.grade.orphaned", "academic.grade.snapshot",
         "grades.grade.recorded", "grades.grade.orphaned", "grades.grade.snapshot",
+        "grades.grade_sheet.submitted", "grades.grade_sheet.returned", "grades.grade_sheet.finalized",
         "registration.enrollment.created", "registration.enrollment.cancelled", "registration.enrollment.snapshot",
         "affairs.document_request.submitted", "affairs.document_request.decided", "affairs.document_request.status_changed", "affairs.tuition.charge.added",
         "affairs.tuition.payment.recorded", "affairs.tuition.payment.updated", "affairs.tuition.payment.voided"
@@ -26,7 +27,7 @@
       "type": "object",
       "required": ["type", "id", "version"],
       "properties": {
-        "type": { "enum": ["user", "term", "course", "section", "section_lecturer", "meeting", "classroom", "schedule", "exam", "grade", "enrollment", "document_request", "charge", "payment"] },
+        "type": { "enum": ["user", "term", "course", "section", "section_lecturer", "meeting", "classroom", "schedule", "exam", "grade", "grade_sheet", "enrollment", "document_request", "charge", "payment"] },
         "id": { "type": "string", "pattern": "^[1-9][0-9]*$" },
         "version": { "$ref": "#/$defs/positiveInteger" }
       }
@@ -37,11 +38,13 @@
   },
   "$defs": {
     "positiveInteger": { "type": "integer", "minimum": 1 },
+    "publicID": { "type": "string", "format": "uuid" },
     "timestamp": { "type": "string", "format": "date-time" },
     "enrollment": {
       "required": ["enrollment_id", "student_id", "section_id", "status", "registered_at", "version"],
       "properties": {
         "enrollment_id": { "$ref": "#/$defs/positiveInteger" },
+        "public_id": { "$ref": "#/$defs/publicID" },
         "student_id": { "$ref": "#/$defs/positiveInteger" },
         "section_id": { "$ref": "#/$defs/positiveInteger" },
         "status": { "enum": ["enrolled", "cancelled"] },
@@ -59,7 +62,10 @@
       "required": ["id", "institutional_id", "full_name", "email", "role", "is_active", "version"],
       "properties": {
         "id": { "$ref": "#/$defs/positiveInteger" },
+        "public_id": { "$ref": "#/$defs/publicID" },
         "institutional_id": { "type": ["string", "null"] },
+        "program_track": { "enum": ["STANDARD", "PROJECT_BASED", null] },
+        "cohort_year": { "type": ["integer", "null"], "minimum": 2000, "maximum": 2100 },
         "full_name": { "type": "string", "minLength": 1 },
         "email": { "type": "string", "minLength": 1 },
         "role": { "enum": ["STUDENT", "LECTURER", "ACADEMIC_STAFF", "AFFAIRS_STAFF", "SYSTEM_ADMIN"] },

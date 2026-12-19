@@ -1,6 +1,7 @@
 package documents
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -36,15 +37,56 @@ func (s *Service) Submit(ctx context.Context, student auth.User, in SubmitInput)
 	if err := validateText("purpose", in.Purpose); err != nil {
 		return Request{}, err
 	}
+	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
+	if utf8.RuneCountInString(in.IdempotencyKey) > 100 {
+		return Request{}, &ValidationError{Message: "idempotency_key must be at most 100 characters"}
+	}
+	if err := validateEvidence(in.Fields, in.Attachments); err != nil {
+		return Request{}, err
+	}
+	var digest []byte
+	if in.IdempotencyKey != "" {
+		var err error
+		digest, err = submissionHash(in)
+		if err != nil {
+			return Request{}, err
+		}
+	}
 
 	var id int64
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
+		if in.IdempotencyKey != "" {
+			var active bool
+			err := tx.QueryRow(ctx, "SELECT role = 'STUDENT' AND is_active FROM users WHERE id = $1 FOR UPDATE", student.ID).Scan(&active)
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && !active) {
+				return ErrForbidden
+			}
+			if err != nil {
+				return err
+			}
+			var saved []byte
+			err = tx.QueryRow(ctx, `
+				SELECT id, submission_hash FROM document_requests WHERE student_id = $1 AND idempotency_key = $2`,
+				student.ID, in.IdempotencyKey).Scan(&id, &saved)
+			if err == nil {
+				if !bytes.Equal(saved, digest) {
+					return ErrRequestKeyReuse
+				}
+				return nil
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		var err error
-		id, err = s.store.insertRequest(ctx, tx, student.ID, in)
+		id, err = s.store.insertRequest(ctx, tx, student.ID, in, digest)
 		if err != nil {
 			return err
 		}
-		if err := s.store.insertRevision(ctx, tx, id, 1, in.Purpose); err != nil {
+		if err := checkEvidencePolicy(ctx, tx, in.RequestType, in.Fields, in.Attachments); err != nil {
+			return err
+		}
+		if err := s.store.insertRevision(ctx, tx, id, 1, in.Purpose, in.Fields, in.Attachments); err != nil {
 			return err
 		}
 		return s.store.insertEvent(ctx, tx, id, student.ID, nil, StatusSubmitted, nil)
@@ -116,6 +158,9 @@ func (s *Service) Revise(ctx context.Context, student auth.User, id int64, in Re
 	if in.Version <= 0 {
 		return Request{}, &ValidationError{Message: "version is required"}
 	}
+	if err := validateEvidence(in.Fields, in.Attachments); err != nil {
+		return Request{}, err
+	}
 
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
 		current, err := s.store.lockRequest(ctx, tx, id)
@@ -131,7 +176,10 @@ func (s *Service) Revise(ctx context.Context, student auth.User, id int64, in Re
 		if current.status != StatusRequiresInformation {
 			return &ConflictError{Message: "staff have not asked for more information", Current: current.status, Version: current.version}
 		}
-		if err := s.store.revise(ctx, tx, id, in.Purpose); err != nil {
+		if err := checkEvidencePolicy(ctx, tx, current.requestType, in.Fields, in.Attachments); err != nil {
+			return err
+		}
+		if err := s.store.revise(ctx, tx, id, in); err != nil {
 			return err
 		}
 		return s.store.insertEvent(ctx, tx, id, student.ID, &current.status, StatusSubmitted, nil)
