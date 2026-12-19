@@ -209,9 +209,14 @@ func summarizeResults(rows []CourseResult) Results {
 			termPoints = append(termPoints, 0)
 		}
 		tr := &out.Terms[len(out.Terms)-1]
+		r.ConversionMissing = r.Score != nil && r.GradePoints == nil
 		tr.Courses = append(tr.Courses, r)
-		if r.GradePoints != nil && r.Score != nil {
+		if r.Score != nil {
 			tr.GradedCredits += int(r.Course.Credits)
+			if r.ConversionMissing {
+				tr.ConversionMissing = true
+				continue
+			}
 			if *r.GradePoints > 0 {
 				tr.EarnedCredits += int(r.Course.Credits)
 			}
@@ -220,10 +225,13 @@ func summarizeResults(rows []CourseResult) Results {
 		}
 	}
 	for i := range out.Terms {
-		out.Terms[i].GPA = gpa(termPoints[i], out.Terms[i].GradedCredits)
+		if !out.Terms[i].ConversionMissing {
+			out.Terms[i].GPA = gpa(termPoints[i], out.Terms[i].GradedCredits)
+		}
 	}
 	for i, r := range rows {
-		if r.Score == nil || r.GradePoints == nil {
+		// Pick the best raw attempt before considering conversion availability (UC-09 E2).
+		if r.Score == nil {
 			continue
 		}
 		prior, ok := best[r.Course.ID]
@@ -235,13 +243,19 @@ func summarizeResults(rows []CourseResult) Results {
 	for i, r := range rows {
 		if selected, ok := best[r.Course.ID]; ok && i == selected {
 			out.GradedCredits += int(r.Course.Credits)
+			if r.GradePoints == nil {
+				out.ConversionMissing = true
+				continue
+			}
 			if *r.GradePoints > 0 {
 				out.EarnedCredits += int(r.Course.Credits)
 			}
 			totalPoints += *r.GradePoints * float64(r.Course.Credits)
 		}
 	}
-	out.CumulativeGPA = gpa(totalPoints, out.GradedCredits)
+	if !out.ConversionMissing {
+		out.CumulativeGPA = gpa(totalPoints, out.GradedCredits)
+	}
 	return out
 }
 

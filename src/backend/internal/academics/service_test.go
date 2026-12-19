@@ -336,3 +336,25 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 		}
 	})
 }
+
+func TestMissingConversionWithholdsAffectedAverages(t *testing.T) {
+	var t1, t2 Term
+	t1.ID, t2.ID = 1, 2
+	course := Course{ID: 1, Credits: 3}
+	rows := []CourseResult{
+		{Course: course, Term: t1, Score: new(7.0), GradePoints: new(3.0)},
+		{Course: course, Term: t2, Score: new(9.0)},
+		{Course: Course{ID: 2, Credits: 3}, Term: t2, Score: new(8.0), GradePoints: new(3.5)},
+	}
+	r := summarizeResults(rows)
+	if r.CumulativeGPA != nil || !r.ConversionMissing || r.GradedCredits != 6 || r.EarnedCredits != 3 ||
+		r.Terms[0].GPA == nil || *r.Terms[0].GPA != 3 || r.Terms[1].GPA != nil || !r.Terms[1].ConversionMissing ||
+		!r.Terms[1].Courses[0].ConversionMissing || *r.Terms[1].Courses[0].Score != 9 {
+		t.Fatalf("missing best conversion: %+v", r)
+	}
+	rows[1].Score = new(5.0)
+	r = summarizeResults(rows)
+	if r.ConversionMissing || r.CumulativeGPA == nil || *r.CumulativeGPA != 3.25 || r.Terms[1].GPA != nil {
+		t.Fatalf("superseded conversion: %+v", r)
+	}
+}

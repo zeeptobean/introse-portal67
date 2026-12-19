@@ -2453,6 +2453,7 @@ components:
       type: object
       required: [enrollment_id, course, section_code, score, letter_grade, grade_points]
       properties:
+        conversion_missing: { type: boolean, description: A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. }
         enrollment_id: { $ref: "#/components/schemas/Id" }
         course: { $ref: "#/components/schemas/Course" }
         section_code: { type: string }
@@ -2464,24 +2465,26 @@ components:
       type: object
       required: [term, courses, graded_credits, earned_credits, gpa]
       properties:
+        conversion_missing: { type: boolean, description: A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. }
         term: { $ref: "#/components/schemas/Term" }
         courses:
           type: array
           items: { $ref: "#/components/schemas/CourseResult" }
         graded_credits: { type: integer }
         earned_credits: { type: integer, description: Credits for passing results with positive grade points. }
-        gpa: { type: [number, "null"], description: "Null when no course in the term is graded." }
+        gpa: { type: [number, "null"], description: "Null when no course is graded or a grade band is missing." }
 
     Results:
       type: object
       required: [terms, graded_credits, earned_credits, cumulative_gpa]
       properties:
+        conversion_missing: { type: boolean, description: A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. }
         terms:
           type: array
           items: { $ref: "#/components/schemas/TermResults" }
         graded_credits: { type: integer }
         earned_credits: { type: integer, description: Credits for passing results with positive grade points. }
-        cumulative_gpa: { type: [number, "null"], description: Weighted GPA using the highest graded attempt per course. }
+        cumulative_gpa: { type: [number, "null"], description: Weighted GPA using the highest graded attempt per course. Null if a selected attempt lacks a conversion. }
 
     RosterEntry:
       type: object
