@@ -1,44 +1,21 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/state";
-  import { api, apiErrorMessage } from "#lib/api";
-  import { setStoredUser } from "#lib/auth";
+  import { api } from "#lib/api/client";
 
   let email = $state("");
   let password = $state("");
-  let failed = $state(false);
-  let errorMessage = $state("");
-  let submitting = $state(false);
+  let errorString = $state("");
 
-  async function handleSubmit(event: SubmitEvent) {
-    event.preventDefault();
-    if (submitting) return;
-
-    failed = false;
-    errorMessage = "";
-
-    if (!email || !password) {
-      failed = true;
-      errorMessage = "Enter your email and password.";
+  async function login(e: SubmitEvent) {
+    e.preventDefault();
+    const { response, error } = await api.POST("/api/auth/login", {
+      body: { email, password },
+    });
+    if (!response.ok && error) {
+      errorString = error.error;
       return;
     }
-
-    submitting = true;
-    try {
-      const { data, error, response } = await api.POST("/api/auth/login", {
-        body: { email, password },
-      });
-      if (error || !data) {
-        failed = true;
-        errorMessage = await apiErrorMessage(response);
-        return;
-      }
-      setStoredUser(data);
-      const next = page.url.searchParams.get("next");
-      await goto(next && next.startsWith("/") ? next : "/");
-    } finally {
-      submitting = false;
-    }
+    await goto("/profile", { invalidateAll: true });
   }
 </script>
 
@@ -63,7 +40,7 @@
       </p>
     </div>
 
-    <p class="text-sm text-slate-400">
+    <p class="text-slate-400 text-xs">
       Course project prototype with fictional records.
     </p>
   </aside>
@@ -73,7 +50,7 @@
     <div class="w-full max-w-md">
       <h2 class="text-3xl font-bold text-slate-900 select-none">Sign in</h2>
 
-      {#if failed}
+      {#if errorString}
         <div
           class="mt-6 flex gap-3 rounded-lg border border-red-200 bg-red-50 p-4"
           role="alert"
@@ -93,14 +70,14 @@
           <div>
             <p class="font-semibold text-red-800">Sign-in failed</p>
             <p class="mt-1 text-sm text-red-700">
-              {errorMessage ||
-                "Check your email and password, or contact staff if your account is inactive."}
+              {errorString}
             </p>
           </div>
         </div>
       {/if}
 
-      <form class="mt-6 space-y-5" onsubmit={handleSubmit} novalidate>
+      <form class="mt-6 space-y-5" onsubmit={login}>
+        <!-- <input type="hidden" name="next" value={next} /> -->
         <div>
           <label
             for="email"
@@ -109,11 +86,10 @@
             Email
           </label>
           <input
-            id="email"
-            name="email"
-            type="email"
-            autocomplete="username"
+            type="email" 
             bind:value={email}
+            autocomplete="username"
+            required
             class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm outline-none focus:border-brand-900 focus:ring-2 focus:ring-brand-900/20"
           />
         </div>
@@ -126,21 +102,19 @@
             Password
           </label>
           <input
-            id="password"
-            name="password"
-            type="password"
-            autocomplete="current-password"
+            type="password" 
             bind:value={password}
+            autocomplete="current-password"
+            required
             class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm outline-none focus:border-brand-900 focus:ring-2 focus:ring-brand-900/20"
           />
         </div>
 
         <button
           type="submit"
-          disabled={submitting}
-          class="w-full rounded-lg bg-brand-950 px-4 py-3 font-semibold text-white transition hover:bg-brand-800 focus:ring-2 focus:ring-brand-900/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          class="w-full rounded-lg bg-brand-950 px-4 py-3 font-semibold text-white transition hover:bg-brand-800 focus:ring-2 focus:ring-brand-900/40 focus:outline-none"
         >
-          {submitting ? "Signing in…" : "Sign in"}
+          Sign in
         </button>
 
         <button
