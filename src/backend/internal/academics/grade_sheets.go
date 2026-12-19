@@ -376,8 +376,12 @@ func (s *Store) saveOfficialTotals(ctx context.Context, tx pgx.Tx, sectionID int
 	if err != nil {
 		return err
 	}
+	source := "FINALIZATION"
+	if enrollmentID != nil {
+		source = "CORRECTION"
+	}
 	for _, total := range totals {
-		if err := s.saveGrade(ctx, tx, total.EnrollmentID, actorID, total.Score); err != nil {
+		if err := s.saveGrade(ctx, tx, total.EnrollmentID, actorID, total.Score, source); err != nil {
 			return err
 		}
 	}

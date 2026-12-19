@@ -121,10 +121,19 @@ func Project(ctx context.Context, tx pgx.Tx, event events.Event) error {
 		return err
 	}
 	var data struct {
-		StudentID int64 `json:"student_id"`
+		StudentID   int64  `json:"student_id"`
+		GradeSource string `json:"grade_source"`
 	}
 	if err := json.Unmarshal(event.Data, &data); err != nil {
 		return err
+	}
+	if event.Type == "grades.grade.recorded" {
+		switch data.GradeSource {
+		case "FINALIZATION":
+			return nil // the sheet event names the course and full recipient list
+		case "CORRECTION":
+			template.message = "Your official grade has been corrected."
+		}
 	}
 	if data.StudentID <= 0 {
 		return fmt.Errorf("%s is missing student_id", event.Type)

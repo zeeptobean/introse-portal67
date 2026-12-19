@@ -681,20 +681,20 @@ func (s *Store) roster(ctx context.Context, sectionID int64) ([]RosterEntry, err
 // saveGrade sets the enrollment's current score and appends it to the grade
 // history. Saving the score the enrollment already has changes nothing, so
 // resubmitting a whole roster does not rewrite graded_by or add revisions.
-func (s *Store) saveGrade(ctx context.Context, tx pgx.Tx, enrollmentID, lecturerID int64, score float64) error {
+func (s *Store) saveGrade(ctx context.Context, tx pgx.Tx, enrollmentID, lecturerID int64, score float64, source string) error {
 	_, err := tx.Exec(ctx, `
 		WITH saved AS (
-			INSERT INTO grades (enrollment_id, enrollment_version, score, graded_by, updated_at)
-			SELECT id, version, $2, $3, now() FROM enrollments WHERE id = $1 AND status = 'enrolled'
+			INSERT INTO grades (enrollment_id, enrollment_version, score, graded_by, updated_at,grade_source)
+			SELECT id, version, $2, $3, now(),$4 FROM enrollments WHERE id = $1 AND status = 'enrolled'
 			ON CONFLICT (enrollment_id) DO UPDATE
-			SET score = EXCLUDED.score, graded_by = EXCLUDED.graded_by, updated_at = EXCLUDED.updated_at,
+			SET grade_source=EXCLUDED.grade_source,score = EXCLUDED.score, graded_by = EXCLUDED.graded_by, updated_at = EXCLUDED.updated_at,
 				enrollment_version = EXCLUDED.enrollment_version
 			WHERE grades.score IS DISTINCT FROM EXCLUDED.score OR grades.enrollment_version <> EXCLUDED.enrollment_version
 			RETURNING enrollment_id, score, graded_by, updated_at
 		)
 		INSERT INTO grade_revisions (enrollment_id, score, graded_by, created_at)
 		SELECT enrollment_id, score, graded_by, updated_at FROM saved`,
-		enrollmentID, score, lecturerID)
+		enrollmentID, score, lecturerID, source)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "P6702" {

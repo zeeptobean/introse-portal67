@@ -169,7 +169,21 @@
     },
     {
       "if": { "properties": { "type": { "enum": ["academic.grade.recorded", "academic.grade.orphaned", "grades.grade.recorded", "grades.grade.orphaned"] } } },
-      "then": { "properties": { "data": { "required": ["student_id", "section_id", "score", "letter_grade", "graded_by", "version"] } } }
+      "then": { "properties": { "data": {
+        "required": ["student_id", "section_id", "score", "letter_grade", "graded_by", "version"],
+        "properties": { "grade_source": { "enum": [null, "FINALIZATION", "CORRECTION"] } }
+      } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^grades[.]grade_sheet[.]" } } },
+      "then": { "properties": { "data": {
+        "required": ["section_id", "status"],
+        "properties": {
+          "course_code": { "type": "string" },
+          "lecturer_id": { "$ref": "#/$defs/positiveInteger" },
+          "student_ids": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/positiveInteger" } }
+        }
+      } } }
     },
     {
       "if": { "properties": { "type": { "pattern": "^affairs[.]" } } },

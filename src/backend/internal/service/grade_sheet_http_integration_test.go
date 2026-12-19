@@ -92,6 +92,7 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.submitted", reviewer)
 	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.returned", lecturer)
 	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.finalized", student)
+	assertRecipients(t, ctx, admin, dsn, "grades.grade.recorded")
 	correction := fmt.Sprintf(`{"section_id":%q,"version":6,"enrollment_id":%q,"component":"Exam","score":9.5,"reason":"Verified correction"}`, section, enrollment)
 	call(staff, http.MethodPost, "/api/grades/corrections", correction, 200)
 	call(staff, http.MethodPost, "/api/grades/corrections", correction, 409)
@@ -99,5 +100,6 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT g.score::float8 FROM grades g JOIN enrollments e ON e.id=g.enrollment_id WHERE e.public_id=$1::text::uuid`, enrollment).Scan(&score); err != nil || score != 9.5 {
 		t.Fatalf("published score: %v, %v", score, err)
 	}
+	assertRecipients(t, ctx, admin, dsn, "grades.grade.recorded", student)
 	checkEventContracts(t, ctx, admin, "grades")
 }
