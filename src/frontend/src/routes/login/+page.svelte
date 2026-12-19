@@ -2,18 +2,24 @@
   import { goto } from "$app/navigation";
   import { api } from "#lib/api/client";
 
-  let email = $state("");
+  let identifier = $state("");
   let password = $state("");
   let errorString = $state("");
 
   async function login(e: SubmitEvent) {
     e.preventDefault();
-    const { response, error } = await api.POST("/api/auth/login", {
-      body: { email, password },
+    const { response, data, error } = await api.POST("/api/auth/login", {
+      body: { identifier, password },
     });
     if (!response.ok && error) {
       errorString = error.error;
       return;
+    }
+    if (data) {
+      localStorage.setItem('access_token', data.access_token);
+      localStorage.setItem('access_token_expiry', new Date(Date.now() + data.expires_in * 1000).toISOString());
+      localStorage.setItem('refresh_token', data.refresh_token);
+      localStorage.setItem('refresh_token_expiry', new Date(Date.now() + data.refresh_expires_in * 1000).toISOString());
     }
     await goto("/profile", { invalidateAll: true });
   }
@@ -80,14 +86,14 @@
         <!-- <input type="hidden" name="next" value={next} /> -->
         <div>
           <label
-            for="email"
+            for="identifier"
             class="mb-1.5 block text-sm font-semibold text-slate-700 select-none"
           >
-            Email
+            MSSV / MSCB
           </label>
           <input
-            type="email" 
-            bind:value={email}
+            type="text" 
+            bind:value={identifier}
             autocomplete="username"
             required
             class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm outline-none focus:border-brand-900 focus:ring-2 focus:ring-brand-900/20"
