@@ -1,8 +1,8 @@
 -- +goose Up
 -- Read-only audience contract. Affairs gets no access to academic profiles.
 CREATE VIEW announcement_targets AS
-    SELECT 'PROGRAM'::text AS audience_type, id FROM programs
-    UNION ALL SELECT 'FACULTY', id FROM faculties;
+    SELECT 'PROGRAM'::text AS audience_type, id, program_code AS code, program_name AS name FROM programs
+    UNION ALL SELECT 'FACULTY', id, faculty_code, faculty_name FROM faculties;
 CREATE VIEW announcement_members AS
     SELECT s.id, s.program_id, p.faculty_id FROM students s JOIN programs p ON p.id=s.program_id
     UNION ALL

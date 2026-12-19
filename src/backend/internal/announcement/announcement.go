@@ -99,3 +99,25 @@ func (h Handler) Feed(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, items)
 }
+
+type audience struct {
+	Type string `json:"audience_type"`
+	ID   int64  `json:"id,string"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// Audiences lists addressable groups without exposing any membership data.
+func (h Handler) Audiences(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.Pool.Query(r.Context(), "SELECT audience_type,id,code,name FROM announcement_targets ORDER BY audience_type,code")
+	if err != nil {
+		httpx.InternalError(w)
+		return
+	}
+	targets, err := pgx.AppendRows([]audience{}, rows, pgx.RowToStructByPos[audience])
+	if err != nil {
+		httpx.InternalError(w)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, targets)
+}

@@ -116,6 +116,10 @@ func TestAnnouncementAudience(t *testing.T) {
 	ctx, admin, dsn := serviceTestDB(t)
 	call := domainRequest(t, ctx, dsn, routing.Affairs)
 	const path = "/api/affairs/announcements"
+	call(1, "STUDENT", "GET", path+"/audiences", "", 403)
+	if targets := call(5, "AFFAIRS_STAFF", "GET", path+"/audiences", "", 200); !strings.Contains(targets, `"code":"IT"`) || !strings.Contains(targets, `"code":"FIT"`) {
+		t.Fatal(targets)
+	}
 	if _, err := admin.Exec(ctx, `UPDATE academic.students SET program_id=2 WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}

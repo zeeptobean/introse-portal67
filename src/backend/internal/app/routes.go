@@ -156,6 +156,7 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	board := announcement.Handler{Pool: pool}
+	r.protected("GET /api/affairs/announcements/audiences", board.Audiences, auth.RoleAffairsStaff)
 	r.protected("GET /api/affairs/announcements", board.Feed)
 	r.protected("POST /api/affairs/announcements", board.Publish, auth.RoleAffairsStaff)
 	fees := tuition.NewHandler(tuition.NewService(tuition.NewStore(pool)))

@@ -1747,9 +1747,33 @@ paths:
         "404": { description: "Term, grade appeal or eligible component not found." }
         "409": { description: An appeal is already open or its state has changed. }
 
+  /api/affairs/announcements/audiences:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [AFFAIRS_STAFF]
+      operationId: announcementAudiences
+      summary: List available faculty and program targets without member details
+      responses:
+        '200':
+          description: Use the returned ID for the corresponding program_id or faculty_id. GLOBAL needs no ID.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [audience_type, id, code, name]
+                  properties:
+                    audience_type: { enum: [PROGRAM, FACULTY] }
+                    id: { $ref: '#/components/schemas/Id' }
+                    code: { type: string }
+                    name: { type: string }
+        '403': { description: Affairs staff only }
   /api/affairs/announcements:
     get:
       tags: [affairs]
+      x-service: affairs
       operationId: listAnnouncements
       summary: Global, current membership and own announcements, newest first
       responses:
@@ -1762,6 +1786,8 @@ paths:
                 items: { $ref: '#/components/schemas/Announcement' }
     post:
       tags: [affairs]
+      x-service: affairs
+      x-roles: [AFFAIRS_STAFF]
       operationId: publishAnnouncement
       summary: Publish a confirmed announcement (AFFAIRS_STAFF)
       requestBody:
