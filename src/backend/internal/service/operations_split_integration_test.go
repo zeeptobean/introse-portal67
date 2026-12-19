@@ -1,0 +1,87 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/app"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/routing"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func domainPool(t *testing.T, ctx context.Context, dsn, owner string) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["role"] = "portal67_" + owner
+	cfg.ConnConfig.RuntimeParams["search_path"] = owner
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func domainRequest(t *testing.T, ctx context.Context, dsn, owner string) func(int64, string, string, string, string, int) string {
+	t.Helper()
+	sign, verify := authntest.Keys(t)
+	h := app.NewDomainHandler(owner, domainPool(t, ctx, dsn, owner), verify, nil)
+	return func(id int64, role, method, path, body string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set("Authorization", authntest.Bearer(t, sign, id, role))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s: got %d %s want %d", method, path, w.Code, w.Body.String(), want)
+		}
+		return strings.TrimSpace(w.Body.String())
+	}
+}
+
+func TestWindowLifecycle(t *testing.T) {
+	ctx, admin, dsn := serviceTestDB(t)
+	call := domainRequest(t, ctx, dsn, routing.Registration)
+	const path = "/api/registration/windows"
+	if _, err := admin.Exec(ctx, "DELETE FROM registration.registration_windows"); err != nil {
+		t.Fatal(err)
+	}
+	put := func(version int, status string, want int) string {
+		body := fmt.Sprintf(`{"version":%d,"term_id":"1","program_track":"STANDARD","cohort_year":2024,"opens_at":"2026-01-01T00:00:00Z","closes_at":"2027-01-01T00:00:00Z","drop_deadline":"2026-06-01T00:00:00Z","status":"%s"}`, version, status)
+		return call(6, "ACADEMIC_STAFF", http.MethodPut, path, body, want)
+	}
+	put(0, "SUSPENDED", 409)
+	put(0, "SCHEDULED", 200)
+	put(0, "OPEN", 409)
+	put(1, "OPEN", 200)
+	put(2, "SCHEDULED", 409)
+	put(2, "OPEN", 200)
+	put(3, "SUSPENDED", 200)
+	put(4, "OPEN", 200)
+	var count int
+	if err := admin.QueryRow(ctx, "SELECT count(*) FROM registration.outbox WHERE type='registration.window.opened'").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("opened: %d %v", count, err)
+	}
+	var windows []struct{ Version int64 }
+	data := call(1, "STUDENT", "GET", path+"?term_id=1", "", 200)
+	if err := json.Unmarshal([]byte(data), &windows); err != nil || len(windows) != 1 || windows[0].Version != 5 {
+		t.Fatal(data, err)
+	}
+	if _, err := admin.Exec(ctx, "UPDATE registration.users SET cohort_year=2025 WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	if rows := call(2, "STUDENT", "GET", path, "", 200); rows != "[]" {
+		t.Fatal(rows)
+	}
+	call(1, "STUDENT", "PUT", path, "{}", 403)
+	call(3, "LECTURER", "GET", path, "", 403)
+	checkEventContracts(t, ctx, admin, "registration")
+}

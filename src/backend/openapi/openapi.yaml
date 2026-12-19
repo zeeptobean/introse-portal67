@@ -758,20 +758,36 @@ paths:
         "503": { description: Live seat availability is temporarily unavailable. }
 
   /api/registration/windows:
+    get:
+      operationId: listRegistrationWindows
+      tags: [registration]
+      x-service: registration
+      x-roles: [ACADEMIC_STAFF, STUDENT]
+      summary: List windows, restricted to the signed-in student's track and cohort for students
+      parameters:
+        - { name: term_id, in: query, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Matching windows
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/RegistrationWindow" } }
     put:
       tags: [registration]
       x-service: registration
       x-roles: [ACADEMIC_STAFF]
       operationId: setRegistrationWindow
       summary: Set the registration and drop window for a term, track and cohort
+      description: Create with version zero or omitted. Updates require the current version. Only open windows can be suspended. Close before rescheduling. Reopen with OPEN.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/RegistrationWindow" }
       responses:
+        "409": { description: Stale version or invalid window transition. }
         "200":
-          description: Saved window.
+          description: Saved window including the next version.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RegistrationWindow" }
@@ -2393,6 +2409,7 @@ components:
       additionalProperties: false
       required: [term_id, program_track, cohort_year, opens_at, closes_at, drop_deadline, status]
       properties:
+        version: { type: integer, minimum: 0 }
         term_id: { $ref: "#/components/schemas/Id" }
         program_track: { enum: [STANDARD, PROJECT_BASED] }
         cohort_year: { type: integer, minimum: 2000, maximum: 2100 }

@@ -135,6 +135,7 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 	r.protected("GET /api/registration/me/timetable", h.Timetable, auth.RoleStudent)
 	r.protected("GET /api/registration/me/exams", h.Exams, auth.RoleStudent)
 	r.protected("GET /api/registration/sections/{id}/eligibility", h.PreviewRegistration, auth.RoleStudent)
+	r.protected("GET /api/registration/windows", h.RegistrationWindows, auth.RoleAcademicStaff, auth.RoleStudent)
 	r.protected("PUT /api/registration/windows", h.SetRegistrationWindow, auth.RoleAcademicStaff)
 	r.protected("POST /api/registration/sections/{id}/petition", h.SubmitPetition, auth.RoleStudent)
 	r.protected("GET /api/registration/petitions/mine", h.ListPetitions, auth.RoleStudent)

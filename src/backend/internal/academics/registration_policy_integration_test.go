@@ -68,7 +68,7 @@ func TestScopedRegistrationPolicy(t *testing.T) {
 	now := time.Now().Add(time.Minute)
 	svc.now = func() time.Time { return now }
 	for _, track := range []string{"STANDARD", "PROJECT_BASED"} {
-		if err := store.setRegistrationWindow(ctx, RegistrationWindow{
+		if err := store.setRegistrationWindow(ctx, reviewer, RegistrationWindow{
 			TermID: termID, Track: track, Cohort: 2024, OpensAt: now.Add(-time.Hour),
 			ClosesAt: now.Add(time.Hour), DropDeadline: now.Add(30 * time.Minute), Status: "OPEN",
 		}); err != nil {
