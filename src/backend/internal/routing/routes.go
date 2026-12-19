@@ -43,6 +43,7 @@ var Routes = map[string][]string{
 		"POST /api/registration/planner/save", "GET /api/registration/planner/mine",
 	},
 	Affairs: {
+		"GET /api/affairs/announcements", "POST /api/affairs/announcements",
 		"GET /api/affairs/me/tuition", "GET /api/affairs/tuition/mine", "GET /api/affairs/staff/students/{id}/tuition", "POST /api/affairs/staff/charges",
 		"POST /api/affairs/staff/payments", "GET /api/affairs/staff/payments/{id}", "PATCH /api/affairs/staff/payments/{id}",
 		"POST /api/affairs/requests", "GET /api/affairs/requests", "GET /api/affairs/requests/mine", "GET /api/affairs/requests/queue",

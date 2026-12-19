@@ -107,3 +107,31 @@ func assertRecipients(t *testing.T, ctx context.Context, admin *pgxpool.Pool, ds
 		t.Fatalf("%s: recipients %v, want %v: %v", kind, got, want, err)
 	}
 }
+
+func TestAnnouncementAudience(t *testing.T) {
+	ctx, admin, dsn := serviceTestDB(t)
+	call := domainRequest(t, ctx, dsn, routing.Affairs)
+	const path = "/api/affairs/announcements"
+	if _, err := admin.Exec(ctx, `UPDATE academic.students SET program_id=2 WHERE id=2`); err != nil {
+		t.Fatal(err)
+	}
+	call(1, "STUDENT", "POST", path, "{}", 403)
+	call(6, "ACADEMIC_STAFF", "POST", path, "{}", 403)
+	for _, target := range []string{`"GLOBAL","faculty_id":"1"`, `"FACULTY"`, `"PROGRAM","program_id":"9999"`, `"PROGRAM","program_id":"1","faculty_id":"1"`} {
+		call(5, "AFFAIRS_STAFF", "POST", path, `{"title":"Invalid","body_markdown":"x","audience_type":`+target+"}", 400)
+	}
+	call(5, "AFFAIRS_STAFF", "POST", path, `{"title":"Empty","body_markdown":"  ","audience_type":"GLOBAL"}`, 400)
+	for _, target := range []string{`"GLOBAL"`, `"FACULTY","faculty_id":"1"`, `"PROGRAM","program_id":"1"`} {
+		call(5, "AFFAIRS_STAFF", "POST", path, `{"title":"News","body_markdown":"**hello**","audience_type":`+target+"}", 201)
+	}
+	for _, tc := range []struct {
+		id   int64
+		role string
+		n    int
+	}{{1, "STUDENT", 3}, {2, "STUDENT", 2}, {3, "LECTURER", 2}, {5, "AFFAIRS_STAFF", 3}, {6, "ACADEMIC_STAFF", 1}} {
+		got := call(tc.id, tc.role, "GET", path+"?program_id=1", "", 200)
+		if strings.Count(got, "**hello**") != tc.n || strings.Contains(got, "Invalid") || tc.n < 3 && strings.Contains(got, "PROGRAM") {
+			t.Fatal(tc, got)
+		}
+	}
+}

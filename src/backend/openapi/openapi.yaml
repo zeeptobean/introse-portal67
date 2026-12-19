@@ -1554,6 +1554,36 @@ paths:
         "404": { description: "Term, grade appeal or eligible component not found." }
         "409": { description: An appeal is already open or its state has changed. }
 
+  /api/affairs/announcements:
+    get:
+      tags: [affairs]
+      operationId: listAnnouncements
+      summary: Global, current membership and own announcements, newest first
+      responses:
+        '200':
+          description: Markdown source. Sanitize before rendering.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Announcement' }
+    post:
+      tags: [affairs]
+      operationId: publishAnnouncement
+      summary: Publish a confirmed announcement (AFFAIRS_STAFF)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnnouncementContent' }
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Announcement' }
+        '400': { description: Invalid content or audience }
+        '403': { description: Affairs staff only }
   /api/affairs/me/tuition:
     get:
       tags: [affairs]
@@ -2077,6 +2107,25 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    AnnouncementContent:
+      type: object
+      required: [title, body_markdown, audience_type]
+      description: GLOBAL has no target. PROGRAM requires only program_id and FACULTY only faculty_id.
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        body_markdown: { type: string, minLength: 1 }
+        audience_type: { enum: [GLOBAL, PROGRAM, FACULTY] }
+        program_id: { $ref: '#/components/schemas/Id' }
+        faculty_id: { $ref: '#/components/schemas/Id' }
+    Announcement:
+      allOf:
+        - { $ref: '#/components/schemas/AnnouncementContent' }
+        - type: object
+          required: [id, author_id, published_at]
+          properties:
+            id: { type: string, format: uuid }
+            author_id: { $ref: '#/components/schemas/Id' }
+            published_at: { type: string, format: date-time }
     # ---------------------------------------------------------------- shared
 
     Id:

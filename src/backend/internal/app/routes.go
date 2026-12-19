@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/academics"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/announcement"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/documents"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
@@ -146,6 +147,9 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 }
 
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
+	board := announcement.Handler{Pool: pool}
+	r.protected("GET /api/affairs/announcements", board.Feed)
+	r.protected("POST /api/affairs/announcements", board.Publish, auth.RoleAffairsStaff)
 	fees := tuition.NewHandler(tuition.NewService(tuition.NewStore(pool)))
 	r.protected("GET /api/affairs/me/tuition", fees.Summary, auth.RoleStudent)
 	r.protected("GET /api/affairs/tuition/mine", fees.Summary, auth.RoleStudent)
