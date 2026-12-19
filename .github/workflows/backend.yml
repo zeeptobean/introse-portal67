@@ -43,7 +43,7 @@ jobs:
           cache-dependency-path: src/backend/go.sum
       - name: Run tests with race detector and coverage
         working-directory: src/backend
-        run: go test -mod=readonly -race -coverprofile=coverage.out -coverpkg=./internal/auth,./internal/academics,./internal/documents,./internal/gateway,./internal/service ./...
+        run: go test -mod=readonly -count=1 -race -coverprofile=coverage.out -coverpkg=./internal/auth,./internal/academics,./internal/documents,./internal/gateway,./internal/service ./...
       - name: Enforce >= 70% core domain statement coverage (NFR-13)
         working-directory: src/backend
         run: |
