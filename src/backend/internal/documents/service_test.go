@@ -13,23 +13,26 @@ import (
 )
 
 func TestDocumentModelHelpers(t *testing.T) {
-	for _, rt := range []RequestType{TypeEnrollmentConfirmation, TypeTranscript, TypeOther} {
+	if len(RequestTypes) != 14 {
+		t.Fatalf("len(RequestTypes) = %d, want the 14 PA3 types", len(RequestTypes))
+	}
+	for _, rt := range []RequestType{TypeEnrollmentVerification, TypeOfficialTranscript, TypeMilitaryPostponement, TypeTuitionExtension, TypeOther} {
 		if !rt.valid() {
 			t.Errorf("%q.valid() = false, want true", rt)
 		}
 	}
-	for _, rt := range []RequestType{"", "certificate", "TRANSCRIPT"} {
+	for _, rt := range []RequestType{"", "INVALID_TYPE", "transcript", "official_transcript"} {
 		if rt.valid() {
 			t.Errorf("%q.valid() = true, want false", rt)
 		}
 	}
 
-	for _, st := range []Status{StatusPending, StatusApproved, StatusRejected} {
+	for _, st := range []Status{StatusSubmitted, StatusUnderReview, StatusRequiresInformation, StatusApproved, StatusRejected, StatusCompleted} {
 		if !st.valid() {
 			t.Errorf("%q.valid() = false, want true", st)
 		}
 	}
-	for _, st := range []Status{"", "draft", "APPROVED"} {
+	for _, st := range []Status{"", "pending", "approved", "CANCELLED"} {
 		if st.valid() {
 			t.Errorf("%q.valid() = true, want false", st)
 		}
@@ -37,6 +40,38 @@ func TestDocumentModelHelpers(t *testing.T) {
 
 	if got := (&ValidationError{Message: "invalid input"}).Error(); got != "invalid input" {
 		t.Errorf("ValidationError.Error() = %q, want %q", got, "invalid input")
+	}
+}
+
+func TestStaffTransitionsFollowSM03(t *testing.T) {
+	allowed := map[[2]Status]bool{
+		{StatusSubmitted, StatusUnderReview}:           true,
+		{StatusUnderReview, StatusRequiresInformation}: true,
+		{StatusUnderReview, StatusApproved}:            true,
+		{StatusUnderReview, StatusRejected}:            true,
+		{StatusApproved, StatusCompleted}:              true,
+	}
+	all := []Status{StatusSubmitted, StatusUnderReview, StatusRequiresInformation, StatusApproved, StatusRejected, StatusCompleted}
+	for _, from := range all {
+		for _, to := range all {
+			got := false
+			for _, next := range staffTransitions[from] {
+				got = got || next == to
+			}
+			if got != allowed[[2]Status{from, to}] {
+				t.Errorf("staff %s -> %s allowed = %v, want %v", from, to, got, !got)
+			}
+		}
+	}
+	for _, s := range []Status{StatusRequiresInformation, StatusApproved, StatusRejected} {
+		if !needsReason(s) {
+			t.Errorf("needsReason(%s) = false, want true", s)
+		}
+	}
+	for _, s := range []Status{StatusSubmitted, StatusUnderReview, StatusCompleted} {
+		if needsReason(s) {
+			t.Errorf("needsReason(%s) = true, want false", s)
+		}
 	}
 }
 
@@ -48,10 +83,10 @@ func TestSubmitValidation(t *testing.T) {
 		name  string
 		input SubmitInput
 	}{
-		{"invalid request type", SubmitInput{RequestType: RequestType("certificate"), Purpose: "Scholarship"}},
+		{"invalid request type", SubmitInput{RequestType: RequestType("INVALID_TYPE"), Purpose: "Scholarship"}},
 		{"empty request type", SubmitInput{RequestType: RequestType(""), Purpose: "Scholarship"}},
-		{"empty purpose", SubmitInput{RequestType: TypeTranscript, Purpose: ""}},
-		{"whitespace purpose", SubmitInput{RequestType: TypeEnrollmentConfirmation, Purpose: " \t\n  "}},
+		{"empty purpose", SubmitInput{RequestType: TypeOfficialTranscript, Purpose: ""}},
+		{"whitespace purpose", SubmitInput{RequestType: TypeEnrollmentVerification, Purpose: " \t\n  "}},
 		{"purpose exceeds 1000 unicode runes", SubmitInput{RequestType: TypeOther, Purpose: strings.Repeat("á", maxTextLength+1)}},
 	}
 
@@ -64,6 +99,10 @@ func TestSubmitValidation(t *testing.T) {
 			}
 		})
 	}
+	if _, err := svc.Submit(t.Context(), auth.User{ID: 5, Role: auth.RoleAffairsStaff},
+		SubmitInput{RequestType: TypeOther, Purpose: "x"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("staff Submit() error = %v, want ErrForbidden", err)
+	}
 
 	// Exactly 1000 multi-byte runes (2000 bytes) must be accepted by rune validation.
 	if err := validateText("purpose", strings.Repeat("á", maxTextLength)); err != nil {
@@ -71,32 +110,28 @@ func TestSubmitValidation(t *testing.T) {
 	}
 }
 
-func TestListValidationAndAccess(t *testing.T) {
+func TestListsCheckTheRole(t *testing.T) {
 	svc := NewService(nil)
 	student := auth.User{ID: 1, Role: auth.RoleStudent}
+	staff := auth.User{ID: 5, Role: auth.RoleAffairsStaff}
 	lecturer := auth.User{ID: 3, Role: auth.RoleLecturer}
-	unknown := auth.User{ID: 9, Role: auth.Role("guest")}
 
 	badStatus := Status("cancelled")
-	if _, err := svc.List(t.Context(), student, &badStatus); !errors.As(err, new(*ValidationError)) {
+	if _, err := svc.List(t.Context(), staff, &badStatus); !errors.As(err, new(*ValidationError)) {
 		t.Fatalf("List(invalid status) error = %v, want *ValidationError", err)
 	}
-
-	pending := StatusPending
-	for _, tc := range []struct {
-		name   string
-		viewer auth.User
-		status *Status
-	}{
-		{"lecturer nil status", lecturer, nil},
-		{"lecturer valid status", lecturer, &pending},
-		{"unknown role", unknown, nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := svc.List(t.Context(), tc.viewer, tc.status); !errors.Is(err, ErrForbidden) {
-				t.Fatalf("List() error = %v, want ErrForbidden", err)
-			}
-		})
+	for _, viewer := range []auth.User{student, lecturer} {
+		if _, err := svc.List(t.Context(), viewer, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("List(role=%s) error = %v, want ErrForbidden", viewer.Role, err)
+		}
+		if _, err := svc.Queue(t.Context(), viewer); !errors.Is(err, ErrForbidden) {
+			t.Errorf("Queue(role=%s) error = %v, want ErrForbidden", viewer.Role, err)
+		}
+	}
+	for _, viewer := range []auth.User{staff, lecturer} {
+		if _, err := svc.Mine(t.Context(), viewer); !errors.Is(err, ErrForbidden) {
+			t.Errorf("Mine(role=%s) error = %v, want ErrForbidden", viewer.Role, err)
+		}
 	}
 }
 
@@ -114,9 +149,9 @@ func TestGetAccess(t *testing.T) {
 	}
 }
 
-func TestDecideValidationAndAccess(t *testing.T) {
+func TestReviewValidationAndAccess(t *testing.T) {
 	svc := NewService(nil)
-	validInput := DecisionInput{Status: StatusApproved, Comment: "Ready for pickup"}
+	validInput := ReviewInput{Status: StatusApproved, Version: 2, Reason: "Verified and ready for pickup."}
 
 	for _, actor := range []auth.User{
 		{ID: 1, Role: auth.RoleStudent},
@@ -124,8 +159,8 @@ func TestDecideValidationAndAccess(t *testing.T) {
 		{ID: 9, Role: auth.Role("")},
 	} {
 		t.Run("forbidden/"+string(actor.Role), func(t *testing.T) {
-			if _, err := svc.Decide(t.Context(), actor, 1, validInput); !errors.Is(err, ErrForbidden) {
-				t.Fatalf("Decide(role=%q) error = %v, want ErrForbidden", actor.Role, err)
+			if _, err := svc.Review(t.Context(), actor, 1, validInput); !errors.Is(err, ErrForbidden) {
+				t.Fatalf("Review(role=%q) error = %v, want ErrForbidden", actor.Role, err)
 			}
 		})
 	}
@@ -133,28 +168,38 @@ func TestDecideValidationAndAccess(t *testing.T) {
 	staff := auth.User{ID: 5, Role: auth.RoleAffairsStaff}
 	tests := []struct {
 		name  string
-		input DecisionInput
+		input ReviewInput
 	}{
-		{"pending status", DecisionInput{Status: StatusPending, Comment: "Not allowed"}},
-		{"unknown status", DecisionInput{Status: Status("unknown"), Comment: "Not allowed"}},
-		{"empty status", DecisionInput{Status: Status(""), Comment: "Not allowed"}},
-		{"empty comment", DecisionInput{Status: StatusApproved, Comment: ""}},
-		{"whitespace comment", DecisionInput{Status: StatusRejected, Comment: " \t\n "}},
-		{"comment exceeds 1000 unicode runes", DecisionInput{Status: StatusApproved, Comment: strings.Repeat("ệ", maxTextLength+1)}},
+		{"old status name", ReviewInput{Status: Status("approved"), Version: 2, Reason: "ok"}},
+		{"empty status", ReviewInput{Status: Status(""), Version: 2, Reason: "ok"}},
+		{"missing version", ReviewInput{Status: StatusApproved, Reason: "ok"}},
+		{"empty reason", ReviewInput{Status: StatusApproved, Version: 2, Reason: ""}},
+		{"whitespace reason", ReviewInput{Status: StatusRejected, Version: 2, Reason: " \t\n "}},
+		{"question without reason", ReviewInput{Status: StatusRequiresInformation, Version: 2}},
+		{"reason exceeds 1000 unicode runes", ReviewInput{Status: StatusApproved, Version: 2, Reason: strings.Repeat("ệ", maxTextLength+1)}},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := svc.Decide(t.Context(), staff, 1, tt.input)
+			_, err := svc.Review(t.Context(), staff, 1, tt.input)
 			var vErr *ValidationError
 			if !errors.As(err, &vErr) {
-				t.Fatalf("Decide() error = %v, want *ValidationError", err)
+				t.Fatalf("Review() error = %v, want *ValidationError", err)
 			}
 		})
 	}
+}
 
-	if err := validateText("comment", strings.Repeat("ệ", maxTextLength)); err != nil {
-		t.Fatalf("validateText(1000 multi-byte runes) = %v, want nil", err)
+func TestReviseValidationAndAccess(t *testing.T) {
+	svc := NewService(nil)
+	if _, err := svc.Revise(t.Context(), auth.User{ID: 5, Role: auth.RoleAffairsStaff}, 1,
+		ReviseInput{Purpose: "More detail", Version: 3}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("staff Revise() error = %v, want ErrForbidden", err)
+	}
+	student := auth.User{ID: 1, Role: auth.RoleStudent}
+	for _, in := range []ReviseInput{{Purpose: " ", Version: 3}, {Purpose: "More detail"}} {
+		if _, err := svc.Revise(t.Context(), student, 1, in); !errors.As(err, new(*ValidationError)) {
+			t.Errorf("Revise(%+v) error = %v, want *ValidationError", in, err)
+		}
 	}
 }
 
@@ -170,60 +215,64 @@ func TestDocumentHandlerValidationAndErrorMapping(t *testing.T) {
 	}
 
 	t.Run("Submit bad JSON and validation error", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodPost, "/api/affairs/document-requests", bytes.NewBufferString("{bad"))
+		r := httptest.NewRequest(http.MethodPost, "/api/affairs/requests", bytes.NewBufferString("{bad"))
 		if w := serveAs(auth.RoleStudent, 1, h.Submit, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Submit bad JSON status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodPost, "/api/affairs/document-requests", bytes.NewBufferString(`{"request_type":"bad","purpose":"ok"}`))
+		r = httptest.NewRequest(http.MethodPost, "/api/affairs/requests", bytes.NewBufferString(`{"request_type_code":"INVALID_TYPE","purpose":"ok"}`))
 		if w := serveAs(auth.RoleStudent, 1, h.Submit, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Submit validation status = %d, want 400", w.Code)
 		}
 	})
 
-	t.Run("List invalid status and forbidden lecturer", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests?status=bad", nil)
-		if w := serveAs(auth.RoleStudent, 1, h.List, r); w.Code != http.StatusBadRequest {
+	t.Run("List invalid status and forbidden roles", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodGet, "/api/affairs/requests?status=bad", nil)
+		if w := serveAs(auth.RoleAffairsStaff, 5, h.List, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("List invalid status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests", nil)
-		if w := serveAs(auth.RoleLecturer, 3, h.List, r); w.Code != http.StatusForbidden {
-			t.Fatalf("List lecturer status = %d, want 403", w.Code)
+		r = httptest.NewRequest(http.MethodGet, "/api/affairs/requests/queue", nil)
+		if w := serveAs(auth.RoleStudent, 1, h.Queue, r); w.Code != http.StatusForbidden {
+			t.Fatalf("Queue student status = %d, want 403", w.Code)
+		}
+		r = httptest.NewRequest(http.MethodGet, "/api/affairs/requests/mine", nil)
+		if w := serveAs(auth.RoleLecturer, 3, h.Mine, r); w.Code != http.StatusForbidden {
+			t.Fatalf("Mine lecturer status = %d, want 403", w.Code)
 		}
 	})
 
 	t.Run("Get invalid ID and forbidden lecturer", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests/abc", nil)
+		r := httptest.NewRequest(http.MethodGet, "/api/affairs/requests/abc", nil)
 		r.SetPathValue("id", "abc")
 		if w := serveAs(auth.RoleStudent, 1, h.Get, r); w.Code != http.StatusBadRequest {
 			t.Fatalf("Get bad id status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests/1", nil)
+		r = httptest.NewRequest(http.MethodGet, "/api/affairs/requests/1", nil)
 		r.SetPathValue("id", "1")
 		if w := serveAs(auth.RoleLecturer, 3, h.Get, r); w.Code != http.StatusForbidden {
 			t.Fatalf("Get lecturer status = %d, want 403", w.Code)
 		}
 	})
 
-	t.Run("Decide invalid ID, JSON, role, and validation", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/0", bytes.NewBufferString(`{}`))
+	t.Run("Review invalid ID, JSON, role, and validation", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodPatch, "/api/affairs/requests/0", bytes.NewBufferString(`{}`))
 		r.SetPathValue("id", "0")
-		if w := serveAs(auth.RoleAffairsStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
-			t.Fatalf("Decide bad id status = %d, want 400", w.Code)
+		if w := serveAs(auth.RoleAffairsStaff, 5, h.Review, r); w.Code != http.StatusBadRequest {
+			t.Fatalf("Review bad id status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString("{bad"))
+		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/requests/1", bytes.NewBufferString("{bad"))
 		r.SetPathValue("id", "1")
-		if w := serveAs(auth.RoleAffairsStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
-			t.Fatalf("Decide bad JSON status = %d, want 400", w.Code)
+		if w := serveAs(auth.RoleAffairsStaff, 5, h.Review, r); w.Code != http.StatusBadRequest {
+			t.Fatalf("Review bad JSON status = %d, want 400", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString(`{"status":"approved","comment":"ok"}`))
+		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/requests/1", bytes.NewBufferString(`{"status":"APPROVED","version":2,"reason":"ok"}`))
 		r.SetPathValue("id", "1")
-		if w := serveAs(auth.RoleStudent, 1, h.Decide, r); w.Code != http.StatusForbidden {
-			t.Fatalf("Decide non-staff status = %d, want 403", w.Code)
+		if w := serveAs(auth.RoleStudent, 1, h.Review, r); w.Code != http.StatusForbidden {
+			t.Fatalf("Review non-staff status = %d, want 403", w.Code)
 		}
-		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/document-requests/1", bytes.NewBufferString(`{"status":"pending","comment":"ok"}`))
+		r = httptest.NewRequest(http.MethodPatch, "/api/affairs/requests/1", bytes.NewBufferString(`{"status":"APPROVED","version":2,"reason":" "}`))
 		r.SetPathValue("id", "1")
-		if w := serveAs(auth.RoleAffairsStaff, 5, h.Decide, r); w.Code != http.StatusBadRequest {
-			t.Fatalf("Decide validation status = %d, want 400", w.Code)
+		if w := serveAs(auth.RoleAffairsStaff, 5, h.Review, r); w.Code != http.StatusBadRequest {
+			t.Fatalf("Review empty reason status = %d, want 400", w.Code)
 		}
 	})
 
@@ -234,12 +283,12 @@ func TestDocumentHandlerValidationAndErrorMapping(t *testing.T) {
 		}{
 			{&ValidationError{Message: "bad"}, http.StatusBadRequest},
 			{ErrRequestNotFound, http.StatusNotFound},
-			{ErrAlreadyDecided, http.StatusConflict},
+			{&ConflictError{Message: "stale", Current: StatusApproved, Version: 3}, http.StatusConflict},
 			{ErrForbidden, http.StatusForbidden},
 			{errors.New("unexpected"), http.StatusInternalServerError},
 		} {
 			w := httptest.NewRecorder()
-			r := httptest.NewRequest(http.MethodGet, "/api/affairs/document-requests", nil)
+			r := httptest.NewRequest(http.MethodGet, "/api/affairs/requests", nil)
 			h.fail(w, r, "test", tc.err)
 			if w.Code != tc.want {
 				t.Errorf("fail(%v) status = %d, want %d", tc.err, w.Code, tc.want)

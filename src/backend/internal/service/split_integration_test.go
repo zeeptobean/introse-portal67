@@ -129,10 +129,11 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	}
 	t.Cleanup(registration.Close)
 	api := academics.NewService(academics.NewRegistrationStore(registration))
-	enrollment, err := api.Register(ctx, 1, 9)
-	if err != nil {
-		t.Fatal(err)
+	op, err := api.Register(ctx, 1, 9, "split-1")
+	if err != nil || op.Enrollment == nil {
+		t.Fatalf("registration = %+v, err = %v", op, err)
 	}
+	enrollment := op.Enrollment
 	applyRoster := func(kind string) {
 		t.Helper()
 		event := loadEvent(t, ctx, pool, "registration", kind)
@@ -167,7 +168,7 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Delay the grade event in transit, then deliver cancellation to grades.
-	if _, err := api.Cancel(ctx, 1, enrollment.ID); err != nil {
+	if _, err := api.Drop(ctx, 1, 9); err != nil {
 		t.Fatal(err)
 	}
 	applyRoster("registration.enrollment.cancelled")
@@ -197,12 +198,10 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		FROM generate_series(100, 111) id`); err != nil {
 		t.Fatal(err)
 	}
-	first, err := api.Register(ctx, 100, 9)
-	if err != nil {
+	if _, err := api.Register(ctx, 100, 9, "split-100"); err != nil {
 		t.Fatal(err)
 	}
-	second, err := api.Register(ctx, 101, 9)
-	if err != nil {
+	if _, err := api.Register(ctx, 101, 9, "split-101"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, "UPDATE academic.sections SET capacity = 1 WHERE id = 9"); err != nil {
@@ -214,10 +213,10 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := api.Register(ctx, 102, 9); !errors.Is(err, academics.ErrSectionFull) {
+	if _, err := api.Register(ctx, 102, 9, "split-102"); !errors.Is(err, academics.ErrSectionFull) {
 		t.Fatalf("registration during capacity reduction = %v, want ErrSectionFull", err)
 	}
-	if _, err := api.Cancel(ctx, 100, first.ID); err != nil {
+	if _, err := api.Drop(ctx, 100, 9); err != nil {
 		t.Fatal(err)
 	}
 	var capacity int
@@ -226,7 +225,7 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		capacity != 1 || pending != nil {
 		t.Fatalf("capacity after cancellation = %d pending = %v err = %v", capacity, pending, err)
 	}
-	if _, err := api.Cancel(ctx, 101, second.ID); err != nil {
+	if _, err := api.Drop(ctx, 101, 9); err != nil {
 		t.Fatal(err)
 	}
 	type registrationResult struct {
@@ -239,7 +238,11 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	for student := int64(100); student <= 111; student++ {
 		go func() {
 			<-start
-			enrollment, err := api.Register(ctx, student, 9)
+			op, err := api.Register(ctx, student, 9, "split-race")
+			var enrollment academics.Enrollment
+			if op.Enrollment != nil {
+				enrollment = *op.Enrollment
+			}
 			completed <- registrationResult{student, enrollment, err}
 		}()
 	}
@@ -275,7 +278,7 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := api.Cancel(ctx, winner.student, winner.enrollment.ID); !errors.Is(err, academics.ErrAlreadyGraded) {
+	if _, err := api.Drop(ctx, winner.student, 9); !errors.Is(err, academics.ErrAlreadyGraded) {
 		t.Fatalf("cancelling a projected graded enrollment = %v, want ErrAlreadyGraded", err)
 	}
 	if err := Republish(ctx, gradesPool, routing.Grades); err != nil {
@@ -290,10 +293,13 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		UPDATE academic.exams SET label = label || ' revised' WHERE id = (SELECT min(id) FROM academic.exams);
 		WITH request AS (
 			INSERT INTO affairs.document_requests (student_id, request_type, purpose)
-			VALUES (1, 'transcript', 'Contract check') RETURNING id
+			VALUES (1, 'OFFICIAL_TRANSCRIPT', 'Contract check') RETURNING id
+		), submitted AS (
+			INSERT INTO affairs.document_request_events (document_request_id, actor_id, to_status)
+			SELECT id, 1, 'SUBMITTED' FROM request
 		)
-		INSERT INTO affairs.document_request_events (document_request_id, actor_id, to_status)
-		SELECT id, 1, 'pending' FROM request;
+		INSERT INTO affairs.document_request_events (document_request_id, actor_id, from_status, to_status)
+		SELECT id, 5, 'SUBMITTED', 'UNDER_REVIEW' FROM request;
 		INSERT INTO affairs.tuition_charges (student_id, term_id, description, amount_vnd, created_by)
 		VALUES (1, 1, 'Contract fixture', 10000, 5);
 		WITH payment AS (
@@ -308,6 +314,12 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 }
 
 func serviceTestDB(t *testing.T) (context.Context, *pgxpool.Pool, string) {
+	t.Helper()
+	return serviceTestDBFrom(t, "../../db")
+}
+
+// serviceTestDBFrom creates a database migrated with the migrations in dir.
+func serviceTestDBFrom(t *testing.T, dir string) (context.Context, *pgxpool.Pool, string) {
 	t.Helper()
 	raw := os.Getenv("PORTAL67_SPLIT_TEST_ADMIN_URL")
 	if raw == "" {
@@ -339,7 +351,7 @@ func serviceTestDB(t *testing.T) (context.Context, *pgxpool.Pool, string) {
 	dsn.Path = "/" + name
 	gradesDSN := *dsn
 	gradesDSN.User = url.UserPassword("portal67_grades", testGradesPassword)
-	if err := Migrate(ctx, dsn.String(), "../../db", true, map[string]string{routing.Grades: gradesDSN.String()}); err != nil {
+	if err := Migrate(ctx, dsn.String(), dir, true, map[string]string{routing.Grades: gradesDSN.String()}); err != nil {
 		t.Fatal(err)
 	}
 	pool, err := pgxpool.New(ctx, dsn.String())

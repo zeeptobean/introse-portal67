@@ -22,7 +22,8 @@ func Republish(ctx context.Context, pool *pgxpool.Pool, name string) error {
 			"SELECT academic.emit_catalog('term', to_jsonb(t)) FROM terms t ORDER BY id",
 			"SELECT academic.emit_catalog('course', to_jsonb(c)) FROM courses c ORDER BY id",
 			"SELECT academic.emit_catalog('section', to_jsonb(s)) FROM sections s ORDER BY id",
-			"SELECT academic.emit_catalog('meeting', to_jsonb(m)) FROM class_meetings m ORDER BY id",
+			"SELECT academic.emit_catalog('classroom', to_jsonb(r)) FROM classrooms r ORDER BY id",
+			"SELECT academic.emit_catalog('schedule', to_jsonb(m)) FROM section_schedules m ORDER BY id",
 			"SELECT academic.emit_catalog('exam', to_jsonb(e)) FROM exams e ORDER BY id",
 		}
 	case routing.Grades:

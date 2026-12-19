@@ -94,7 +94,7 @@ func scanSection(row pgx.CollectableRow) (Section, error) {
 	return sec, nil
 }
 
-// listSections returns sections matching the filter with their meetings.
+// listSections returns sections matching the filter with their schedules.
 // lecturerID restricts the list to the sections a lecturer is assigned to when
 // non-zero.
 func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, lecturerID int64) ([]Section, error) {
@@ -125,13 +125,13 @@ func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, le
 	if err != nil {
 		return nil, fmt.Errorf("list sections: %w", err)
 	}
-	if err := s.attachMeetings(ctx, sections); err != nil {
+	if err := s.attachSchedules(ctx, sections); err != nil {
 		return nil, err
 	}
 	return sections, nil
 }
 
-func (s *Store) attachMeetings(ctx context.Context, sections []Section) error {
+func (s *Store) attachSchedules(ctx context.Context, sections []Section) error {
 	if len(sections) == 0 {
 		return nil
 	}
@@ -140,30 +140,41 @@ func (s *Store) attachMeetings(ctx context.Context, sections []Section) error {
 		ids[i] = sec.ID
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT section_id, id, weekday, to_char(starts_at, 'HH24:MI'), to_char(ends_at, 'HH24:MI'), room
-		FROM class_meetings
-		WHERE section_id = ANY($1)
-		ORDER BY weekday, starts_at`, ids)
+		SELECT m.section_id, `+scheduleColumns+`
+		FROM section_schedules m
+		JOIN classrooms r ON r.id = m.classroom_id
+		WHERE m.section_id = ANY($1)
+		ORDER BY m.day_of_week, m.start_period, m.id`, ids)
 	if err != nil {
-		return fmt.Errorf("list meetings: %w", err)
+		return fmt.Errorf("list schedules: %w", err)
 	}
-	bySection := make(map[int64][]Meeting)
+	bySection := make(map[int64][]Schedule)
 	var sectionID int64
-	var m Meeting
-	_, err = pgx.ForEachRow(rows, []any{&sectionID, &m.ID, &m.Weekday, &m.StartsAt, &m.EndsAt, &m.Room}, func() error {
+	var m Schedule
+	_, err = pgx.ForEachRow(rows, append([]any{&sectionID}, scheduleDest(&m)...), func() error {
 		bySection[sectionID] = append(bySection[sectionID], m)
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("list meetings: %w", err)
+		return fmt.Errorf("list schedules: %w", err)
 	}
 	for i := range sections {
-		sections[i].Meetings = bySection[sections[i].ID]
-		if sections[i].Meetings == nil {
-			sections[i].Meetings = []Meeting{}
+		sections[i].Schedules = bySection[sections[i].ID]
+		if sections[i].Schedules == nil {
+			sections[i].Schedules = []Schedule{}
 		}
 	}
 	return nil
+}
+
+// scheduleColumns selects a schedule m with its classroom r, in the order of
+// scheduleDest.
+const scheduleColumns = `m.id, m.session_type, m.day_of_week, m.start_period, m.end_period,
+	r.id, r.room_code, r.building, r.campus`
+
+func scheduleDest(m *Schedule) []any {
+	return []any{&m.ID, &m.SessionType, &m.DayOfWeek, &m.StartPeriod, &m.EndPeriod,
+		&m.Classroom.ID, &m.Classroom.RoomCode, &m.Classroom.Building, &m.Classroom.Campus}
 }
 
 // lockUser locks the user's row so that one student's registration changes
@@ -188,17 +199,26 @@ type lockedSection struct {
 // lockSection locks the section row. Seat counting must happen while the lock
 // is held so concurrent registrations cannot exceed the capacity.
 func (s *Store) lockSection(ctx context.Context, tx pgx.Tx, id int64) (lockedSection, error) {
+	return s.readSection(ctx, tx, id, true)
+}
+
+// readSection reads the section, holding its row lock when lock is set.
+func (s *Store) readSection(ctx context.Context, tx pgx.Tx, id int64, lock bool) (lockedSection, error) {
 	var sec lockedSection
 	query := `
 		SELECT s.course_id, s.term_id, s.lecturer_id, s.capacity, t.registration_opens_at, t.registration_closes_at
 		FROM sections s JOIN terms t ON t.id = s.term_id
-		WHERE s.id = $1
-		FOR UPDATE OF s`
+		WHERE s.id = $1`
 	if s.useSeatProjection {
 		query = `
 			SELECT s.course_id, s.term_id, s.lecturer_id, seats.capacity, t.registration_opens_at, t.registration_closes_at
 			FROM section_seats seats JOIN sections s ON s.id = seats.section_id JOIN terms t ON t.id = s.term_id
-			WHERE seats.section_id = $1 FOR UPDATE OF seats`
+			WHERE seats.section_id = $1`
+	}
+	if lock && s.useSeatProjection {
+		query += " FOR UPDATE OF seats"
+	} else if lock {
+		query += " FOR UPDATE OF s"
 	}
 	err := tx.QueryRow(ctx, query, id).
 		Scan(&sec.CourseID, &sec.TermID, &sec.LecturerID, &sec.Capacity,
@@ -253,39 +273,39 @@ func (s *Store) countActive(ctx context.Context, tx pgx.Tx, sectionID int64) (in
 	return n, nil
 }
 
-// scheduleConflicts returns the student's active meetings that overlap any
-// meeting of the section: same weekday, overlapping times, and term date
-// ranges that share at least one occurrence of that weekday. Back-to-back
-// meetings do not clash.
+// scheduleConflicts returns the student's active schedules that overlap any
+// schedule of the section: same day, a shared period, and term date ranges
+// that share at least one occurrence of that day. Back-to-back periods do
+// not clash.
 func (s *Store) scheduleConflicts(ctx context.Context, tx pgx.Tx, studentID, sectionID int64) ([]Conflict, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT DISTINCT c.code, s.section_code, m.weekday,
-			to_char(m.starts_at, 'HH24:MI'), to_char(m.ends_at, 'HH24:MI'), m.room
-		FROM class_meetings nm
+		SELECT DISTINCT c.code, s.section_code, m.day_of_week, m.start_period, m.end_period, r.room_code
+		FROM section_schedules nm
 		JOIN sections ns ON ns.id = nm.section_id
 		JOIN terms nt ON nt.id = ns.term_id
 		JOIN enrollments e ON e.student_id = $1 AND e.status = 'enrolled'
 		JOIN sections s ON s.id = e.section_id
 		JOIN terms t ON t.id = s.term_id
 		JOIN courses c ON c.id = s.course_id
-		JOIN class_meetings m ON m.section_id = s.id
+		JOIN section_schedules m ON m.section_id = s.id
+		JOIN classrooms r ON r.id = m.classroom_id
 		WHERE nm.section_id = $2
 			AND s.id <> $2
-			AND m.weekday = nm.weekday
-			AND m.starts_at < nm.ends_at AND nm.starts_at < m.ends_at
+			AND m.day_of_week = nm.day_of_week
+			AND m.start_period <= nm.end_period AND nm.start_period <= m.end_period
 			AND EXISTS (
 				SELECT 1
 				FROM generate_series(greatest(t.starts_on, nt.starts_on)::timestamp,
 					least(t.ends_on, nt.ends_on)::timestamp, interval '1 day') AS d
-				WHERE extract(isodow FROM d) = m.weekday
+				WHERE extract(isodow FROM d) + 1 = m.day_of_week
 			)
-		ORDER BY c.code, s.section_code, m.weekday`, studentID, sectionID)
+		ORDER BY c.code, s.section_code, m.day_of_week, m.start_period`, studentID, sectionID)
 	if err != nil {
 		return nil, fmt.Errorf("check schedule conflicts: %w", err)
 	}
 	conflicts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Conflict, error) {
 		var c Conflict
-		err := row.Scan(&c.CourseCode, &c.SectionCode, &c.Weekday, &c.StartsAt, &c.EndsAt, &c.Room)
+		err := row.Scan(&c.CourseCode, &c.SectionCode, &c.DayOfWeek, &c.StartPeriod, &c.EndPeriod, &c.RoomCode)
 		return c, err
 	})
 	if err != nil {
@@ -382,22 +402,23 @@ func (s *Store) studentEnrollments(ctx context.Context, studentID int64, termID 
 
 func (s *Store) timetable(ctx context.Context, studentID int64, termID *int64) ([]TimetableEntry, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT m.id, m.weekday, to_char(m.starts_at, 'HH24:MI'), to_char(m.ends_at, 'HH24:MI'), m.room,
+		SELECT `+scheduleColumns+`,
 			e.id, s.id, s.section_code, `+termColumns+`, c.code, c.name, u.full_name
 		FROM enrollments e
 		JOIN sections s ON s.id = e.section_id
 		JOIN terms t ON t.id = s.term_id
 		JOIN courses c ON c.id = s.course_id
 		JOIN users u ON u.id = s.lecturer_id
-		JOIN class_meetings m ON m.section_id = s.id
+		JOIN section_schedules m ON m.section_id = s.id
+		JOIN classrooms r ON r.id = m.classroom_id
 		WHERE e.student_id = $1 AND e.status = 'enrolled' AND ($2::bigint IS NULL OR s.term_id = $2)
-		ORDER BY t.starts_on, m.weekday, m.starts_at, c.code`, studentID, termID)
+		ORDER BY t.starts_on, m.day_of_week, m.start_period, c.code`, studentID, termID)
 	if err != nil {
 		return nil, fmt.Errorf("list timetable: %w", err)
 	}
 	entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (TimetableEntry, error) {
 		var te TimetableEntry
-		dest := []any{&te.ID, &te.Weekday, &te.StartsAt, &te.EndsAt, &te.Room, &te.EnrollmentID, &te.SectionID, &te.SectionCode}
+		dest := append(scheduleDest(&te.Schedule), &te.EnrollmentID, &te.SectionID, &te.SectionCode)
 		dest = append(dest, termDest(&te.Term)...)
 		dest = append(dest, &te.CourseCode, &te.CourseName, &te.LecturerName)
 		err := row.Scan(dest...)

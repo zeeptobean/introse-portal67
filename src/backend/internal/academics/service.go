@@ -15,10 +15,21 @@ import (
 // Service owns business rules and transaction boundaries for course registration, scheduling, and academic results.
 type Service struct {
 	store *Store
+	// seats is the seat engine of the registration service. Without one,
+	// registrations commit synchronously.
+	seats SeatEngine
+	now   func() time.Time
 }
 
 func NewService(store *Store) *Service {
-	return &Service{store: store}
+	return &Service{store: store, now: time.Now}
+}
+
+// WithSeats makes registrations claim seats in the engine and leave
+// persistence to the write-behind worker (ADR-007).
+func (s *Service) WithSeats(engine SeatEngine) *Service {
+	s.seats = engine
+	return s
 }
 
 func (s *Service) Terms(ctx context.Context) ([]Term, error) {
@@ -82,129 +93,12 @@ func (s *Service) AssignLecturers(ctx context.Context, sectionID int64, staff []
 	return s.store.sectionLecturers(ctx, sectionID)
 }
 
-// Register enrolls the student in the section. Every registration and
-// cancellation locks the student row first and then the section row; see
-// docs/design/data-model.md.
-func (s *Service) Register(ctx context.Context, studentID, sectionID int64) (Enrollment, error) {
-	var enrollmentID int64
-	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
-		role, active, err := s.store.lockUser(ctx, tx, studentID)
-		if err != nil {
-			return err
-		}
-		if role != "STUDENT" || !active {
-			return ErrNotStudent
-		}
-		sec, err := s.store.lockSection(ctx, tx, sectionID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSectionNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := checkRegistrationWindow(sec, time.Now()); err != nil {
-			return err
-		}
-
-		enrolled, err := s.store.activelyEnrolled(ctx, tx, studentID, sectionID)
-		if err != nil {
-			return err
-		}
-		if enrolled {
-			return ErrAlreadyEnrolled
-		}
-
-		taken, err := s.store.enrolledInCourse(ctx, tx, studentID, sec.CourseID, sec.TermID, sectionID)
-		if err != nil {
-			return err
-		}
-		if taken {
-			return ErrCourseTaken
-		}
-		seatsTaken, err := s.store.countActive(ctx, tx, sectionID)
-		if err != nil {
-			return err
-		}
-		if seatsTaken >= sec.Capacity {
-			return ErrSectionFull
-		}
-		conflicts, err := s.store.scheduleConflicts(ctx, tx, studentID, sectionID)
-		if err != nil {
-			return err
-		}
-		if len(conflicts) > 0 {
-			return &ScheduleConflictError{Conflicts: conflicts}
-		}
-
-		// A re-registration after a cancellation gets a new row; the cancelled
-		// one stays as history.
-		state, err := s.store.insertEnrollment(ctx, tx, studentID, sectionID)
-		if err != nil {
-			return err
-		}
-		enrollmentID = state.ID
-		return state.appendEvent(ctx, tx, "registration.enrollment.created", state.RegisteredAt)
-	})
-	if err != nil {
-		return Enrollment{}, err
-	}
-	return s.store.enrollmentByID(ctx, enrollmentID)
-}
-
-// Cancel cancels the student's active enrollment while the term's
-// registration window is open. Graded enrollments cannot be cancelled.
-func (s *Service) Cancel(ctx context.Context, studentID, enrollmentID int64) (Enrollment, error) {
-	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
-		if _, _, err := s.store.lockUser(ctx, tx, studentID); err != nil {
-			return err
-		}
-		sectionID, _, err := s.store.enrollmentSection(ctx, tx, enrollmentID, studentID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrEnrollmentNotFound
-		}
-		if err != nil {
-			return err
-		}
-		sec, err := s.store.lockSection(ctx, tx, sectionID)
-		if err != nil {
-			return err
-		}
-		if err := checkRegistrationWindow(sec, time.Now()); err != nil {
-			return err
-		}
-		// Re-read the status now that the section lock is held.
-		_, status, err := s.store.enrollmentSection(ctx, tx, enrollmentID, studentID)
-		if err != nil {
-			return err
-		}
-		if status != StatusEnrolled {
-			return ErrAlreadyCancelled
-		}
-		graded, err := s.store.hasGrade(ctx, tx, enrollmentID)
-		if err != nil {
-			return err
-		}
-		if graded {
-			return ErrAlreadyGraded
-		}
-		state, err := s.store.cancelEnrollment(ctx, tx, enrollmentID)
-		if err != nil {
-			return err
-		}
-		return state.appendEvent(ctx, tx, "registration.enrollment.cancelled", *state.CancelledAt)
-	})
-	if err != nil {
-		return Enrollment{}, err
-	}
-	return s.store.enrollmentByID(ctx, enrollmentID)
-}
-
 func (s *Service) Enrollments(ctx context.Context, studentID int64, termID *int64) ([]Enrollment, error) {
 	return s.store.studentEnrollments(ctx, studentID, termID)
 }
 
-// Timetable returns the meetings of the student's active enrollments and
-// marks meetings that overlap each other.
+// Timetable returns the schedules of the student's active enrollments and
+// marks schedules that overlap each other.
 func (s *Service) Timetable(ctx context.Context, studentID int64, termID *int64) ([]TimetableEntry, error) {
 	entries, err := s.store.timetable(ctx, studentID, termID)
 	if err != nil {
@@ -216,7 +110,7 @@ func (s *Service) Timetable(ctx context.Context, studentID int64, termID *int64)
 	for i := range entries {
 		for j := i + 1; j < len(entries); j++ {
 			a, b := &entries[i], &entries[j]
-			if a.SectionID == b.SectionID || !meetingsOverlap(a, b) {
+			if a.SectionID == b.SectionID || !schedulesOverlap(a, b) {
 				continue
 			}
 			a.ConflictsWith = append(a.ConflictsWith, strconv.FormatInt(b.ID, 10))
@@ -226,10 +120,10 @@ func (s *Service) Timetable(ctx context.Context, studentID int64, termID *int64)
 	return entries, nil
 }
 
-// meetingsOverlap applies the weekly clash rule: same weekday, overlapping
-// times, and term dates that share at least one occurrence of that weekday.
-func meetingsOverlap(a, b *TimetableEntry) bool {
-	if a.Weekday != b.Weekday || a.StartsAt >= b.EndsAt || b.StartsAt >= a.EndsAt {
+// schedulesOverlap applies the weekly clash rule: same day, a shared period,
+// and term dates that share at least one occurrence of that day.
+func schedulesOverlap(a, b *TimetableEntry) bool {
+	if a.DayOfWeek != b.DayOfWeek || a.StartPeriod > b.EndPeriod || b.StartPeriod > a.EndPeriod {
 		return false
 	}
 	from := max(a.Term.StartsOn, b.Term.StartsOn)
@@ -240,18 +134,19 @@ func meetingsOverlap(a, b *TimetableEntry) bool {
 		return false
 	}
 	for d := start; !d.After(end) && d.Sub(start) < 7*24*time.Hour; d = d.AddDate(0, 0, 1) {
-		if isoWeekday(d) == a.Weekday {
+		if dayOfWeek(d) == a.DayOfWeek {
 			return true
 		}
 	}
 	return false
 }
 
-func isoWeekday(t time.Time) int16 {
+// dayOfWeek numbers days as PA3 does: 2 is Monday and 8 is Sunday.
+func dayOfWeek(t time.Time) int16 {
 	if t.Weekday() == time.Sunday {
-		return 7
+		return 8
 	}
-	return int16(t.Weekday())
+	return int16(t.Weekday()) + 1
 }
 
 // Exams returns the exams of the student's active enrollments and marks
@@ -411,8 +306,9 @@ func validateScore(score float64) error {
 	if math.IsNaN(score) || score < 0 || score > 10 {
 		return errors.New("score must be between 0 and 10")
 	}
-	if math.Abs(score*100-math.Round(score*100)) > 1e-6 {
-		return errors.New("score must have at most two decimal places")
+	// BR-09: one decimal place.
+	if math.Abs(score*10-math.Round(score*10)) > 1e-6 {
+		return errors.New("score must have at most one decimal place")
 	}
 	return nil
 }

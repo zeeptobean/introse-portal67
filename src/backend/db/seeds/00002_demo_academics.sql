@@ -62,25 +62,41 @@ JOIN terms t ON t.code = s.term_code
 JOIN users u ON u.email = s.lecturer_email
 ON CONFLICT DO NOTHING;
 
-INSERT INTO class_meetings (section_id, weekday, starts_at, ends_at, room)
-SELECT sec.id, m.weekday, m.starts_at::time, m.ends_at::time, m.room
+INSERT INTO classrooms (room_code, building, campus, room_capacity, room_type)
+VALUES
+    ('E101', 'E', 'CS1_NV_CU', 80, 'THEORY'),
+    ('E202', 'E', 'CS1_NV_CU', 80, 'THEORY'),
+    ('E203', 'E', 'CS1_NV_CU', 80, 'THEORY'),
+    ('E305', 'E', 'CS1_NV_CU', 60, 'THEORY'),
+    ('F102', 'F', 'CS1_NV_CU', 60, 'THEORY'),
+    ('F103', 'F', 'CS1_NV_CU', 60, 'THEORY'),
+    ('F301', 'F', 'CS1_NV_CU', 100, 'HALL'),
+    ('I.41', 'I', 'CS1_NV_CU', 40, 'COMPUTER_LAB')
+ON CONFLICT DO NOTHING;
+
+-- Days run from 2 (Monday) to 8 (Sunday); periods 1-5 are the morning and
+-- 6-10 the afternoon.
+INSERT INTO section_schedules (section_id, classroom_id, session_type, day_of_week, start_period, end_period)
+SELECT sec.id, room.id, m.session_type, m.day_of_week, m.start_period, m.end_period
 FROM (VALUES
-    ('CSC10001', '2026-1', '01', 2, '07:30', '11:30', 'E101'),
-    ('CSC10002', '2026-1', '01', 4, '13:30', '17:30', 'E202'),
-    ('MTH00003', '2026-1', '01', 5, '07:30', '10:00', 'F301'),
-    ('CSC13002', '2026-2', '01', 1, '07:30', '11:30', 'F102'),
-    ('CSC13002', '2026-2', '02', 3, '13:30', '17:30', 'F103'),
-    ('CSC10003', '2026-2', '01', 1, '09:30', '11:30', 'E203'),
-    ('CSC10003', '2026-2', '01', 4, '07:30', '09:30', 'E203'),
-    ('MTH00003', '2026-2', '01', 4, '13:30', '15:30', 'F301'),
-    ('MTH00003', '2026-2', '01', 6, '07:30', '09:30', 'F301'),
-    ('CSC14005', '2026-2', '01', 2, '07:30', '11:30', 'Lab I.41'),
-    ('CSC15001', '2026-2', '01', 6, '13:30', '16:30', 'E305')
-) AS m (course_code, term_code, section_code, weekday, starts_at, ends_at, room)
+    ('CSC10001', '2026-1', '01', 3, 1, 5, 'E101', 'THEORY'),
+    ('CSC10002', '2026-1', '01', 5, 6, 10, 'E202', 'THEORY'),
+    ('MTH00003', '2026-1', '01', 6, 1, 3, 'F301', 'THEORY'),
+    ('CSC13002', '2026-2', '01', 2, 1, 5, 'F102', 'THEORY'),
+    ('CSC13002', '2026-2', '02', 4, 6, 10, 'F103', 'THEORY'),
+    ('CSC10003', '2026-2', '01', 2, 3, 5, 'E203', 'THEORY'),
+    ('CSC10003', '2026-2', '01', 5, 1, 3, 'E203', 'THEORY'),
+    ('MTH00003', '2026-2', '01', 5, 6, 8, 'F301', 'THEORY'),
+    ('MTH00003', '2026-2', '01', 7, 1, 3, 'F301', 'THEORY'),
+    ('CSC14005', '2026-2', '01', 3, 1, 5, 'I.41', 'PRACTICE'),
+    ('CSC15001', '2026-2', '01', 7, 6, 9, 'E305', 'THEORY')
+) AS m (course_code, term_code, section_code, day_of_week, start_period, end_period, room_code, session_type)
 JOIN courses c ON c.code = m.course_code
 JOIN terms t ON t.code = m.term_code
 JOIN sections sec ON sec.course_id = c.id AND sec.term_id = t.id AND sec.section_code = m.section_code
-ON CONFLICT DO NOTHING;
+JOIN classrooms room ON room.campus = 'CS1_NV_CU' AND room.room_code = m.room_code
+WHERE NOT EXISTS (SELECT 1 FROM section_schedules x WHERE x.section_id = sec.id AND x.day_of_week = m.day_of_week
+    AND x.start_period = m.start_period);
 
 -- The CSC13002 and MTH00003 finals overlap to demonstrate exam conflicts.
 INSERT INTO exams (section_id, label, starts_at, ends_at, room)
@@ -118,10 +134,10 @@ ON CONFLICT DO NOTHING;
 INSERT INTO grades (enrollment_id, score, graded_by, updated_at)
 SELECT en.id, g.score, sec.lecturer_id, '2026-07-05 10:00+07'
 FROM (VALUES
-    ('student1@portal67.test', 'CSC10001', 8.50),
-    ('student1@portal67.test', 'CSC10002', 6.75),
-    ('student1@portal67.test', 'MTH00003', 3.00),
-    ('student2@portal67.test', 'CSC10001', 9.20)
+    ('student1@portal67.test', 'CSC10001', 8.5),
+    ('student1@portal67.test', 'CSC10002', 6.8),
+    ('student1@portal67.test', 'MTH00003', 3.0),
+    ('student2@portal67.test', 'CSC10001', 9.2)
 ) AS g (student_email, course_code, score)
 JOIN users u ON u.email = g.student_email
 JOIN courses c ON c.code = g.course_code
@@ -154,10 +170,13 @@ DELETE FROM enrollments WHERE section_id IN (
 DELETE FROM exams WHERE section_id IN (
     SELECT s.id FROM sections s JOIN terms t ON t.id = s.term_id WHERE t.code IN ('2026-1', '2026-2')
 );
-DELETE FROM class_meetings WHERE section_id IN (
+DELETE FROM section_schedules WHERE section_id IN (
     SELECT s.id FROM sections s JOIN terms t ON t.id = s.term_id WHERE t.code IN ('2026-1', '2026-2')
 );
 DELETE FROM sections WHERE term_id IN (SELECT id FROM terms WHERE code IN ('2026-1', '2026-2'));
+DELETE FROM classrooms c WHERE c.campus = 'CS1_NV_CU'
+    AND c.room_code IN ('E101', 'E202', 'E203', 'E305', 'F102', 'F103', 'F301', 'I.41')
+    AND NOT EXISTS (SELECT 1 FROM section_schedules s WHERE s.classroom_id = c.id);
 DELETE FROM courses WHERE code IN ('CSC10001', 'CSC10002', 'CSC10003', 'CSC13002', 'MTH00003', 'CSC14005', 'CSC15001');
 DELETE FROM terms WHERE code IN ('2026-1', '2026-2');
 DELETE FROM grade_bands WHERE grading_scale_id IN (SELECT id FROM grading_scales WHERE name = 'Sample 10-point scale');

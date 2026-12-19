@@ -118,11 +118,12 @@ func affairsTerm(ctx context.Context, tx pgx.Tx, event events.Event) error {
 type catalogRow struct{ table, fields string }
 
 var catalog = map[string]catalogRow{
-	"term":    term,
-	"course":  {"courses", "code name credits kind version"},
-	"section": {"sections", "course_id term_id lecturer_id section_code capacity version"},
-	"meeting": {"class_meetings", "section_id weekday starts_at ends_at room version"},
-	"exam":    {"exams", "section_id label starts_at ends_at room version"},
+	"term":      term,
+	"course":    {"courses", "code name credits kind version"},
+	"section":   {"sections", "course_id term_id lecturer_id section_code capacity version"},
+	"classroom": {"classrooms", "room_code building campus room_capacity room_type version"},
+	"schedule":  {"section_schedules", "section_id classroom_id session_type day_of_week start_period end_period version"},
+	"exam":      {"exams", "section_id label starts_at ends_at room version"},
 }
 
 // registrationGrade records which enrollments have a grade, so registration
@@ -174,7 +175,7 @@ func registrationCatalog(ctx context.Context, tx pgx.Tx, event events.Event) err
 	}
 	entity := event.Aggregate.Type
 	row, ok := catalog[entity]
-	deleted := event.Type == "academic."+entity+".deleted" && (entity == "exam" || entity == "meeting")
+	deleted := event.Type == "academic."+entity+".deleted" && (entity == "exam" || entity == "schedule")
 	if !ok || (!deleted && event.Type != "academic."+entity+".upserted") {
 		return nil
 	}

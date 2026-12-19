@@ -56,18 +56,19 @@ type template struct {
 }
 
 var templates = map[string]template{
-	"registration.enrollment.created":    {"You registered for a section.", false},
-	"registration.enrollment.cancelled":  {"You cancelled a section registration.", false},
-	"academic.grade.recorded":            {"A lecturer recorded or updated a grade.", false}, // before the grades split
-	"academic.grade.orphaned":            {"A grade needs review after an enrollment was cancelled.", true},
-	"grades.grade.recorded":              {"A lecturer recorded or updated a grade.", false},
-	"grades.grade.orphaned":              {"A grade needs review after an enrollment was cancelled.", true},
-	"affairs.document_request.submitted": {"A document request is ready for review.", true},
-	"affairs.document_request.decided":   {"Staff reviewed your document request.", false},
-	"affairs.tuition.charge.added":       {"Staff added a tuition charge.", false},
-	"affairs.tuition.payment.recorded":   {"Staff recorded a simulated tuition payment.", false},
-	"affairs.tuition.payment.updated":    {"Staff updated a simulated tuition payment.", false},
-	"affairs.tuition.payment.voided":     {"Staff voided a simulated tuition payment.", false},
+	"registration.enrollment.created":         {"You registered for a section.", false},
+	"registration.enrollment.cancelled":       {"You cancelled a section registration.", false},
+	"academic.grade.recorded":                 {"A lecturer recorded or updated a grade.", false}, // before the grades split
+	"academic.grade.orphaned":                 {"A grade needs review after an enrollment was cancelled.", true},
+	"grades.grade.recorded":                   {"A lecturer recorded or updated a grade.", false},
+	"grades.grade.orphaned":                   {"A grade needs review after an enrollment was cancelled.", true},
+	"affairs.document_request.submitted":      {"A student request is ready for review.", true},
+	"affairs.document_request.decided":        {"Staff reviewed your request.", false}, // before the PA3 workflow
+	"affairs.document_request.status_changed": {"Your request has a new status.", false},
+	"affairs.tuition.charge.added":            {"Staff added a tuition charge.", false},
+	"affairs.tuition.payment.recorded":        {"Staff recorded a simulated tuition payment.", false},
+	"affairs.tuition.payment.updated":         {"Staff updated a simulated tuition payment.", false},
+	"affairs.tuition.payment.voided":          {"Staff voided a simulated tuition payment.", false},
 }
 
 func Project(ctx context.Context, tx pgx.Tx, event events.Event) error {

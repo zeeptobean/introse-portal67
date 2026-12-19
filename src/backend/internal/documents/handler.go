@@ -9,7 +9,7 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/httpx"
 )
 
-// Handler exposes HTTP endpoints for document requests and staff decisions.
+// Handler exposes HTTP endpoints for student requests and their review.
 type Handler struct {
 	service *Service
 }
@@ -27,10 +27,30 @@ func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFromContext(r.Context())
 	req, err := h.service.Submit(r.Context(), u, in)
 	if err != nil {
-		h.fail(w, r, "submit document request", err)
+		h.fail(w, r, "submit request", err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, req)
+}
+
+func (h *Handler) Mine(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFromContext(r.Context())
+	requests, err := h.service.Mine(r.Context(), u)
+	if err != nil {
+		h.fail(w, r, "list own requests", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, requests)
+}
+
+func (h *Handler) Queue(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFromContext(r.Context())
+	requests, err := h.service.Queue(r.Context(), u)
+	if err != nil {
+		h.fail(w, r, "list request queue", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, requests)
 }
 
 // List accepts an optional status query parameter.
@@ -43,7 +63,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFromContext(r.Context())
 	requests, err := h.service.List(r.Context(), u, status)
 	if err != nil {
-		h.fail(w, r, "list document requests", err)
+		h.fail(w, r, "list requests", err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, requests)
@@ -57,26 +77,45 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFromContext(r.Context())
 	req, err := h.service.Get(r.Context(), u, id)
 	if err != nil {
-		h.fail(w, r, "get document request", err)
+		h.fail(w, r, "get request", err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, req)
 }
 
-func (h *Handler) Decide(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Revise(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.PathID(w, r)
 	if !ok {
 		return
 	}
-	var in DecisionInput
+	var in ReviseInput
 	if err := httpx.DecodeJSON(w, r, &in); err != nil {
 		httpx.BadRequest(w, "invalid JSON body")
 		return
 	}
 	u, _ := auth.UserFromContext(r.Context())
-	req, err := h.service.Decide(r.Context(), u, id, in)
+	req, err := h.service.Revise(r.Context(), u, id, in)
 	if err != nil {
-		h.fail(w, r, "decide document request", err)
+		h.fail(w, r, "revise request", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, req)
+}
+
+func (h *Handler) Review(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.PathID(w, r)
+	if !ok {
+		return
+	}
+	var in ReviewInput
+	if err := httpx.DecodeJSON(w, r, &in); err != nil {
+		httpx.BadRequest(w, "invalid JSON body")
+		return
+	}
+	u, _ := auth.UserFromContext(r.Context())
+	req, err := h.service.Review(r.Context(), u, id, in)
+	if err != nil {
+		h.fail(w, r, "review request", err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, req)
@@ -85,13 +124,16 @@ func (h *Handler) Decide(w http.ResponseWriter, r *http.Request) {
 // fail maps service errors to HTTP responses.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, err error) {
 	var validationErr *ValidationError
+	var conflict *ConflictError
 	switch {
 	case errors.As(err, &validationErr):
 		httpx.BadRequest(w, validationErr.Error())
 	case errors.Is(err, ErrRequestNotFound):
 		httpx.Error(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrAlreadyDecided):
-		httpx.Error(w, http.StatusConflict, err.Error())
+	case errors.As(err, &conflict):
+		httpx.WriteJSON(w, http.StatusConflict, map[string]any{
+			"error": conflict.Message, "status": conflict.Current, "version": conflict.Version,
+		})
 	case errors.Is(err, ErrForbidden):
 		httpx.PermissionDenied(w)
 	default:

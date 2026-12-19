@@ -2,7 +2,7 @@ import http from "k6/http";
 import { check } from "k6";
 import { Counter } from "k6/metrics";
 
-const enrolled = new Counter("enrolled_200_201");
+const accepted = new Counter("accepted_202");
 const rejected = new Counter("rejected_409");
 
 export const options = {
@@ -16,7 +16,7 @@ export const options = {
   },
   thresholds: {
     checks: ["rate==1"],
-    enrolled_200_201: ["count==1"],
+    accepted_202: ["count==1"],
   },
 };
 
@@ -47,13 +47,14 @@ export function setup() {
 export default function (data) {
   const authorization = data.tokens[(__VU - 1) % data.tokens.length];
   const res = http.post(
-    `${BASE}/api/registration/enrollments`,
-    JSON.stringify({ section_id: SECTION_ID }),
+    `${BASE}/api/registration/sections/register`,
+    JSON.stringify({ section_id: SECTION_ID, idempotency_key: `race-${__VU}` }),
     {
       headers: { "Content-Type": "application/json", Authorization: authorization },
     },
   );
-  if (res.status === 200 || res.status === 201) enrolled.add(1);
+  // The Lua claim admits one request (202); the rest are refused (409).
+  if (res.status === 202) accepted.add(1);
   if (res.status === 409) rejected.add(1);
-  check(res, { "status is 200/201 or 409": (r) => r.status === 200 || r.status === 201 || r.status === 409 });
+  check(res, { "status is 202 or 409": (r) => r.status === 202 || r.status === 409 });
 }

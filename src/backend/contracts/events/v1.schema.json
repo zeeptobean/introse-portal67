@@ -9,12 +9,13 @@
       "enum": [
         "identity.user.upserted", "identity.user.deactivated",
         "academic.term.upserted", "academic.course.upserted", "academic.section.upserted",
-        "academic.meeting.upserted", "academic.meeting.deleted", "academic.exam.upserted", "academic.exam.deleted",
+        "academic.meeting.upserted", "academic.meeting.deleted", "academic.classroom.upserted",
+        "academic.schedule.upserted", "academic.schedule.deleted", "academic.exam.upserted", "academic.exam.deleted",
         "academic.section_lecturer.upserted", "academic.section_lecturer.deleted",
         "academic.grade.recorded", "academic.grade.orphaned", "academic.grade.snapshot",
         "grades.grade.recorded", "grades.grade.orphaned", "grades.grade.snapshot",
         "registration.enrollment.created", "registration.enrollment.cancelled", "registration.enrollment.snapshot",
-        "affairs.document_request.submitted", "affairs.document_request.decided", "affairs.tuition.charge.added",
+        "affairs.document_request.submitted", "affairs.document_request.decided", "affairs.document_request.status_changed", "affairs.tuition.charge.added",
         "affairs.tuition.payment.recorded", "affairs.tuition.payment.updated", "affairs.tuition.payment.voided"
       ]
     },
@@ -25,7 +26,7 @@
       "type": "object",
       "required": ["type", "id", "version"],
       "properties": {
-        "type": { "enum": ["user", "term", "course", "section", "section_lecturer", "meeting", "exam", "grade", "enrollment", "document_request", "charge", "payment"] },
+        "type": { "enum": ["user", "term", "course", "section", "section_lecturer", "meeting", "classroom", "schedule", "exam", "grade", "enrollment", "document_request", "charge", "payment"] },
         "id": { "type": "string", "pattern": "^[1-9][0-9]*$" },
         "version": { "$ref": "#/$defs/positiveInteger" }
       }
@@ -98,7 +99,40 @@
     },
     {
       "if": { "properties": { "type": { "const": "academic.section.upserted" } } },
-      "then": { "properties": { "data": { "required": ["course_id", "term_id", "lecturer_id", "section_code", "capacity", "course_code", "course_name", "credits", "lecturer_name", "meetings"] } } }
+      "then": { "properties": { "data": { "required": ["course_id", "term_id", "lecturer_id", "section_code", "capacity", "course_code", "course_name", "credits", "lecturer_name", "schedules"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "academic.classroom.upserted" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["room_code", "building", "campus", "room_capacity", "room_type"],
+            "properties": {
+              "campus": { "enum": ["CS1_NV_CU", "CS2_LINH_TRUNG"] },
+              "room_capacity": { "$ref": "#/$defs/positiveInteger" },
+              "room_type": { "enum": ["THEORY", "COMPUTER_LAB", "HALL"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "enum": ["academic.schedule.upserted", "academic.schedule.deleted"] } } },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["section_id", "classroom_id", "session_type", "day_of_week", "start_period", "end_period"],
+            "properties": {
+              "section_id": { "$ref": "#/$defs/positiveInteger" },
+              "classroom_id": { "$ref": "#/$defs/positiveInteger" },
+              "session_type": { "enum": ["THEORY", "PRACTICE"] },
+              "day_of_week": { "type": "integer", "minimum": 2, "maximum": 8 },
+              "start_period": { "type": "integer", "minimum": 1, "maximum": 12 },
+              "end_period": { "type": "integer", "minimum": 1, "maximum": 12 }
+            }
+          }
+        }
+      }
     },
     {
       "if": { "properties": { "type": { "const": "academic.section_lecturer.upserted" } } },

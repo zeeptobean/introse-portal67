@@ -2,38 +2,82 @@ package documents
 
 import (
 	"errors"
+	"slices"
 	"time"
 )
 
+// RequestType is a code from affairs.request_types: the 14 administrative
+// requests a student can file (PA3 UI-07).
 type RequestType string
 
 const (
-	TypeEnrollmentConfirmation RequestType = "enrollment_confirmation"
-	TypeTranscript             RequestType = "transcript"
-	TypeOther                  RequestType = "other"
+	TypeEnrollmentVerification      RequestType = "ENROLLMENT_VERIFICATION"
+	TypeMilitaryPostponement        RequestType = "MILITARY_POSTPONEMENT"
+	TypeBankLoanConfirmation        RequestType = "BANK_LOAN_CONFIRMATION"
+	TypeVisaSupportLetter           RequestType = "VISA_SUPPORT_LETTER"
+	TypeIntroductionLetter          RequestType = "INTRODUCTION_LETTER"
+	TypeAchievementConfirmation     RequestType = "ACHIEVEMENT_CONFIRMATION"
+	TypeTrainingPointConfirmation   RequestType = "TRAINING_POINT_CONFIRMATION"
+	TypeHealthInsuranceConfirmation RequestType = "HEALTH_INSURANCE_CONFIRMATION"
+	TypeOfficialTranscript          RequestType = "OFFICIAL_TRANSCRIPT"
+	TypeEnglishCertificate          RequestType = "ENGLISH_CERTIFICATE"
+	TypeITCertificate               RequestType = "IT_CERTIFICATE"
+	TypeTuitionExtension            RequestType = "TUITION_EXTENSION"
+	TypeExamPostponement            RequestType = "EXAM_POSTPONEMENT"
+	TypeOther                       RequestType = "OTHER"
 )
 
-func (t RequestType) valid() bool {
-	return t == TypeEnrollmentConfirmation || t == TypeTranscript || t == TypeOther
+// RequestTypes lists every supported request type in display order.
+var RequestTypes = []RequestType{
+	TypeEnrollmentVerification, TypeMilitaryPostponement, TypeBankLoanConfirmation, TypeVisaSupportLetter,
+	TypeIntroductionLetter, TypeAchievementConfirmation, TypeTrainingPointConfirmation,
+	TypeHealthInsuranceConfirmation, TypeOfficialTranscript, TypeEnglishCertificate, TypeITCertificate,
+	TypeTuitionExtension, TypeExamPostponement, TypeOther,
 }
 
+func (t RequestType) valid() bool { return slices.Contains(RequestTypes, t) }
+
+// Status is a state of the request lifecycle SM-03.
 type Status string
 
 const (
-	StatusPending  Status = "pending"
-	StatusApproved Status = "approved"
-	StatusRejected Status = "rejected"
+	StatusSubmitted           Status = "SUBMITTED"
+	StatusUnderReview         Status = "UNDER_REVIEW"
+	StatusRequiresInformation Status = "REQUIRES_INFORMATION"
+	StatusApproved            Status = "APPROVED"
+	StatusRejected            Status = "REJECTED"
+	StatusCompleted           Status = "COMPLETED"
 )
 
 func (s Status) valid() bool {
-	return s == StatusPending || s == StatusApproved || s == StatusRejected
+	switch s {
+	case StatusSubmitted, StatusUnderReview, StatusRequiresInformation, StatusApproved, StatusRejected, StatusCompleted:
+		return true
+	}
+	return false
 }
+
+// staffTransitions are the changes staff may make (SM-03). A request that
+// needs information goes back to SUBMITTED only when the student revises it
+// (BR-16). REJECTED and COMPLETED are final.
+var staffTransitions = map[Status][]Status{
+	StatusSubmitted:   {StatusUnderReview},
+	StatusUnderReview: {StatusRequiresInformation, StatusApproved, StatusRejected},
+	StatusApproved:    {StatusCompleted},
+}
+
+// needsReason reports whether staff must explain a change to status.
+func needsReason(s Status) bool {
+	return s == StatusRequiresInformation || s == StatusApproved || s == StatusRejected
+}
+
+// queueStatuses are the states that wait for staff.
+var queueStatuses = []Status{StatusSubmitted, StatusUnderReview}
 
 const maxTextLength = 1000
 
 var (
-	ErrRequestNotFound = errors.New("document request not found")
-	ErrAlreadyDecided  = errors.New("document request has already been decided")
+	ErrRequestNotFound = errors.New("request not found")
 	ErrForbidden       = errors.New("permission denied")
 )
 
@@ -44,6 +88,16 @@ type ValidationError struct {
 
 func (e *ValidationError) Error() string { return e.Message }
 
+// ConflictError reports a change that no longer applies: the request moved
+// on since the caller read it, or its state does not allow the change.
+type ConflictError struct {
+	Message string
+	Current Status
+	Version int64
+}
+
+func (e *ConflictError) Error() string { return e.Message }
+
 type Student struct {
 	ID              int64   `json:"id,string"`
 	InstitutionalID *string `json:"institutional_id"`
@@ -51,18 +105,20 @@ type Student struct {
 	Email           string  `json:"email"`
 }
 
-// Request is a document request with its decision, if one has been made.
-// History is only filled when a single request is loaded.
+// Request is a student request with its latest staff reason, if any.
+// History and Revisions are only filled when a single request is loaded.
 type Request struct {
-	ID              int64       `json:"id,string"`
-	Student         Student     `json:"student"`
-	RequestType     RequestType `json:"request_type"`
-	Purpose         string      `json:"purpose"`
-	Status          Status      `json:"status"`
-	SubmittedAt     time.Time   `json:"submitted_at"`
-	DecidedAt       *time.Time  `json:"decided_at"`
-	DecisionComment *string     `json:"decision_comment"`
-	History         []Event     `json:"history,omitempty"`
+	ID          int64       `json:"id,string"`
+	Student     Student     `json:"student"`
+	RequestType RequestType `json:"request_type_code"`
+	Purpose     string      `json:"purpose"`
+	Status      Status      `json:"status"`
+	Version     int64       `json:"version"`
+	SubmittedAt time.Time   `json:"submitted_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	StaffReason *string     `json:"staff_reason"`
+	History     []Event     `json:"history,omitempty"`
+	Revisions   []Revision  `json:"revisions,omitempty"`
 }
 
 type Actor struct {
@@ -77,16 +133,33 @@ type Event struct {
 	Actor      Actor     `json:"actor"`
 	FromStatus *Status   `json:"from_status"`
 	ToStatus   Status    `json:"to_status"`
-	Comment    *string   `json:"comment"`
+	Reason     *string   `json:"reason"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
+// Revision is the purpose the student sent with a submission or with a
+// revision after staff asked for information (BR-16).
+type Revision struct {
+	Number      int       `json:"revision_number"`
+	Purpose     string    `json:"purpose"`
+	SubmittedAt time.Time `json:"submitted_at"`
+}
+
 type SubmitInput struct {
-	RequestType RequestType `json:"request_type"`
+	RequestType RequestType `json:"request_type_code"`
 	Purpose     string      `json:"purpose"`
 }
 
-type DecisionInput struct {
+// ReviseInput is the information a student sends after staff asked for it.
+type ReviseInput struct {
+	Purpose string `json:"purpose"`
+	Version int64  `json:"version"`
+}
+
+// ReviewInput is a staff status change. Version is the request version the
+// staff member reviewed.
+type ReviewInput struct {
 	Status  Status `json:"status"`
-	Comment string `json:"comment"`
+	Version int64  `json:"version"`
+	Reason  string `json:"reason"`
 }
