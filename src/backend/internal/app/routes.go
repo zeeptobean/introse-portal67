@@ -89,6 +89,9 @@ func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 }
 
 func (r serviceRoutes) mountAcademic(h *academics.Handler) {
+	r.protected("GET /api/academic/programs", h.Programs, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
+	r.protected("GET /api/academic/classrooms", h.Classrooms, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
+	r.protected("GET /api/academic/courses", h.Courses, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
 	r.protected("GET /api/academic/terms", h.ListTerms)
 	r.protected("GET /api/academic/lecturer/sections", h.LecturerSections, auth.RoleLecturer)
 	r.protected("GET /api/academic/sections/{id}/lecturers", h.SectionLecturers, auth.RoleAcademicStaff, auth.RoleLecturer)

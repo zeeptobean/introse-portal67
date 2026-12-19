@@ -273,6 +273,68 @@ paths:
 
   # ---------------------------------------------------------------- academic
 
+  /api/academic/programs:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [STUDENT, LECTURER, ACADEMIC_STAFF]
+      operationId: listPrograms
+      summary: List degree programs and tracks
+      responses:
+        "200":
+          description: Matching catalog entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Program" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/academic/classrooms:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [STUDENT, LECTURER, ACADEMIC_STAFF]
+      operationId: listClassrooms
+      summary: List classrooms and their capacities
+      responses:
+        "200":
+          description: Matching catalog entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CatalogClassroom" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/academic/courses:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [STUDENT, LECTURER, ACADEMIC_STAFF]
+      operationId: listCourses
+      summary: Search courses by code or name
+      parameters:
+        - name: q
+          in: query
+          description: Case-insensitive literal substring of course code or name.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Matching catalog entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CatalogCourse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/academic/terms:
     get:
       tags: [academic]
@@ -2013,6 +2075,33 @@ components:
     CourseKind:
       type: string
       enum: [course, specialized_topic]
+
+    Program:
+      type: object
+      required: [id, program_code, program_name, program_type, faculty_id]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        program_code: { type: string }
+        program_name: { type: string }
+        program_type: { enum: [STANDARD, PROJECT_BASED] }
+        faculty_id: { $ref: "#/components/schemas/Id" }
+
+    CatalogCourse:
+      allOf:
+        - $ref: "#/components/schemas/Course"
+        - type: object
+          required: [has_lab]
+          properties:
+            has_lab: { type: boolean }
+
+    CatalogClassroom:
+      allOf:
+        - $ref: "#/components/schemas/Classroom"
+        - type: object
+          required: [room_capacity, room_type]
+          properties:
+            room_capacity: { type: integer, minimum: 1 }
+            room_type: { type: string }
 
     Course:
       type: object
