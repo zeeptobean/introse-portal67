@@ -53,8 +53,8 @@ func (s *Store) savePlannerDraft(ctx context.Context, studentID int64, draft Pla
 			FROM unnest($2::bigint[]) WITH ORDINALITY AS choice(id, position)
 			JOIN sections sec ON sec.id = choice.id AND sec.term_id = $3
 			JOIN users u ON u.id = $4
-			WHERE sec.program_track = coalesce(u.program_track, 'STANDARD')
-				OR (u.program_track = 'PROJECT_BASED' AND sec.program_track = 'STANDARD' AND sec.is_cross_enrollment_allowed)`,
+			WHERE sec.publication_status='PUBLISHED' AND (sec.cohort_year IS NULL OR sec.cohort_year=u.cohort_year) AND (sec.program_track = coalesce(u.program_track, 'STANDARD')
+				OR (u.program_track = 'PROJECT_BASED' AND sec.program_track = 'STANDARD' AND sec.is_cross_enrollment_allowed))`,
 			id, sections, draft.TermID, studentID)
 		if err == nil && tag.RowsAffected() != int64(len(sections)) {
 			return errPlannerSections

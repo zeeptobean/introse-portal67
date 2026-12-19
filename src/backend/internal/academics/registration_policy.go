@@ -2,13 +2,18 @@ package academics
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 )
 
 var (
+	ErrCohortRestricted = errors.New("this section is outside the student's cohort")
 	ErrTrackRestricted  = errors.New("this section is outside the student's program track")
 	ErrPetitionRequired = errors.New("an approved cross-registration petition is required")
 	ErrIncompleteBundle = errors.New("this lab course needs both theory and practice schedules")
@@ -17,6 +22,7 @@ var (
 )
 
 type RegistrationWindow struct {
+	Version      int64     `json:"version"`
 	TermID       int64     `json:"term_id,string"`
 	Track        string    `json:"program_track"`
 	Cohort       int16     `json:"cohort_year"`
@@ -26,25 +32,75 @@ type RegistrationWindow struct {
 	Status       string    `json:"status"`
 }
 
-func (s *Store) setRegistrationWindow(ctx context.Context, w RegistrationWindow) error {
-	_, err := s.db.Exec(ctx, `
-		INSERT INTO registration_windows (term_id, program_track, cohort_year, opens_at, closes_at, drop_deadline, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (term_id, program_track, cohort_year) DO UPDATE SET
-			opens_at = excluded.opens_at, closes_at = excluded.closes_at, drop_deadline = excluded.drop_deadline,
-			status = excluded.status`, w.TermID, w.Track, w.Cohort, w.OpensAt, w.ClosesAt, w.DropDeadline, w.Status)
-	return err
+var errWindowConflict = errors.New("stale or invalid registration window transition")
+
+func validWindowChange(old, next string) bool {
+	switch old {
+	case "", "SCHEDULED", "CLOSED":
+		return next == "SCHEDULED" || next == "OPEN" || next == "CLOSED"
+	case "OPEN", "SUSPENDED":
+		return next == "OPEN" || next == "SUSPENDED" || next == "CLOSED"
+	}
+	return false
+}
+
+func (s *Store) setRegistrationWindow(ctx context.Context, actor int64, w RegistrationWindow) error {
+	return s.withTx(ctx, func(tx pgx.Tx) error {
+		var old string
+		var version, id int64
+		err := tx.QueryRow(ctx, `SELECT status,version FROM registration_windows
+ WHERE term_id=$1 AND program_track=$2 AND cohort_year=$3 FOR UPDATE`, w.TermID, w.Track, w.Cohort).Scan(&old, &version)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if version != w.Version || !validWindowChange(old, w.Status) {
+			return errWindowConflict
+		}
+		err = tx.QueryRow(ctx, `
+ INSERT INTO registration_windows(term_id,program_track,cohort_year,opens_at,closes_at,drop_deadline,status)
+ VALUES($1,$2,$3,$4,$5,$6,$7)
+ ON CONFLICT(term_id,program_track,cohort_year) DO UPDATE SET
+ opens_at=excluded.opens_at,closes_at=excluded.closes_at,drop_deadline=excluded.drop_deadline,
+ status=excluded.status,version=registration_windows.version+1
+ WHERE registration_windows.version=$8 RETURNING id,version`,
+			w.TermID, w.Track, w.Cohort, w.OpensAt, w.ClosesAt, w.DropDeadline, w.Status, w.Version).Scan(&id, &w.Version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errWindowConflict
+		}
+		if err != nil || w.Status != "OPEN" || old == "OPEN" {
+			return err
+		}
+		data, err := json.Marshal(w)
+		if err != nil {
+			return err
+		}
+		return events.Add(ctx, tx, "registration", events.Event{
+			Type: "registration.window.opened", SchemaVersion: 1, Producer: "registration-service", OccurredAt: time.Now().UTC(),
+			Aggregate: events.Aggregate{Type: "registration_window", ID: strconv.FormatInt(id, 10), Version: w.Version}, ActorID: actor, Data: data})
+	})
+}
+
+func (s *Store) registrationWindows(ctx context.Context, studentID int64, termID *int64) ([]RegistrationWindow, error) {
+	rows, err := s.db.Query(ctx, `
+ SELECT version,term_id,program_track,cohort_year,opens_at,closes_at,drop_deadline,status FROM registration_windows w
+ WHERE ($1::bigint=0 OR EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND u.is_active
+ AND u.program_track=w.program_track AND u.cohort_year=w.cohort_year))
+ AND ($2::bigint IS NULL OR w.term_id=$2) ORDER BY opens_at DESC,id`, studentID, termID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.AppendRows([]RegistrationWindow{}, rows, pgx.RowToStructByPos[RegistrationWindow])
 }
 
 func (s *Service) checkRegistrationPolicy(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim, action string) error {
 	var track string
-	var approved bool
+	var approved, cohortAllowed, published bool
 	var dropDeadline time.Time
 	query := `
-		SELECT u.program_track, w.opens_at, w.closes_at, w.drop_deadline,
+		SELECT u.program_track, s.publication_status='PUBLISHED', (s.cohort_year IS NULL OR s.cohort_year IS NOT DISTINCT FROM u.cohort_year), w.opens_at, w.closes_at, w.drop_deadline,
 			EXISTS (SELECT 1 FROM cross_registration_petitions p
 				WHERE p.student_id = u.id AND p.section_id = $3 AND p.status = 'APPROVED' AND p.reviewed_at <= $4)
-		FROM users u JOIN registration_windows w ON w.term_id = $2
+		FROM users u JOIN sections s ON s.id=$3 JOIN registration_windows w ON w.term_id = $2
 			AND w.program_track = u.program_track AND w.cohort_year = u.cohort_year
 		WHERE u.id = $1 AND w.status = 'OPEN'`
 	// Previews use a read-only transaction. Serialize actual writes with
@@ -53,7 +109,7 @@ func (s *Service) checkRegistrationPolicy(ctx context.Context, tx pgx.Tx, sec lo
 		query += " FOR SHARE OF w"
 	}
 	err := tx.QueryRow(ctx, query, c.StudentID, sec.TermID, c.SectionID, c.AcceptedAt).
-		Scan(&track, &sec.RegistrationOpensAt, &sec.RegistrationClosesAt, &dropDeadline, &approved)
+		Scan(&track, &published, &cohortAllowed, &sec.RegistrationOpensAt, &sec.RegistrationClosesAt, &dropDeadline, &approved)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrRegistrationClosed
 	}
@@ -65,6 +121,12 @@ func (s *Service) checkRegistrationPolicy(ctx context.Context, tx pgx.Tx, sec lo
 	}
 	if err := checkRegistrationWindow(sec, c.AcceptedAt); err != nil || action == ActionDrop {
 		return err
+	}
+	if !published {
+		return ErrSectionNotFound
+	}
+	if !cohortAllowed {
+		return ErrCohortRestricted
 	}
 	if sec.ProgramTrack != track {
 		if track != "PROJECT_BASED" || sec.ProgramTrack != "STANDARD" || !sec.CrossEnrollment {
@@ -161,6 +223,7 @@ func (s *Store) submitPetition(ctx context.Context, studentID, sectionID int64, 
 			INSERT INTO cross_registration_petitions (student_id, section_id, purpose)
 			SELECT u.id, s.id, $3 FROM users u CROSS JOIN sections s
 			WHERE u.id = $1 AND u.program_track = 'PROJECT_BASED' AND s.id = $2
+				AND s.publication_status='PUBLISHED' AND (s.cohort_year IS NULL OR s.cohort_year=u.cohort_year)
 				AND s.program_track = 'STANDARD' AND s.is_cross_enrollment_allowed
 			ON CONFLICT (student_id, section_id) DO NOTHING`, studentID, sectionID, purpose)
 		if err != nil {

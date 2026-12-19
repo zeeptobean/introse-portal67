@@ -233,7 +233,9 @@ func registrationCatalog(ctx context.Context, tx pgx.Tx, event events.Event) err
 		return err
 	}
 	if entity == "course" {
-		_, err = tx.Exec(ctx, "UPDATE courses SET has_lab = coalesce(($2::jsonb->>'has_lab')::boolean, has_lab) WHERE id = $1",
+		_, err = tx.Exec(ctx, `UPDATE courses SET
+			department_id=CASE WHEN $2::jsonb ? 'department_id' THEN ($2->>'department_id')::bigint ELSE department_id END,
+			has_lab = coalesce(($2::jsonb->>'has_lab')::boolean, has_lab) WHERE id = $1`,
 			id, event.Data)
 	}
 	return err
@@ -264,7 +266,10 @@ func projectSection(ctx context.Context, tx pgx.Tx, row catalogRow, id int64, da
 		return err
 	}
 	_, err = tx.Exec(ctx, `
-		UPDATE sections SET capacity = $2, program_track = coalesce($3::jsonb->>'program_track', program_track),
+		UPDATE sections SET capacity = $2,
+			publication_status=coalesce($3::jsonb->>'publication_status',publication_status),
+			cohort_year=CASE WHEN $3::jsonb ? 'cohort_year' THEN ($3->>'cohort_year')::smallint ELSE cohort_year END,
+			program_track = coalesce($3::jsonb->>'program_track', program_track),
 			is_cross_enrollment_allowed = coalesce(($3::jsonb->>'is_cross_enrollment_allowed')::boolean, is_cross_enrollment_allowed)
 		WHERE id = $1`, id, effective, data)
 	return err

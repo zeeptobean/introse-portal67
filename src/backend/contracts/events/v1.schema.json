@@ -15,7 +15,7 @@
         "academic.grade.recorded", "academic.grade.orphaned", "academic.grade.snapshot",
         "grades.grade.recorded", "grades.grade.orphaned", "grades.grade.snapshot",
         "grades.grade_sheet.submitted", "grades.grade_sheet.returned", "grades.grade_sheet.finalized",
-        "registration.enrollment.created", "registration.enrollment.cancelled", "registration.enrollment.snapshot",
+        "registration.window.opened", "registration.enrollment.created", "registration.enrollment.cancelled", "registration.enrollment.snapshot",
         "affairs.document_request.submitted", "affairs.document_request.decided", "affairs.document_request.status_changed", "affairs.tuition.charge.added",
         "affairs.tuition.payment.recorded", "affairs.tuition.payment.updated", "affairs.tuition.payment.voided"
       ]
@@ -27,7 +27,7 @@
       "type": "object",
       "required": ["type", "id", "version"],
       "properties": {
-        "type": { "enum": ["user", "term", "course", "section", "section_lecturer", "meeting", "classroom", "schedule", "exam", "grade", "grade_sheet", "enrollment", "document_request", "charge", "payment"] },
+        "type": { "enum": ["user", "term", "course", "section", "section_lecturer", "meeting", "classroom", "schedule", "exam", "grade", "grade_sheet", "registration_window", "enrollment", "document_request", "charge", "payment"] },
         "id": { "type": "string", "pattern": "^[1-9][0-9]*$" },
         "version": { "$ref": "#/$defs/positiveInteger" }
       }
@@ -81,7 +81,11 @@
       "then": { "properties": { "producer": { "const": "identity-service" }, "data": { "$ref": "#/$defs/directory" } } }
     },
     {
-      "if": { "properties": { "type": { "pattern": "^registration[.]" } } },
+      "if": { "properties": { "type": { "const": "registration.window.opened" } } },
+      "then": { "properties": { "producer": { "const": "registration-service" }, "data": { "required": ["program_track", "cohort_year", "term_id", "opens_at", "closes_at", "version"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^registration[.]enrollment[.]" } } },
       "then": { "properties": { "producer": { "const": "registration-service" }, "data": { "$ref": "#/$defs/enrollment" } } }
     },
     {
@@ -165,7 +169,21 @@
     },
     {
       "if": { "properties": { "type": { "enum": ["academic.grade.recorded", "academic.grade.orphaned", "grades.grade.recorded", "grades.grade.orphaned"] } } },
-      "then": { "properties": { "data": { "required": ["student_id", "section_id", "score", "letter_grade", "graded_by", "version"] } } }
+      "then": { "properties": { "data": {
+        "required": ["student_id", "section_id", "score", "letter_grade", "graded_by", "version"],
+        "properties": { "grade_source": { "enum": [null, "FINALIZATION", "CORRECTION"] } }
+      } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^grades[.]grade_sheet[.]" } } },
+      "then": { "properties": { "data": {
+        "required": ["section_id", "status"],
+        "properties": {
+          "course_code": { "type": "string" },
+          "lecturer_id": { "$ref": "#/$defs/positiveInteger" },
+          "student_ids": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/positiveInteger" } }
+        }
+      } } }
     },
     {
       "if": { "properties": { "type": { "pattern": "^affairs[.]" } } },

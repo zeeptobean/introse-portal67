@@ -32,15 +32,15 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var section, enrollment string
-	var lecturer, reviewer int64
+	var lecturer, reviewer, student int64
 	err = admin.QueryRow(ctx, `
-        SELECT s.public_id::text, e.public_id::text, s.lecturer_id,
+        SELECT s.public_id::text, e.public_id::text, s.lecturer_id,e.student_id,
             (SELECT min(id) FROM grades.users WHERE role = 'ACADEMIC_STAFF')
         FROM grades.sections s JOIN grades.enrollments e ON e.section_id = s.id
         WHERE e.status='enrolled' AND
             (SELECT count(*) FROM grades.enrollments WHERE section_id = s.id) = 1
             AND NOT EXISTS (SELECT 1 FROM grades.grades WHERE enrollment_id = e.id)
-        ORDER BY s.id LIMIT 1`).Scan(&section, &enrollment, &lecturer, &reviewer)
+        ORDER BY s.id LIMIT 1`).Scan(&section, &enrollment, &lecturer, &student, &reviewer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,12 +75,24 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 	}
 	call(teacher, http.MethodPut, path, scores("8.2"), 200)
 	call(teacher, http.MethodPost, path+"/submit", `{"version":2}`, 200)
+	const queue = "/api/grades/sheets/submitted"
+	call(teacher, "GET", queue, "", 403)
+	if !strings.Contains(call(staff, "GET", queue, "", 200), `"student_count":1`) {
+		t.Fatal("missing submission")
+	}
 	call(teacher, http.MethodPost, path+"/finalize", `{"version":3}`, 403)
 	call(staff, http.MethodPost, path+"/return", `{"version":3,"status":"FINALIZED","reason":"Check"}`, 400)
 	call(staff, http.MethodPost, path+"/return", `{"version":3,"reason":"Check"}`, 200)
+	if strings.TrimSpace(call(staff, "GET", queue, "", 200)) != "[]" || !strings.Contains(call(teacher, "GET", path+"/sheet", "", 200), `"return_reason":"Check"`) {
+		t.Fatal("returned sheet or reason missing")
+	}
 	call(teacher, http.MethodPost, path+"/submit", `{"version":4}`, 200)
 	call(staff, http.MethodPost, path+"/finalize", `{"version":5}`, 200)
 	call(teacher, http.MethodPut, path+"/components", scores("9.0"), 403)
+	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.submitted", reviewer)
+	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.returned", lecturer)
+	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.finalized", student)
+	assertRecipients(t, ctx, admin, dsn, "grades.grade.recorded")
 	correction := fmt.Sprintf(`{"section_id":%q,"version":6,"enrollment_id":%q,"component":"Exam","score":9.5,"reason":"Verified correction"}`, section, enrollment)
 	call(staff, http.MethodPost, "/api/grades/corrections", correction, 200)
 	call(staff, http.MethodPost, "/api/grades/corrections", correction, 409)
@@ -88,5 +100,6 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT g.score::float8 FROM grades g JOIN enrollments e ON e.id=g.enrollment_id WHERE e.public_id=$1::text::uuid`, enrollment).Scan(&score); err != nil || score != 9.5 {
 		t.Fatalf("published score: %v, %v", score, err)
 	}
+	assertRecipients(t, ctx, admin, dsn, "grades.grade.recorded", student)
 	checkEventContracts(t, ctx, admin, "grades")
 }

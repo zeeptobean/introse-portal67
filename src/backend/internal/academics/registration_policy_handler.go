@@ -34,7 +34,12 @@ func (h *Handler) SetRegistrationWindow(w http.ResponseWriter, r *http.Request) 
 		httpx.BadRequest(w, "status must be a window status")
 		return
 	}
-	if err := h.service.store.setRegistrationWindow(r.Context(), in); err != nil {
+	u, _ := auth.UserFromContext(r.Context())
+	if err := h.service.store.setRegistrationWindow(r.Context(), u.ID, in); err != nil {
+		if errors.Is(err, errWindowConflict) {
+			httpx.Error(w, http.StatusConflict, err.Error())
+			return
+		}
 		var constraint *pgconn.PgError
 		if errors.As(err, &constraint) && constraint.Code == "23503" {
 			httpx.Error(w, http.StatusNotFound, "term not found")
@@ -43,7 +48,26 @@ func (h *Handler) SetRegistrationWindow(w http.ResponseWriter, r *http.Request) 
 		h.fail(w, r, "save registration window", err)
 		return
 	}
+	in.Version++
 	httpx.WriteJSON(w, http.StatusOK, in)
+}
+
+func (h *Handler) RegistrationWindows(w http.ResponseWriter, r *http.Request) {
+	termID, ok := httpx.QueryID(w, r, "term_id")
+	if !ok {
+		return
+	}
+	u, _ := auth.UserFromContext(r.Context())
+	var studentID int64
+	if u.Role == auth.RoleStudent {
+		studentID = u.ID
+	}
+	windows, err := h.service.store.registrationWindows(r.Context(), studentID, termID)
+	if err != nil {
+		h.fail(w, r, "list windows", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, windows)
 }
 
 func (h *Handler) PreviewRegistration(w http.ResponseWriter, r *http.Request) {

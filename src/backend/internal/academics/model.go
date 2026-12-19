@@ -118,6 +118,9 @@ type Classroom struct {
 }
 
 type Section struct {
+	PublicationStatus      string     `json:"publication_status"`
+	DepartmentID           *int64     `json:"department_id,string,omitempty"`
+	CohortYear             *int16     `json:"cohort_year,omitempty"`
 	ID                     int64      `json:"id,string"`
 	PublicID               *string    `json:"public_id,omitempty"`
 	Term                   Term       `json:"term"`
@@ -138,9 +141,13 @@ type Section struct {
 }
 
 type SectionFilter struct {
-	TermID *int64
-	Kind   *CourseKind
-	Query  string
+	IncludeUnpublished bool
+	DepartmentID       *int64
+	CohortYear         *int64
+	Campus             string
+	TermID             *int64
+	Kind               *CourseKind
+	Query              string
 }
 
 type Enrollment struct {
@@ -198,28 +205,31 @@ type Conflict struct {
 
 // CourseResult is one active enrollment with its grade, if any.
 type CourseResult struct {
-	EnrollmentID int64    `json:"enrollment_id,string"`
-	Term         Term     `json:"-"`
-	Course       Course   `json:"course"`
-	SectionCode  string   `json:"section_code"`
-	Score        *float64 `json:"score"`
-	LetterGrade  *string  `json:"letter_grade"`
-	GradePoints  *float64 `json:"grade_points"`
+	ConversionMissing bool     `json:"conversion_missing,omitempty"`
+	EnrollmentID      int64    `json:"enrollment_id,string"`
+	Term              Term     `json:"-"`
+	Course            Course   `json:"course"`
+	SectionCode       string   `json:"section_code"`
+	Score             *float64 `json:"score"`
+	LetterGrade       *string  `json:"letter_grade"`
+	GradePoints       *float64 `json:"grade_points"`
 }
 
 type TermResults struct {
-	Term          Term           `json:"term"`
-	Courses       []CourseResult `json:"courses"`
-	EarnedCredits int            `json:"earned_credits"`
-	GradedCredits int            `json:"graded_credits"`
-	GPA           *float64       `json:"gpa"`
+	ConversionMissing bool           `json:"conversion_missing,omitempty"`
+	Term              Term           `json:"term"`
+	Courses           []CourseResult `json:"courses"`
+	EarnedCredits     int            `json:"earned_credits"`
+	GradedCredits     int            `json:"graded_credits"`
+	GPA               *float64       `json:"gpa"`
 }
 
 type Results struct {
-	Terms         []TermResults `json:"terms"`
-	EarnedCredits int           `json:"earned_credits"`
-	GradedCredits int           `json:"graded_credits"`
-	CumulativeGPA *float64      `json:"cumulative_gpa"`
+	ConversionMissing bool          `json:"conversion_missing,omitempty"`
+	Terms             []TermResults `json:"terms"`
+	EarnedCredits     int           `json:"earned_credits"`
+	GradedCredits     int           `json:"graded_credits"`
+	CumulativeGPA     *float64      `json:"cumulative_gpa"`
 }
 
 // RosterEntry is a student actively enrolled in a lecturer's section.
