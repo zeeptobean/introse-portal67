@@ -102,6 +102,10 @@ var templates = map[string]template{
 }
 
 func Project(ctx context.Context, tx pgx.Tx, event events.Event) error {
+	switch event.Type {
+	case "registration.window.opened", "grades.grade_sheet.submitted", "grades.grade_sheet.returned", "grades.grade_sheet.finalized":
+		return projectLifecycle(ctx, tx, event)
+	}
 	template, ok := templates[event.Type]
 	if !ok {
 		return nil
@@ -129,5 +133,49 @@ func Project(ctx context.Context, tx pgx.Tx, event events.Event) error {
 		INSERT INTO notifications (event_id, recipient_id, kind, subject_id, message, occurred_at)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT DO NOTHING`, event.ID.String(), data.StudentID, event.Type, event.Aggregate.ID, template.message, event.OccurredAt)
+	return err
+}
+
+func projectLifecycle(ctx context.Context, tx pgx.Tx, event events.Event) error {
+	if event.SchemaVersion != 1 {
+		return fmt.Errorf("unsupported schema version for %s", event.Type)
+	}
+	var data struct {
+		Track    string  `json:"program_track"`
+		Cohort   int     `json:"cohort_year"`
+		Course   string  `json:"course_code"`
+		Lecturer int64   `json:"lecturer_id"`
+		Students []int64 `json:"student_ids"`
+	}
+	if err := json.Unmarshal(event.Data, &data); err != nil {
+		return err
+	}
+	// Older sheet events lack a recipient snapshot. Never broadcast on missing IDs.
+	var message, role string
+	var recipients []int64
+	switch event.Type {
+	case "registration.window.opened":
+		role, message = "STUDENT", "Your course registration window is open."
+	case "grades.grade_sheet.submitted":
+		role, message = "ACADEMIC_STAFF", "A grade sheet is ready for review."
+	case "grades.grade_sheet.returned":
+		role, message = "LECTURER", "Your grade sheet was returned. Review the staff comment."
+		recipients = []int64{data.Lecturer}
+	case "grades.grade_sheet.finalized":
+		role, message = "STUDENT", "Your official grade has been published."
+		recipients = data.Students
+	}
+	if data.Course != "" {
+		message = data.Course + ": " + message
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO notifications(event_id,recipient_id,kind,subject_id,message,occurred_at)
+		SELECT $1,id,$2,$3,$4,$5 FROM users
+		WHERE is_active AND role=$6 AND CASE $2::text
+		    WHEN 'registration.window.opened' THEN program_track=$7 AND cohort_year=$8
+		    WHEN 'grades.grade_sheet.submitted' THEN true
+		    ELSE id=ANY($9::bigint[]) END
+		ON CONFLICT DO NOTHING`, event.ID.String(), event.Type, event.Aggregate.ID, message, event.OccurredAt,
+		role, data.Track, data.Cohort, recipients)
 	return err
 }

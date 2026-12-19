@@ -3028,6 +3028,10 @@ components:
           examples:
             - registration.enrollment.created
             - registration.enrollment.cancelled
+            - registration.window.opened
+            - grades.grade_sheet.submitted
+            - grades.grade_sheet.returned
+            - grades.grade_sheet.finalized
             - grades.grade.recorded
             - grades.grade.orphaned
             - affairs.document_request.submitted

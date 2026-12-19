@@ -32,15 +32,15 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var section, enrollment string
-	var lecturer, reviewer int64
+	var lecturer, reviewer, student int64
 	err = admin.QueryRow(ctx, `
-        SELECT s.public_id::text, e.public_id::text, s.lecturer_id,
+        SELECT s.public_id::text, e.public_id::text, s.lecturer_id,e.student_id,
             (SELECT min(id) FROM grades.users WHERE role = 'ACADEMIC_STAFF')
         FROM grades.sections s JOIN grades.enrollments e ON e.section_id = s.id
         WHERE e.status='enrolled' AND
             (SELECT count(*) FROM grades.enrollments WHERE section_id = s.id) = 1
             AND NOT EXISTS (SELECT 1 FROM grades.grades WHERE enrollment_id = e.id)
-        ORDER BY s.id LIMIT 1`).Scan(&section, &enrollment, &lecturer, &reviewer)
+        ORDER BY s.id LIMIT 1`).Scan(&section, &enrollment, &lecturer, &student, &reviewer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +89,9 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 	call(teacher, http.MethodPost, path+"/submit", `{"version":4}`, 200)
 	call(staff, http.MethodPost, path+"/finalize", `{"version":5}`, 200)
 	call(teacher, http.MethodPut, path+"/components", scores("9.0"), 403)
+	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.submitted", reviewer)
+	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.returned", lecturer)
+	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.finalized", student)
 	correction := fmt.Sprintf(`{"section_id":%q,"version":6,"enrollment_id":%q,"component":"Exam","score":9.5,"reason":"Verified correction"}`, section, enrollment)
 	call(staff, http.MethodPost, "/api/grades/corrections", correction, 200)
 	call(staff, http.MethodPost, "/api/grades/corrections", correction, 409)

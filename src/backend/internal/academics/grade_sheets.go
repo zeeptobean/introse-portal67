@@ -2,7 +2,6 @@ package academics
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -464,10 +463,17 @@ func transitionGradeSheet(ctx context.Context, tx pgx.Tx, sectionID, version, ac
 		VALUES ($1, $2, $3, $4, nullif($5, ''))`, sectionID, status, version, actorID, reason); err != nil {
 		return err
 	}
-	data, err := json.Marshal(struct {
-		SectionID int64  `json:"section_id"`
-		Status    string `json:"status"`
-	}{sectionID, status})
+	// Capture recipients in the publication transaction. A later roster change
+	// must not redirect a notification to a different enrollment.
+	var data []byte
+	err := tx.QueryRow(ctx, `
+		SELECT jsonb_build_object('section_id',s.id,'status',$2::text,'course_code',c.code)
+		    || CASE $3::text
+		        WHEN 'returned' THEN jsonb_build_object('lecturer_id',s.lecturer_id)
+		        WHEN 'finalized' THEN jsonb_build_object('student_ids',ARRAY(
+		            SELECT student_id FROM enrollments WHERE section_id=s.id AND status='enrolled' ORDER BY student_id))
+		        ELSE '{}'::jsonb END
+		FROM sections s JOIN courses c ON c.id=s.course_id WHERE s.id=$1`, sectionID, status, event).Scan(&data)
 	if err != nil {
 		return err
 	}

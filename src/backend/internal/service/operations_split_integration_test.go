@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/app"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/routing"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -83,5 +86,24 @@ func TestWindowLifecycle(t *testing.T) {
 	}
 	call(1, "STUDENT", "PUT", path, "{}", 403)
 	call(3, "LECTURER", "GET", path, "", 403)
+	if _, err := admin.Exec(ctx, "UPDATE notification.users SET cohort_year=2025 WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	assertRecipients(t, ctx, admin, dsn, "registration.window.opened", 1)
 	checkEventContracts(t, ctx, admin, "registration")
+}
+
+func assertRecipients(t *testing.T, ctx context.Context, admin *pgxpool.Pool, dsn, kind string, want ...int64) {
+	t.Helper()
+	event := loadEvent(t, ctx, admin, strings.Split(kind, ".")[0], kind)
+	pool := domainPool(t, ctx, dsn, routing.Notification)
+	for range 2 {
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return notification.Project(ctx, tx, event) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []int64
+	if err := pool.QueryRow(ctx, "SELECT array_agg(recipient_id ORDER BY recipient_id) FROM notifications WHERE event_id=$1", event.ID.String()).Scan(&got); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("%s: recipients %v, want %v: %v", kind, got, want, err)
+	}
 }
