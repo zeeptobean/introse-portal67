@@ -73,7 +73,7 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 			t.Fatalf("affairs role ran %q or returned wrong error: %v", query, err)
 		}
 	}
-	for _, query := range []string{"UPDATE grade_corrections SET reason = 'rewritten'", "DELETE FROM grade_sheet_events"} {
+	for _, query := range []string{"DELETE FROM grade_revisions", "UPDATE grade_revisions SET score = 0", "UPDATE grade_corrections SET reason = 'rewritten'", "DELETE FROM grade_sheet_events"} {
 		err := asRole("grades", func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, query)
 			return err
@@ -120,6 +120,10 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		UPDATE registration.terms SET registration_opens_at = now() - interval '1 day',
 			registration_closes_at = now() + interval '1 day', grading_closes_at = now() + interval '2 days';
+		INSERT INTO registration.registration_windows (term_id, program_track, cohort_year, opens_at, closes_at, drop_deadline, status)
+		SELECT id, 'STANDARD', 2024, registration_opens_at, registration_closes_at, registration_closes_at, 'OPEN'
+		FROM registration.terms ON CONFLICT (term_id, program_track, cohort_year) DO UPDATE SET
+			opens_at = excluded.opens_at, closes_at = excluded.closes_at, drop_deadline = excluded.drop_deadline;
 		UPDATE grades.terms SET grading_closes_at = greatest(grading_closes_at, now() + interval '2 days')
 		WHERE id = (SELECT term_id FROM grades.sections WHERE id = 9);
 		UPDATE academic.sections SET capacity = capacity + 1 WHERE id = 9`); err != nil {
@@ -171,6 +175,29 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		}
 	}
 	applyRoster("registration.enrollment.created")
+	if _, err := api.Drop(ctx, 1, 9); err != nil {
+		t.Fatal(err)
+	}
+	applyRoster("registration.enrollment.cancelled")
+	rejoined, err := api.Register(ctx, 1, 9, "split-rejoin")
+	if err != nil || rejoined.Enrollment == nil || rejoined.Enrollment.ID != enrollment.ID ||
+		rejoined.Enrollment.PublicID == nil || enrollment.PublicID == nil || *rejoined.Enrollment.PublicID != *enrollment.PublicID {
+		t.Fatalf("re-registration changed identity: %+v, %v", rejoined, err)
+	}
+	applyRoster("registration.enrollment.created")
+	// Late replay must not cancel the new enrollment or alter its start time.
+	applyRoster("registration.enrollment.cancelled")
+	var consistent bool
+	if err := pool.QueryRow(ctx, `
+		SELECT r.version = 3 AND r.status = 'enrolled' AND r.cancelled_at IS NULL
+			AND g.version = r.version AND g.registered_at = r.registered_at AND g.status = r.status
+			AND a.version = r.version AND a.registered_at = r.registered_at AND a.status = r.status
+			AND (SELECT count(*) FROM registration.enrollments WHERE student_id = 1 AND section_id = 9) = 1
+			AND (SELECT active_count FROM registration.section_seats WHERE section_id = 9) = 1
+		FROM registration.enrollments r JOIN grades.enrollments g USING (id)
+		JOIN academic.enrollments a USING (id) WHERE r.id = $1`, enrollment.ID).Scan(&consistent); err != nil || !consistent {
+		t.Fatalf("re-registration projections and seat count = %v, %v", consistent, err)
+	}
 	var lecturerID int64
 	if err := pool.QueryRow(ctx, "SELECT lecturer_id FROM grades.sections WHERE id = 9").Scan(&lecturerID); err != nil {
 		t.Fatal(err)
@@ -184,6 +211,28 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	history, err := gradesAPI.GradeHistory(ctx, lecturerID, 9)
 	if err != nil || len(history) != 2 || history[0].Score != 7 || history[1].Score != 8 {
 		t.Fatalf("grade history = %+v, err = %v", history, err)
+	}
+	if history[1].PreviousScore == nil || *history[1].PreviousScore != 7 || history[1].Component == nil || *history[1].Component != "Total" {
+		t.Fatalf("missing component history: %+v", history)
+	}
+	var reviewer int64
+	if err := pool.QueryRow(ctx, "SELECT id FROM grades.users WHERE role = 'ACADEMIC_STAFF' LIMIT 1").Scan(&reviewer); err != nil {
+		t.Fatal(err)
+	}
+	sheet, err := gradesAPI.GradeSheet(ctx, lecturerID, 9, false)
+	if err != nil || sheet.Status != "DRAFT" || sheet.Version != 3 {
+		t.Fatalf("legacy draft = %+v, %v", sheet, err)
+	}
+	var published bool
+	if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM grades.grades WHERE enrollment_id = $1)", enrollment.ID).Scan(&published); err != nil || published {
+		t.Fatalf("draft reached official grades: %v, %v", published, err)
+	}
+	version, err := gradesAPI.SubmitGradeSheet(ctx, lecturerID, 9, sheet.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gradesAPI.ReviewGradeSheet(ctx, reviewer, 9, version, true, ""); err != nil {
+		t.Fatal(err)
 	}
 	results, err := gradesAPI.Results(ctx, 1)
 	if err != nil || results.CumulativeGPA == nil {
@@ -212,14 +261,35 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		WHERE event_id = $1 AND recipient_id = 5`, orphan.ID.String()).Scan(&alerts); err != nil || alerts != 1 {
 		t.Fatalf("staff alerts = %d, err = %v", alerts, err)
 	}
+	// A delayed grade from the previous attempt must not become official
+	// again, count toward GPA or block a drop on the new attempt.
+	again, err := api.Register(ctx, 1, 9, "after-orphan")
+	if err != nil || again.Enrollment == nil || again.Enrollment.ID != enrollment.ID {
+		t.Fatalf("rejoin after delayed grade: %+v, %v", again, err)
+	}
+	applyRoster("registration.enrollment.created")
+	lateGrade := loadEvent(t, ctx, pool, "grades", "grades.grade.recorded")
+	if err := asRole("registration", func(tx pgx.Tx) error {
+		return projections.For("registration")["grades"](ctx, tx, lateGrade)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := gradesAPI.Results(ctx, 1)
+	if err != nil || after.EarnedCredits != results.EarnedCredits-int(enrollment.Course.Credits) {
+		t.Fatalf("old grade affected earned credits: before %+v, after %+v, %v", results, after, err)
+	}
+	if _, err := api.Drop(ctx, 1, 9); err != nil {
+		t.Fatalf("old grade blocked new drop: %v", err)
+	}
+	applyRoster("registration.enrollment.cancelled")
 	var active int
 	if err := pool.QueryRow(ctx, "SELECT active_count FROM registration.section_seats WHERE section_id = 9").Scan(&active); err != nil || active != 0 {
 		t.Fatalf("held seats = %d, err = %v", active, err)
 	}
 
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO registration.users (id, full_name, email, role, is_active, version)
-		SELECT id, 'Parallel Student', 'parallel' || id || '@example.test', 'STUDENT', true, 1
+		INSERT INTO registration.users (id, full_name, email, role, is_active, version, program_track, cohort_year)
+		SELECT id, 'Parallel Student', 'parallel' || id || '@example.test', 'STUDENT', true, 1, 'STANDARD', 2024
 		FROM generate_series(100, 111) id`); err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +364,12 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		}
 	}
 	applyRoster("registration.enrollment.created")
-	if _, err := gradesAPI.SaveGrades(ctx, lecturerID, 9, []academics.GradeInput{{EnrollmentID: winner.enrollment.ID, Score: 8}}); err != nil {
+	if _, err := gradesAPI.SaveGrades(ctx, lecturerID, 9, []academics.GradeInput{{EnrollmentID: winner.enrollment.ID, Score: 8}}); !errors.Is(err, academics.ErrGradeSheetFinalized) {
+		t.Fatalf("legacy edit after finalization: %v", err)
+	}
+	// Inject an official grade as a projection fixture. The section was
+	// already finalized before this deliberately delayed enrollment arrived.
+	if _, err := pool.Exec(ctx, "INSERT INTO grades.grades (enrollment_id, enrollment_version, score, graded_by) SELECT id, version, 8, $2 FROM grades.enrollments WHERE id = $1", winner.enrollment.ID, reviewer); err != nil {
 		t.Fatal(err)
 	}
 	grade := loadEvent(t, ctx, pool, "grades", "grades.grade.recorded")

@@ -3,9 +3,12 @@
 Academic Affairs creates a rubric with `PUT /api/grades/sections/{id}/rubric`.
 Use version zero when creating the sheet and the current sheet version
 when editing it. Weights are integer basis points, so 100% is 10,000.
-The existing total-score flow continues for sections without a component
-sheet. A section with recorded legacy totals keeps that workflow until
-the team defines how to map its totals to a rubric.
+For a section without a rubric or published totals, the original
+`PUT /api/grades/sections/{id}/grades` payload creates a draft with one
+`Total` component worth 100%. It follows the same submission and staff
+review steps. Previously published legacy totals stay visible and read-only.
+Each changed component creates a history entry. Saving unchanged scores
+preserves both the sheet version and the original editor.
 
 Assigned lecturers and teaching assistants can save draft component
 scores. The primary lecturer submits the sheet. Submission requires
@@ -15,7 +18,10 @@ reason or finalizes it. A returned sheet becomes editable again.
 
 Finalizing publishes the component scores and rounded weighted total in
 one transaction. Semester GPA includes attempts from that term. Cumulative
-GPA uses each course's highest graded attempt. After finalization only
+GPA uses each course's highest graded attempt. Failed attempts count in
+`graded_credits` for GPA. Only results with positive grade points add to
+`earned_credits`. Cumulative results count each course once.
+After finalization only
 Academic Affairs can record a correction, which preserves the previous
 and new component score, reason and approving officer.
 

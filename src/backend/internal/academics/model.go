@@ -210,12 +210,14 @@ type CourseResult struct {
 type TermResults struct {
 	Term          Term           `json:"term"`
 	Courses       []CourseResult `json:"courses"`
+	EarnedCredits int            `json:"earned_credits"`
 	GradedCredits int            `json:"graded_credits"`
 	GPA           *float64       `json:"gpa"`
 }
 
 type Results struct {
 	Terms         []TermResults `json:"terms"`
+	EarnedCredits int           `json:"earned_credits"`
 	GradedCredits int           `json:"graded_credits"`
 	CumulativeGPA *float64      `json:"cumulative_gpa"`
 }
@@ -240,13 +242,15 @@ type GradeInput struct {
 
 // GradeRevision is one saved score in an enrollment's grade history.
 type GradeRevision struct {
-	ID           int64     `json:"id,string"`
-	EnrollmentID int64     `json:"enrollment_id,string"`
-	StudentID    int64     `json:"student_id,string"`
-	FullName     string    `json:"full_name"`
-	Score        float64   `json:"score"`
-	GradedBy     Lecturer  `json:"graded_by"`
-	CreatedAt    time.Time `json:"created_at"`
+	Component     *string   `json:"component,omitempty"`
+	PreviousScore *float64  `json:"previous_score,omitempty"`
+	ID            int64     `json:"id,string"`
+	EnrollmentID  int64     `json:"enrollment_id,string"`
+	StudentID     int64     `json:"student_id,string"`
+	FullName      string    `json:"full_name"`
+	Score         float64   `json:"score"`
+	GradedBy      Lecturer  `json:"graded_by"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // SectionLecturer is one teaching assignment on a section.

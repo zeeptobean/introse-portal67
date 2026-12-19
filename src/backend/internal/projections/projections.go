@@ -99,7 +99,7 @@ func roster(ctx context.Context, tx pgx.Tx, event events.Event) (int64, error) {
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO enrollments (id, student_id, section_id, status, registered_at, cancelled_at, version, public_id)
 		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::uuid)
-		ON CONFLICT (id) DO UPDATE SET status = excluded.status,
+		ON CONFLICT (id) DO UPDATE SET status = excluded.status, registered_at = excluded.registered_at,
 			cancelled_at = excluded.cancelled_at, version = excluded.version
 		WHERE enrollments.version < excluded.version`, row.ID, row.StudentID, row.SectionID,
 		row.Status, row.RegisteredAt, row.CancelledAt, row.Version, row.PublicID)
@@ -156,10 +156,19 @@ func registrationGrade(ctx context.Context, tx pgx.Tx, event events.Event) error
 	if err != nil {
 		return err
 	}
+	// Older producers allocated a separate ID for each attempt, so their
+	// grades always refer to the first active version of that ID.
+	var data struct {
+		EnrollmentVersion int64 `json:"enrollment_version"`
+	}
+	data.EnrollmentVersion = 1
+	if err := json.Unmarshal(event.Data, &data); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO grades (enrollment_id, version) VALUES ($1, $2)
-		ON CONFLICT (enrollment_id) DO UPDATE SET version = excluded.version
-		WHERE grades.version < excluded.version`, id, event.Aggregate.Version)
+		INSERT INTO grades (enrollment_id, version, enrollment_version) VALUES ($1, $2, $3)
+		ON CONFLICT (enrollment_id) DO UPDATE SET version = excluded.version, enrollment_version = excluded.enrollment_version
+		WHERE grades.version < excluded.version`, id, event.Aggregate.Version, data.EnrollmentVersion)
 	return err
 }
 

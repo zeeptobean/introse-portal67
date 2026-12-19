@@ -29,7 +29,7 @@ func Republish(ctx context.Context, pool *pgxpool.Pool, name string) error {
 	case routing.Grades:
 		queries = []string{`
 			SELECT portal67_events.emit('grades', 'grades.grade.snapshot', 'grade',
-				enrollment_id, version, graded_by, jsonb_build_object('enrollment_id', enrollment_id))
+				enrollment_id, version, graded_by, jsonb_build_object('enrollment_id', enrollment_id, 'enrollment_version', enrollment_version))
 			FROM grades WHERE orphaned_at IS NULL ORDER BY enrollment_id`}
 	case routing.Registration:
 		queries = []string{`

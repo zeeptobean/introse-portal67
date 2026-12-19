@@ -98,11 +98,11 @@ func (s *Service) checkClaim(ctx context.Context, tx pgx.Tx, c Claim) (lockedSec
 	if err != nil {
 		return lockedSection{}, err
 	}
-	return sec, s.checkAddRules(ctx, tx, sec, c)
+	return sec, s.checkAddRules(ctx, tx, sec, c, "")
 }
 
-func (s *Service) checkAddRules(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim) error {
-	if err := s.checkRegistrationPolicy(ctx, tx, sec, c, false); err != nil {
+func (s *Service) checkAddRules(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim, action string) error {
+	if err := s.checkRegistrationPolicy(ctx, tx, sec, c, action); err != nil {
 		return err
 	}
 	if enrolled, err := s.store.activelyEnrolled(ctx, tx, c.StudentID, c.SectionID); err != nil {
@@ -246,7 +246,7 @@ func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) 
 		if err != nil {
 			return err
 		}
-		if err := s.checkAddRules(ctx, tx, sec, c); err != nil {
+		if err := s.checkAddRules(ctx, tx, sec, c, ActionAdd); err != nil {
 			return err
 		}
 		// PostgreSQL stays the last guard against over-allocation (NFR-04)
@@ -256,8 +256,8 @@ func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) 
 		} else if seatsTaken >= sec.Capacity {
 			return ErrSectionFull
 		}
-		// A re-registration after a drop gets a new row; the dropped one
-		// stays as history.
+		// Reuse the enrollment identity. Operation receipts and versioned events
+		// preserve each add and drop independently.
 		state, err := s.store.insertEnrollment(ctx, tx, c.StudentID, c.SectionID)
 		if err != nil {
 			return err
@@ -446,7 +446,7 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 		if err != nil {
 			return err
 		}
-		if err := s.checkRegistrationPolicy(ctx, tx, sec, claim, true); err != nil {
+		if err := s.checkRegistrationPolicy(ctx, tx, sec, claim, ActionDrop); err != nil {
 			return err
 		}
 		enrollmentID, err = s.store.activeEnrollmentIn(ctx, tx, studentID, sectionID)
