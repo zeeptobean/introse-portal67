@@ -49,3 +49,18 @@ rules and returns any advisory timetable overlap. Preview never claims a seat.
   before that flush can lose accepted claims that have no PostgreSQL receipt.
   After a database point-in-time restore, restore its matching Redis state
   or rebuild from the recovered database after resolving pending commands.
+
+## Reproduce the registration benchmark
+
+From the repository root, run `bash tests/k6/run-registration.sh` against
+a disposable, seeded stack with k6 and Python 3 installed. The performance
+workflow boots that stack and configures proxy trust for its local runner.
+Setup logs in each synthetic student from a distinct test address to keep
+login throttling separate from the measured writes.
+
+Each invocation creates a new term and sections. The cases race 50 students
+for the last seat, send 50 students to a section with no seats left, and
+send 100 students to 100 available seats. The script polls operation
+receipts, checks the final PostgreSQL counts and measures Lua execution
+from Redis's slow log. The HTTP threshold applies to the write response.
+Time through the worker's committed receipt is reported separately.
