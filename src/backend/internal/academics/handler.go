@@ -81,6 +81,15 @@ type registerRequest struct {
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
+// Keep the original snake_case key for clients generated from the handoff
+// contract and emit the PA spelling from the same operation ID.
+func writeOperation(w http.ResponseWriter, status int, op Operation) {
+	httpx.WriteJSON(w, status, struct {
+		Operation
+		OperationID string `json:"operationId"`
+	}{op, op.ID})
+}
+
 // Register answers 202 Accepted with the operation; poll
 // GET /api/registration/operations/{id} until it settles.
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +113,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Location", "/api/registration/operations/"+op.ID)
-	httpx.WriteJSON(w, http.StatusAccepted, op)
+	writeOperation(w, http.StatusAccepted, op)
 }
 
 func (h *Handler) Operation(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +123,7 @@ func (h *Handler) Operation(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, "read registration operation", err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, op)
+	writeOperation(w, http.StatusOK, op)
 }
 
 // Drop takes the section ID in the path.
@@ -267,6 +276,8 @@ type saveGradesRequest struct {
 	} `json:"grades"`
 }
 
+var errScorePrecision = errors.New("score must have at most one decimal place")
+
 // parseScore checks the original decimal before converting it to float64.
 // Trailing zeros and JSON exponent notation do not add precision.
 func parseScore(raw json.RawMessage) (float64, error) {
@@ -292,7 +303,7 @@ func parseScore(raw json.RawMessage) (float64, error) {
 		exp, _ = strconv.ParseInt(exponent, 10, 64) // Saturates on overflow.
 	}
 	if exp < int64(len(fraction)-(len(digits)-len(significant))-1) {
-		return 0, errors.New("score must have at most one decimal place")
+		return 0, errScorePrecision
 	}
 	return score, nil
 }
@@ -311,7 +322,7 @@ func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
 	for i, entry := range in.Grades {
 		score, err := parseScore(entry.Score)
 		if err != nil {
-			httpx.BadRequest(w, fmt.Sprintf("grade %d: %v", i+1, err))
+			writeError(w, http.StatusBadRequest, scoreErrorCode(err), fmt.Errorf("grade %d: %w", i+1, err))
 			return
 		}
 		enrollmentID, err := httpx.ResolveID(r.Context(), entry.EnrollmentID, h.service.store.enrollmentByPublicID)
@@ -334,6 +345,13 @@ func (h *Handler) SaveGrades(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, roster)
 }
 
+func scoreErrorCode(err error) string {
+	if errors.Is(err, errScorePrecision) {
+		return "INVALID_SCORE_PRECISION"
+	}
+	return "ValidationError"
+}
+
 // fail maps service errors to HTTP responses. A refused registration also
 // carries its PA4 error code.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, err error) {
@@ -341,8 +359,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, er
 	var assignmentErr *AssignmentError
 	code, _ := errorCode(err)
 	switch {
-	case errors.As(err, &gradeErr):
-		httpx.BadRequest(w, gradeErr.Error())
+	case errors.Is(err, errScorePrecision), errors.As(err, &gradeErr):
+		writeError(w, http.StatusBadRequest, scoreErrorCode(err), err)
 	case errors.As(err, &assignmentErr):
 		httpx.BadRequest(w, assignmentErr.Error())
 	case errors.Is(err, ErrIdempotencyKey):

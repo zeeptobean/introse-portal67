@@ -377,6 +377,9 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &first); err != nil || first.Status != OperationCommitted || first.Enrollment == nil {
 		t.Fatalf("Register = %+v, err = %v, want COMMITTED", first, err)
 	}
+	if first.ID == "" || !strings.Contains(w.Body.String(), `"operationId":"`+first.ID+`"`) {
+		t.Fatalf("operation aliases disagree: %s", w.Body.String())
+	}
 	e1 := *first.Enrollment
 
 	// The same idempotency key returns the same operation.

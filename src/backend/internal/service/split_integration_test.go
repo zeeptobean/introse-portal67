@@ -335,7 +335,7 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		SELECT id, 5, 'recorded', amount_vnd, status, paid_at FROM payment`); err != nil {
 		t.Fatal(err)
 	}
-	checkEventContracts(t, ctx, pool)
+	checkEventContracts(t, ctx, pool, "identity", "academic", "grades", "registration", "affairs")
 }
 
 func serviceTestDB(t *testing.T) (context.Context, *pgxpool.Pool, string) {

@@ -99,6 +99,10 @@ func (r serviceRoutes) mountAcademic(h *academics.Handler) {
 }
 
 func (r serviceRoutes) mountGrades(h *academics.Handler) {
+	r.protected("PUT /api/grades/sections/{id}", h.SaveComponentScores, auth.RoleLecturer)
+	r.protected("POST /api/grades/sections/{id}/finalize", h.FinalizeGradeSheet, auth.RoleAcademicStaff)
+	r.protected("POST /api/grades/sections/{id}/return", h.ReturnGradeSheet, auth.RoleAcademicStaff)
+	r.protected("POST /api/grades/corrections", h.CorrectGrade, auth.RoleAcademicStaff)
 	r.protected("GET /api/grades/me/results", h.Results, auth.RoleStudent)
 	r.protected("GET /api/grades/mine", h.Results, auth.RoleStudent)
 	r.protected("GET /api/grades/sections/{id}/grades", h.Roster, auth.RoleLecturer)

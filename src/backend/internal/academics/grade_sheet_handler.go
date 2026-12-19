@@ -73,6 +73,9 @@ type componentScoreInput struct {
 
 func (h *Handler) componentScore(r *http.Request, in componentScoreInput) (ComponentScore, error) {
 	score, err := parseScore(in.Score)
+	if errors.Is(err, errScorePrecision) {
+		return ComponentScore{}, err
+	}
 	if err != nil {
 		return ComponentScore{}, &GradeInputError{Message: err.Error()}
 	}
@@ -146,6 +149,18 @@ func (h *Handler) SubmitGradeSheet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ReviewGradeSheet(w http.ResponseWriter, r *http.Request) {
+	h.reviewGradeSheet(w, r, "")
+}
+
+func (h *Handler) FinalizeGradeSheet(w http.ResponseWriter, r *http.Request) {
+	h.reviewGradeSheet(w, r, sheetFinalized)
+}
+
+func (h *Handler) ReturnGradeSheet(w http.ResponseWriter, r *http.Request) {
+	h.reviewGradeSheet(w, r, sheetDraft)
+}
+
+func (h *Handler) reviewGradeSheet(w http.ResponseWriter, r *http.Request, target string) {
 	id, ok := h.sectionID(w, r, r.PathValue("id"))
 	if !ok {
 		return
@@ -154,8 +169,18 @@ func (h *Handler) ReviewGradeSheet(w http.ResponseWriter, r *http.Request) {
 		gradeSheetUpdate
 		Reason string `json:"reason"`
 	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Version <= 0 ||
-		(in.Status != sheetDraft && in.Status != sheetFinalized) {
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Version <= 0 {
+		httpx.BadRequest(w, "a valid grade sheet version is required")
+		return
+	}
+	if target != "" {
+		if in.Status != "" && in.Status != target {
+			httpx.BadRequest(w, "status conflicts with the requested transition")
+			return
+		}
+		in.Status = target
+	}
+	if in.Status != sheetDraft && in.Status != sheetFinalized {
 		httpx.BadRequest(w, "version and a target status of DRAFT or FINALIZED are required")
 		return
 	}
@@ -188,18 +213,26 @@ func (h *Handler) FinalizedComponents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CorrectGrade(w http.ResponseWriter, r *http.Request) {
-	id, ok := h.sectionID(w, r, r.PathValue("id"))
-	if !ok {
-		return
-	}
 	var in struct {
 		componentScoreInput
-		Version  int64   `json:"version"`
-		Reason   string  `json:"reason"`
-		AppealID *string `json:"appeal_id,omitempty"`
+		SectionID string  `json:"section_id"`
+		Version   int64   `json:"version"`
+		Reason    string  `json:"reason"`
+		AppealID  *string `json:"appeal_id,omitempty"`
 	}
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Version <= 0 {
 		httpx.BadRequest(w, "version and a corrected score are required")
+		return
+	}
+	section := r.PathValue("id")
+	if section == "" {
+		section = in.SectionID
+	} else if in.SectionID != "" && in.SectionID != section {
+		httpx.BadRequest(w, "section_id conflicts with the path")
+		return
+	}
+	id, ok := h.sectionID(w, r, section)
+	if !ok {
 		return
 	}
 	in.Reason = strings.TrimSpace(in.Reason)
