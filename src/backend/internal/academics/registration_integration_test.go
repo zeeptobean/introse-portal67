@@ -550,14 +550,49 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 
 	sec2Str := strconv.FormatInt(sec2ID, 10)
 	r = httptest.NewRequest(http.MethodDelete, "/api/registration/sections/"+sec2Str, nil)
+	r.Header.Set("Idempotency-Key", "drop-"+sec2Str)
 	r.SetPathValue("id", sec2Str)
 	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusOK {
 		t.Fatalf("Drop ungraded status = %d, want 200", w.Code)
 	}
 
 	r = httptest.NewRequest(http.MethodDelete, "/api/registration/sections/"+sec1Str, nil)
+	r.Header.Set("Idempotency-Key", "drop-"+sec1Str)
 	r.SetPathValue("id", sec1Str)
 	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusConflict {
 		t.Fatalf("Drop graded status = %d, want 409", w.Code)
+	}
+}
+
+func TestDropKeyAcrossReactivation(t *testing.T) {
+	ctx, pool := registrationTestDB(t)
+	section, students := seedRegistrationSection(t, ctx, pool, 1)
+	svc := NewService(NewStore(pool))
+	student := students[0]
+	if _, err := svc.Register(ctx, student, section, "join"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.DropWithKey(ctx, student, section, " "); !errors.Is(err, ErrIdempotencyKey) {
+		t.Fatal(err)
+	}
+	first, err := svc.DropWithKey(ctx, student, section, "one")
+	if err != nil || first.CancelledAt == nil {
+		t.Fatalf("initial drop: %+v %v", first, err)
+	}
+	if _, err := svc.Register(ctx, student, section, "again"); err != nil {
+		t.Fatal(err)
+	}
+	retry, err := svc.DropWithKey(ctx, student, section, "one")
+	if err != nil || retry.CancelledAt == nil || !retry.CancelledAt.Equal(*first.CancelledAt) || retry.Status != StatusCancelled {
+		t.Fatalf("receipt: %+v %v", retry, err)
+	}
+	if _, err := svc.DropWithKey(ctx, student, section+1, "one"); !errors.Is(err, ErrIdempotencyReuse) {
+		t.Fatalf("reuse: %v", err)
+	}
+	if _, err := svc.DropWithKey(ctx, student, section, "two"); err != nil {
+		t.Fatalf("new attempt lost: %v", err)
+	}
+	if _, err := svc.DropWithKey(ctx, student, section, "three"); !errors.Is(err, ErrAlreadyCancelled) {
+		t.Fatalf("duplicate: %v", err)
 	}
 }

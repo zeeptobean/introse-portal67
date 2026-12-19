@@ -133,7 +133,7 @@ func (h *Handler) Drop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.UserFromContext(r.Context())
-	e, err := h.service.Drop(r.Context(), u.ID, id)
+	e, err := h.service.DropWithKey(r.Context(), u.ID, id, r.Header.Get("Idempotency-Key"))
 	if err != nil {
 		h.fail(w, r, "drop section", err)
 		return

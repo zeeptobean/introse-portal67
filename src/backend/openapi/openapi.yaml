@@ -664,8 +664,14 @@ paths:
         Active students can drop ungraded enrollments before the drop deadline of their open track and cohort window.
         Re-registering reactivates the same enrollment and preserves its public ID.
         The drop and seat release marker commit together (BR-08). The worker retries a release
-        if the seat engine is unavailable after the drop. A second drop returns `ALREADY_DROPPED` (TC-17).
+        if the seat engine is unavailable after the drop. A retry with the same key replays the original cancellation.
+        A new command on a cancelled enrollment returns ALREADY_DROPPED (TC-17).
       parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Unique per student and drop command. Reuse only for retries.
+          schema: { type: string, minLength: 1, maxLength: 100 }
         - $ref: "#/components/parameters/ResourceIdPath"
       responses:
         "200":
