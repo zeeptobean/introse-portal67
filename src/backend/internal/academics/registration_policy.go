@@ -36,34 +36,34 @@ func (s *Store) setRegistrationWindow(ctx context.Context, w RegistrationWindow)
 	return err
 }
 
-func (s *Service) checkRegistrationPolicy(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim, drop bool) error {
+func (s *Service) checkRegistrationPolicy(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim, action string) error {
 	var track string
-	var scoped, approved bool
-	var opens, closes, dropDeadline *time.Time
-	var status *string
-	err := tx.QueryRow(ctx, `
-		SELECT coalesce(u.program_track, 'STANDARD'),
-			EXISTS (SELECT 1 FROM registration_windows WHERE term_id = $2),
-			w.opens_at, w.closes_at, w.drop_deadline, w.status,
+	var approved bool
+	var dropDeadline time.Time
+	query := `
+		SELECT u.program_track, w.opens_at, w.closes_at, w.drop_deadline,
 			EXISTS (SELECT 1 FROM cross_registration_petitions p
 				WHERE p.student_id = u.id AND p.section_id = $3 AND p.status = 'APPROVED' AND p.reviewed_at <= $4)
-		FROM users u LEFT JOIN registration_windows w ON w.term_id = $2
-			AND w.program_track = coalesce(u.program_track, 'STANDARD') AND w.cohort_year = u.cohort_year
-		WHERE u.id = $1`, c.StudentID, sec.TermID, c.SectionID, c.AcceptedAt).
-		Scan(&track, &scoped, &opens, &closes, &dropDeadline, &status, &approved)
+		FROM users u JOIN registration_windows w ON w.term_id = $2
+			AND w.program_track = u.program_track AND w.cohort_year = u.cohort_year
+		WHERE u.id = $1 AND w.status = 'OPEN'`
+	// Previews use a read-only transaction. Serialize actual writes with
+	// suspension or closure of this window through the end of the transaction.
+	if action != "" {
+		query += " FOR SHARE OF w"
+	}
+	err := tx.QueryRow(ctx, query, c.StudentID, sec.TermID, c.SectionID, c.AcceptedAt).
+		Scan(&track, &sec.RegistrationOpensAt, &sec.RegistrationClosesAt, &dropDeadline, &approved)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrRegistrationClosed
+	}
 	if err != nil {
 		return err
 	}
-	if scoped {
-		if status == nil || *status != "OPEN" {
-			return ErrRegistrationClosed
-		}
-		sec.RegistrationOpensAt, sec.RegistrationClosesAt = *opens, *closes
-		if drop {
-			sec.RegistrationClosesAt = *dropDeadline
-		}
+	if action == ActionDrop {
+		sec.RegistrationClosesAt = dropDeadline
 	}
-	if err := checkRegistrationWindow(sec, c.AcceptedAt); err != nil || drop {
+	if err := checkRegistrationWindow(sec, c.AcceptedAt); err != nil || action == ActionDrop {
 		return err
 	}
 	if sec.ProgramTrack != track {

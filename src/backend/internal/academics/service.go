@@ -212,6 +212,9 @@ func summarizeResults(rows []CourseResult) Results {
 		tr.Courses = append(tr.Courses, r)
 		if r.GradePoints != nil && r.Score != nil {
 			tr.GradedCredits += int(r.Course.Credits)
+			if *r.GradePoints > 0 {
+				tr.EarnedCredits += int(r.Course.Credits)
+			}
 			points := *r.GradePoints * float64(r.Course.Credits)
 			termPoints[len(termPoints)-1] += points
 		}
@@ -232,6 +235,9 @@ func summarizeResults(rows []CourseResult) Results {
 	for i, r := range rows {
 		if selected, ok := best[r.Course.ID]; ok && i == selected {
 			out.GradedCredits += int(r.Course.Credits)
+			if *r.GradePoints > 0 {
+				out.EarnedCredits += int(r.Course.Credits)
+			}
 			totalPoints += *r.GradePoints * float64(r.Course.Credits)
 		}
 	}
@@ -281,10 +287,8 @@ func (s *Service) checkLecturer(ctx context.Context, lecturerID, sectionID int64
 	return nil
 }
 
-// SaveGrades records scores for active enrollments of a section the lecturer
-// teaches as primary lecturer or co-lecturer, until the term's grading
-// deadline. Either all grades are saved or none are, and every changed score
-// is added to the grade history.
+// SaveGrades adapts the original total-score payload to a one-component
+// draft. Only a primary submission followed by staff review can publish it.
 func (s *Service) SaveGrades(ctx context.Context, lecturerID, sectionID int64, grades []GradeInput) ([]RosterEntry, error) {
 	if len(grades) == 0 {
 		return nil, &GradeInputError{Message: "at least one grade is required"}
@@ -304,40 +308,46 @@ func (s *Service) SaveGrades(ctx context.Context, lecturerID, sectionID int64, g
 	}
 
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
-		role, gradingClosesAt, err := s.store.lockSectionShared(ctx, tx, sectionID, lecturerID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSectionNotFound
-		}
-		if err != nil {
+		if err := s.store.lockGradeSection(ctx, tx, sectionID); err != nil {
 			return err
 		}
-		if role == nil {
-			return ErrNotAssigned
-		}
-		if sheet, err := s.store.gradeSheet(ctx, tx, sectionID, false); err == nil {
-			if sheet.Status == sheetFinalized {
-				return ErrGradeSheetFinalized
-			}
-			return ErrGradeSheetManaged
-		} else if !errors.Is(err, ErrGradeSheetNotFound) {
+		if err := s.lockTeacherSection(ctx, tx, sectionID, lecturerID, false); err != nil {
 			return err
 		}
-		if !time.Now().Before(gradingClosesAt) {
-			return ErrGradingClosed
-		}
-		active, err := s.store.activeEnrollmentIDs(ctx, tx, sectionID, ids)
-		if err != nil {
-			return err
-		}
-		for _, g := range grades {
-			if !active[g.EnrollmentID] {
-				return &GradeInputError{Message: fmt.Sprintf("enrollment %d is not an active enrollment of this section", g.EnrollmentID)}
-			}
-			if err := s.store.saveGrade(ctx, tx, g.EnrollmentID, lecturerID, g.Score); err != nil {
+		sheet, err := s.store.gradeSheet(ctx, tx, sectionID, true)
+		switch {
+		case errors.Is(err, ErrGradeSheetNotFound):
+			// Existing published totals remain read-only until an approved
+			// conversion policy is available.
+			tag, err := tx.Exec(ctx, `
+				INSERT INTO grade_sheets (section_id, total_only)
+				SELECT $1, true WHERE NOT EXISTS (
+					SELECT 1 FROM grades g JOIN enrollments e ON e.id = g.enrollment_id WHERE e.section_id = $1)`, sectionID)
+			if err != nil {
 				return err
 			}
+			if tag.RowsAffected() == 0 {
+				return ErrGradeSheetFinalized
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO grade_components (section_id, name, weight_basis_points)
+				VALUES ($1, 'Total', 10000)`, sectionID); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		case sheet.Status == sheetFinalized:
+			return ErrGradeSheetFinalized
+		case !sheet.totalOnly:
+			return ErrGradeSheetManaged
+		case sheet.Status != sheetDraft:
+			return ErrGradeSheetConflict
 		}
-		return nil
+		scores := make([]ComponentScore, len(grades))
+		for i, grade := range grades {
+			scores[i] = ComponentScore{EnrollmentID: grade.EnrollmentID, Component: "Total", Score: grade.Score}
+		}
+		_, err = saveDraftScores(ctx, tx, sectionID, lecturerID, scores)
+		return err
 	})
 	if err != nil {
 		return nil, err

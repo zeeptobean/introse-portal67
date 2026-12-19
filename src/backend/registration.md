@@ -18,10 +18,14 @@ sections every 30 seconds to repair stale Redis counts and holders.
 ## Academic Affairs settings
 
 Use `PUT /api/registration/windows` to configure a term, track and cohort.
-Once a term has scoped windows, a student needs a matching window in
-`OPEN` state. Add uses the window close and drop uses the separate drop
-deadline. Both limits are exclusive. Terms without scoped windows use the
-existing term dates so seeded deployments can continue to register.
+Add and drop require an `OPEN` window matching the student's track and
+cohort. The close time for adds and the separate drop deadline are
+exclusive. Configure windows before enabling registration after upgrade.
+The seeded demo has a Standard 2024 window for term 2026-2.
+
+After a drop, register again with a new idempotency key. The enrollment
+keeps its ID and UUID. Each add and drop has its own operation receipt.
+Earlier draft scores and delayed grade events stay with the earlier attempt.
 
 The catalog defaults existing offerings to Standard. Academic owns
 `sections.program_track`, `sections.is_cross_enrollment_allowed` and
