@@ -4,13 +4,6 @@ import type { components } from "./schema";
 export type ApiError = components["schemas"]["Error"];
 
 /**
- * Registration timetable clash: an `error` message plus the clashing
- * meetings in `conflicts`.
- */
-export type ScheduleConflictError =
-  components["schemas"]["ScheduleConflictError"];
-
-/**
  * Normalizes a failed response into a user-safe message. The gateway's
  * `error` field is documented as safe to show to the user.
  */
@@ -37,11 +30,4 @@ export async function apiErrorMessage(response: Response): Promise<string> {
     default:
       return "Something went wrong. Please try again.";
   }
-}
-
-/** Type guard for the timetable-clash error variant. */
-export function isScheduleConflictError(
-  body: ApiError | ScheduleConflictError,
-): body is ScheduleConflictError {
-  return Array.isArray((body as ScheduleConflictError).conflicts);
 }

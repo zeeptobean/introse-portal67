@@ -2,10 +2,9 @@
   import LockKeyIcon from "phosphor-svelte/lib/LockKeyIcon";
   import EyeIcon from "phosphor-svelte/lib/EyeIcon";
   import type { PageProps } from "./$types";
-  import type { User } from "#lib/auth";
 
   let { data }: PageProps = $props();
-  const user: User = $derived(data.user);
+  const user = $derived(data.user);
   const personalFields = [
     ["Last name and middle name", "Nguyễn Minh"],
     ["First name", "An"],
@@ -19,7 +18,7 @@
     ["Citizen ID issued", "20 Mar 2024, Ho Chi Minh City"],
   ];
   const academicFields = $derived([
-    ["Student ID", user.institutional_id ?? "24990001"],
+    ["Student ID", user?.institutional_id ?? "none"],
     ["Enrollment date", "5 Sep 2024"],
     ["Level", "Undergraduate (Đại học)"],
     ["Program type", "Chuẩn (Standard)"],
@@ -47,10 +46,10 @@
 </div>
 
 <section class="mb-3 flex flex-wrap items-center gap-4 rounded-md border border-slate-300 bg-white p-4 shadow-sm">
-  <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-950 text-base font-semibold text-white">{user.full_name.split(" ").map((part: string) => part[0]).slice(-2).join("").toUpperCase()}</div>
+  <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-950 text-base font-semibold text-white">{user?.full_name.split(" ").map((part: string) => part[0]).slice(-2).join("").toUpperCase()}</div>
   <div class="min-w-0 flex-1">
-    <h2 class="truncate text-xl font-bold text-brand-950">{user.full_name}</h2>
-    <p class="mt-0.5 text-sm text-slate-600">Student ID {user.institutional_id ?? "24990001"}, class 24CTT1, cohort 2024</p>
+    <h2 class="truncate text-xl font-bold text-brand-950">{user?.full_name}</h2>
+    <p class="mt-0.5 text-sm text-slate-600">Student ID {user?.institutional_id ?? "none"}, class 24CTT1, cohort 2024</p>
     <div class="mt-1.5 flex flex-wrap gap-1.5 text-[11px] font-medium">
       <span class="rounded bg-emerald-50 px-2 py-0.5 text-emerald-800">Studying</span>
       <span class="rounded bg-slate-100 px-2 py-0.5 text-slate-700">Undergraduate</span>

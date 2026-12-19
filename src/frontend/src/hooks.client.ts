@@ -1,4 +1,3 @@
-import { goto } from '$app/navigation';
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 import { api } from '#lib/api/client';
 
@@ -10,7 +9,11 @@ function isExpired(isoOrDateStr: string | null): boolean {
 
 async function redirectToLogin(): Promise<void> {
 	if (window.location.pathname !== '/login') {
-		await goto('/login', { replace: true });
+		// Use hard navigation instead of svelte goto:
+		// 1. router hasn't existed in init so goto will fail
+		// 2. this is the shortest way to ensure login in all endpoint, hooks always run first,
+		// instead of auth check every base page/layout
+		window.location.replace('/login');
 	}
 }
 
