@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/dbx"
@@ -379,6 +380,10 @@ func (s *Store) cancelEnrollment(ctx context.Context, tx pgx.Tx, id int64) (enro
 		UPDATE enrollments SET status = 'cancelled', cancelled_at = now(), version = version + 1
 		WHERE id = $1 RETURNING `+enrollmentStateColumns, id))
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "P6701" {
+			return enrollmentState{}, ErrAlreadyGraded
+		}
 		return enrollmentState{}, fmt.Errorf("cancel enrollment %d: %w", id, err)
 	}
 	return state, nil
@@ -683,6 +688,10 @@ func (s *Store) saveGrade(ctx context.Context, tx pgx.Tx, enrollmentID, lecturer
 		SELECT enrollment_id, score, graded_by, updated_at FROM saved`,
 		enrollmentID, score, lecturerID)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "P6702" {
+			return ErrGradeSheetConflict
+		}
 		return fmt.Errorf("save grade for enrollment %d: %w", enrollmentID, err)
 	}
 	return nil

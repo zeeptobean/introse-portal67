@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,6 +179,10 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	if _, err := api.Drop(ctx, 1, 9); err != nil {
 		t.Fatal(err)
 	}
+	// Reverse order: cancellation won but Grades still has the old roster.
+	if _, err := pool.Exec(ctx, "INSERT INTO grades.grades(enrollment_id,enrollment_version,score,graded_by) VALUES ($1,1,8,3)", enrollment.ID); err == nil || !strings.Contains(err.Error(), "P6702") {
+		t.Fatalf("publication with a stale roster: %v", err)
+	}
 	applyRoster("registration.enrollment.cancelled")
 	rejoined, err := api.Register(ctx, 1, 9, "split-rejoin")
 	if err != nil || rejoined.Enrollment == nil || rejoined.Enrollment.ID != enrollment.ID ||
@@ -241,7 +246,19 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 	if err := queueReady(gradesPool)(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// Delay the grade event in transit, then deliver cancellation to grades.
+	// TC-17: even before the grade reaches registration, publication wins.
+	if _, err := api.Drop(ctx, 1, 9); !errors.Is(err, academics.ErrAlreadyGraded) {
+		t.Fatalf("drop before grade projection: %v", err)
+	}
+	var intact bool
+	if err := pool.QueryRow(ctx, "SELECT published AND e.status='enrolled' FROM portal67_events.active_attempts a JOIN registration.enrollments e ON e.id=a.enrollment_id WHERE e.id=$1", enrollment.ID).Scan(&intact); err != nil || !intact {
+		t.Fatalf("published attempt changed: %v", err)
+	}
+	// Reconstruct an inconsistent pre-upgrade fixture as admin to retain
+	// coverage for the orphan and replay recovery paths below.
+	if _, err := pool.Exec(ctx, "UPDATE portal67_events.active_attempts SET published=false WHERE enrollment_id=$1", enrollment.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := api.Drop(ctx, 1, 9); err != nil {
 		t.Fatal(err)
 	}
