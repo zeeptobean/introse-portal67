@@ -661,7 +661,8 @@ paths:
       operationId: dropSection
       summary: Drop the student's enrollment in a section
       description: |
-        Active students can drop ungraded enrollments while the registration window is open.
+        Active students can drop ungraded enrollments before the drop deadline of their open track and cohort window.
+        Re-registering reactivates the same enrollment and preserves its public ID.
         The drop and seat release marker commit together (BR-08). The worker retries a release
         if the seat engine is unavailable after the drop. A second drop returns `ALREADY_DROPPED` (TC-17).
       parameters:
@@ -1037,10 +1038,12 @@ paths:
       x-service: grades
       x-roles: [LECTURER]
       operationId: saveSectionGrades
-      summary: Record or change scores
+      summary: Save a draft of total scores
       description: |
-        Open to assigned lecturers and teaching assistants for sections using legacy total scores.
-        Sections with a grade sheet use the component scores endpoint.
+        Assigned lecturers and teaching assistants can save a single Total component
+        for sections without an existing rubric or published grades. Submission by
+        the primary lecturer and finalization by Academic Affairs are required
+        before scores appear in results. Staff-defined rubrics use the components endpoint.
         Saves all scores in one transaction. Each `enrollment_id` must be an
         active enrollment of this section and may appear once. Every changed
         score is added to the grade history. Refused after the term's
@@ -1071,7 +1074,7 @@ paths:
             Invalid body or grade, for example
             `grade 2: score must be between 0 and 10`,
             `grade 1: duplicate enrollment 42`,
-            `enrollment 42 is not an active enrollment of this section`.
+            `enrollment 42 or grade component is invalid for this section`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1079,13 +1082,14 @@ paths:
         "403":
           description: |
             `permission denied` (not a lecturer) or `you do not teach this section`.
-            Every assignment, including teaching assistants, may enter scores (BR-14).
+            Every assignment, including teaching assistants, may enter draft scores (BR-14).
+            Published totals are read-only on this route.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/SectionNotFound" }
         "409":
-          description: "`grading for this term has closed; grades are final`"
+          description: "Grading has closed, the sheet is submitted, or a staff-defined rubric requires the component route."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2458,23 +2462,25 @@ components:
 
     TermResults:
       type: object
-      required: [term, courses, graded_credits, gpa]
+      required: [term, courses, graded_credits, earned_credits, gpa]
       properties:
         term: { $ref: "#/components/schemas/Term" }
         courses:
           type: array
           items: { $ref: "#/components/schemas/CourseResult" }
         graded_credits: { type: integer }
+        earned_credits: { type: integer, description: Credits for passing results with positive grade points. }
         gpa: { type: [number, "null"], description: "Null when no course in the term is graded." }
 
     Results:
       type: object
-      required: [terms, graded_credits, cumulative_gpa]
+      required: [terms, graded_credits, earned_credits, cumulative_gpa]
       properties:
         terms:
           type: array
           items: { $ref: "#/components/schemas/TermResults" }
         graded_credits: { type: integer }
+        earned_credits: { type: integer, description: Credits for passing results with positive grade points. }
         cumulative_gpa: { type: [number, "null"], description: Weighted GPA using the highest graded attempt per course. }
 
     RosterEntry:
@@ -2655,6 +2661,8 @@ components:
         student_id: { $ref: "#/components/schemas/Id" }
         full_name: { type: string }
         score: { type: number, minimum: 0, maximum: 10 }
+        component: { type: string, description: Present for component edits and absent for published totals. }
+        previous_score: { type: number, minimum: 0, maximum: 10 }
         graded_by: { $ref: "#/components/schemas/Person" }
         created_at: { type: string, format: date-time }
 

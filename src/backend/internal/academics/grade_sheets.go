@@ -39,6 +39,7 @@ type ComponentScore struct {
 }
 
 type GradeSheet struct {
+	totalOnly  bool
 	SectionID  int64            `json:"section_id,string"`
 	Status     string           `json:"status"`
 	Version    int64            `json:"version"`
@@ -48,11 +49,11 @@ type GradeSheet struct {
 
 func (s *Store) gradeSheet(ctx context.Context, tx pgx.Tx, sectionID int64, lock bool) (GradeSheet, error) {
 	sheet := GradeSheet{SectionID: sectionID}
-	query := "SELECT status, version FROM grade_sheets WHERE section_id = $1"
+	query := "SELECT status, version, total_only FROM grade_sheets WHERE section_id = $1"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := tx.QueryRow(ctx, query, sectionID).Scan(&sheet.Status, &sheet.Version)
+	err := tx.QueryRow(ctx, query, sectionID).Scan(&sheet.Status, &sheet.Version, &sheet.totalOnly)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sheet, ErrGradeSheetNotFound
 	}
@@ -91,7 +92,7 @@ func (s *Service) GradeSheet(ctx context.Context, viewerID, sectionID int64, sta
 		}
 		rows, err = tx.Query(ctx, `
 			SELECT g.enrollment_id, g.component_name, g.score::float8
-			FROM component_grades g JOIN enrollments e ON e.id = g.enrollment_id
+			FROM component_grades g JOIN enrollments e ON e.id = g.enrollment_id AND e.version = g.enrollment_version
 			WHERE g.section_id = $1 AND e.status = 'enrolled' ORDER BY g.enrollment_id, g.component_name`, sectionID)
 		if err != nil {
 			return err
@@ -113,7 +114,7 @@ func (s *Service) FinalizedComponents(ctx context.Context, studentID, sectionID 
 		SELECT c.name, c.weight_basis_points, g.score::float8
 		FROM grade_sheets sh JOIN grade_components c ON c.section_id = sh.section_id
 		JOIN component_grades g ON g.section_id = c.section_id AND g.component_name = c.name
-		JOIN enrollments e ON e.id = g.enrollment_id
+		JOIN enrollments e ON e.id = g.enrollment_id AND e.version = g.enrollment_version
 		WHERE sh.section_id = $1 AND sh.status = 'FINALIZED' AND e.student_id = $2 AND e.status = 'enrolled'
 		ORDER BY c.name`, sectionID, studentID)
 	if err != nil {
@@ -161,7 +162,7 @@ func (s *Service) SetGradeRubric(ctx context.Context, sectionID, version int64, 
 			if err := editableSheet(sheet, version); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, "UPDATE grade_sheets SET version = $2 WHERE section_id = $1", sectionID, nextVersion); err != nil {
+			if _, err := tx.Exec(ctx, "UPDATE grade_sheets SET version = $2, total_only = false WHERE section_id = $1", sectionID, nextVersion); err != nil {
 				return err
 			}
 		}
@@ -222,6 +223,7 @@ func (s *Service) lockTeacherSection(ctx context.Context, tx pgx.Tx, sectionID, 
 }
 
 func (s *Service) SaveComponentScores(ctx context.Context, lecturerID, sectionID, version int64, scores []ComponentScore) (int64, error) {
+	var changed bool
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
 		if err := s.lockTeacherSection(ctx, tx, sectionID, lecturerID, false); err != nil {
 			return err
@@ -233,29 +235,53 @@ func (s *Service) SaveComponentScores(ctx context.Context, lecturerID, sectionID
 		if err := editableSheet(sheet, version); err != nil {
 			return err
 		}
-		for _, score := range scores {
-			if err := validateScore(score.Score); err != nil {
-				return &GradeInputError{Message: err.Error()}
-			}
-			tag, err := tx.Exec(ctx, `
-				INSERT INTO component_grades (section_id, enrollment_id, component_name, score, graded_by)
-				SELECT c.section_id, e.id, c.name, $4, $5 FROM enrollments e
-				JOIN grade_components c ON c.section_id = e.section_id AND c.name = $3
-				WHERE e.section_id = $1 AND e.id = $2 AND e.status = 'enrolled'
-				ON CONFLICT (enrollment_id, component_name) DO UPDATE SET
-					score = excluded.score, graded_by = excluded.graded_by, graded_at = now()`,
-				sectionID, score.EnrollmentID, score.Component, score.Score, lecturerID)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() != 1 {
-				return &GradeInputError{Message: fmt.Sprintf("enrollment %d or grade component is invalid for this section", score.EnrollmentID)}
-			}
-		}
-		_, err = tx.Exec(ctx, "UPDATE grade_sheets SET version = version + 1 WHERE section_id = $1", sectionID)
+		changed, err = saveDraftScores(ctx, tx, sectionID, lecturerID, scores)
 		return err
 	})
-	return version + 1, err
+	if changed && err == nil {
+		version++
+	}
+	return version, err
+}
+
+// The caller locks the editable sheet. Distinguish an unchanged cell from
+// an invalid enrollment so retries leave both the audit and version intact.
+func saveDraftScores(ctx context.Context, tx pgx.Tx, sectionID, lecturerID int64, scores []ComponentScore) (bool, error) {
+	changed := false
+	for _, score := range scores {
+		if err := validateScore(score.Score); err != nil {
+			return false, &GradeInputError{Message: err.Error()}
+		}
+		var valid, saved bool
+		err := tx.QueryRow(ctx, `
+			WITH cell AS (
+				SELECT c.section_id, e.id, e.version, c.name FROM enrollments e
+				JOIN grade_components c ON c.section_id = e.section_id AND c.name = $3
+				WHERE e.section_id = $1 AND e.id = $2 AND e.status = 'enrolled' FOR UPDATE OF e
+			), saved AS (
+				INSERT INTO component_grades (section_id, enrollment_id, enrollment_version, component_name, score, graded_by)
+				SELECT section_id, id, version, name, $4, $5 FROM cell
+				ON CONFLICT (enrollment_id, component_name) DO UPDATE SET
+					score = excluded.score, graded_by = excluded.graded_by, graded_at = now(),
+					enrollment_version = excluded.enrollment_version
+				WHERE component_grades.score <> excluded.score
+					OR component_grades.enrollment_version <> excluded.enrollment_version
+				RETURNING 1
+			) SELECT EXISTS (SELECT FROM cell), EXISTS (SELECT FROM saved)`,
+			sectionID, score.EnrollmentID, score.Component, score.Score, lecturerID).Scan(&valid, &saved)
+		if err != nil {
+			return false, err
+		}
+		if !valid {
+			return false, &GradeInputError{Message: fmt.Sprintf("enrollment %d or grade component is invalid for this section", score.EnrollmentID)}
+		}
+		changed = changed || saved
+	}
+	if changed {
+		_, err := tx.Exec(ctx, "UPDATE grade_sheets SET version = version + 1 WHERE section_id = $1", sectionID)
+		return true, err
+	}
+	return false, nil
 }
 
 func (s *Service) SubmitGradeSheet(ctx context.Context, lecturerID, sectionID, version int64) (int64, error) {
@@ -279,12 +305,18 @@ func (s *Service) SubmitGradeSheet(ctx context.Context, lecturerID, sectionID, v
 }
 
 func checkGradeSheetComplete(ctx context.Context, tx pgx.Tx, sectionID int64) error {
+	// A roster projection can change a student's enrollment version during
+	// review. Keep the checked attempts stable through publication, including
+	// cancelled rows that could be reactivated by a delayed add.
+	if _, err := tx.Exec(ctx, "SELECT id FROM enrollments WHERE section_id = $1 ORDER BY id FOR SHARE", sectionID); err != nil {
+		return err
+	}
 	var weight int
 	var missing bool
 	err := tx.QueryRow(ctx, `
 		SELECT coalesce((SELECT sum(weight_basis_points) FROM grade_components WHERE section_id = $1), 0),
 			EXISTS (SELECT 1 FROM enrollments e JOIN grade_components c ON c.section_id = e.section_id
-				LEFT JOIN component_grades g ON g.enrollment_id = e.id AND g.component_name = c.name
+				LEFT JOIN component_grades g ON g.enrollment_id = e.id AND g.enrollment_version = e.version AND g.component_name = c.name
 				WHERE e.section_id = $1 AND e.status = 'enrolled' AND g.enrollment_id IS NULL)`, sectionID).
 		Scan(&weight, &missing)
 	if err != nil {
@@ -328,7 +360,7 @@ func (s *Service) ReviewGradeSheet(ctx context.Context, reviewerID, sectionID, v
 func (s *Store) saveOfficialTotals(ctx context.Context, tx pgx.Tx, sectionID int64, enrollmentID *int64, actorID int64) error {
 	rows, err := tx.Query(ctx, `
 		SELECT e.id, round(sum(g.score * c.weight_basis_points) / 10000, 1)::float8
-		FROM enrollments e JOIN component_grades g ON g.enrollment_id = e.id
+		FROM enrollments e JOIN component_grades g ON g.enrollment_id = e.id AND g.enrollment_version = e.version
 		JOIN grade_components c ON c.section_id = g.section_id AND c.name = g.component_name
 		WHERE e.section_id = $1 AND e.status = 'enrolled' AND ($2::bigint IS NULL OR e.id = $2)
 		GROUP BY e.id ORDER BY e.id`, sectionID, enrollmentID)
@@ -378,9 +410,9 @@ func (s *Service) CorrectGrade(ctx context.Context, reviewerID, sectionID, versi
 		}
 		var previous float64
 		err = tx.QueryRow(ctx, `
-			SELECT g.score::float8 FROM component_grades g JOIN enrollments e ON e.id = g.enrollment_id
+			SELECT g.score::float8 FROM component_grades g JOIN enrollments e ON e.id = g.enrollment_id AND e.version = g.enrollment_version
 			WHERE g.section_id = $1 AND g.enrollment_id = $2 AND g.component_name = $3 AND e.status = 'enrolled'
-			FOR UPDATE OF g`, sectionID, change.EnrollmentID, change.Component).Scan(&previous)
+			FOR UPDATE OF g FOR SHARE OF e`, sectionID, change.EnrollmentID, change.Component).Scan(&previous)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &GradeInputError{Message: "no active component score to correct"}
 		}

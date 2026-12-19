@@ -30,7 +30,10 @@ postgres -v run_id="$run_id" < tests/k6/registration-fixture.sql
 for mode in last full writes; do
   section_id=
   for attempt in $(seq 1 30); do
-    section_id=$(postgres -tA -v ON_ERROR_STOP=1 -v run_id="$run_id" -v mode="$mode" <<'SQL'
+    section_id=$(postgres -qtA -v ON_ERROR_STOP=1 -v run_id="$run_id" -v mode="$mode" <<'SQL'
+INSERT INTO registration.registration_windows (term_id, program_track, cohort_year, opens_at, closes_at, drop_deadline, status)
+SELECT id, 'STANDARD', 2024, registration_opens_at, registration_closes_at, registration_closes_at, 'OPEN'
+FROM registration.terms WHERE code = 'PERF-' || :'run_id' ON CONFLICT DO NOTHING;
 SELECT s.id FROM registration.sections s
 JOIN registration.terms t ON t.id = s.term_id
 JOIN registration.section_seats seats ON seats.section_id = s.id

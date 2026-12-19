@@ -257,8 +257,8 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		t.Fatal(err)
 	}
 	rows, err := pool.Query(ctx, `
-		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		SELECT 'student' || n || '@example.test', 'unused', 'T' || n, 'Test Student', '2005-01-01', 'STUDENT'
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, program_track, cohort_year)
+		SELECT 'student' || n || '@example.test', 'unused', 'T' || n, 'Test Student', '2005-01-01', 'STUDENT', 'STANDARD', 2024
 		FROM generate_series(1, $1::integer) AS n RETURNING id`, students)
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +267,18 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedStandardWindow(t, ctx, pool)
 	return sectionID, studentIDs
+}
+
+func seedStandardWindow(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO registration_windows (term_id, program_track, cohort_year, opens_at, closes_at, drop_deadline, status)
+		SELECT id, 'STANDARD', 2024, registration_opens_at, registration_closes_at, registration_closes_at, 'OPEN'
+		FROM terms`); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
@@ -281,8 +292,8 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'STUDENT')
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, program_track, cohort_year)
+		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'STUDENT', 'STANDARD', 2024)
 		RETURNING id`).Scan(&studentID); err != nil {
 		t.Fatal(err)
 	}
@@ -305,6 +316,7 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	seedStandardWindow(t, ctx, pool)
 	var c1ID, c2ID int64
 	if err := pool.QueryRow(ctx, `INSERT INTO courses (code, name, credits) VALUES ('CSC10001', 'Intro Programming', 4) RETURNING id`).Scan(&c1ID); err != nil {
 		t.Fatal(err)
@@ -487,6 +499,28 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 			}
 		}
 	}
+	if result, err := svc.Results(ctx, studentID); err != nil || result.CumulativeGPA != nil || result.GradedCredits != 0 || result.EarnedCredits != 0 {
+		t.Fatalf("legacy draft was published: %+v, %v", result, err)
+	}
+	sheet, err := svc.GradeSheet(ctx, lecturerID, sec1ID, false)
+	if err != nil || sheet.Status != sheetDraft || len(sheet.Scores) != 1 {
+		t.Fatalf("legacy total draft = %+v, %v", sheet, err)
+	}
+	version, err := svc.SubmitGradeSheet(ctx, lecturerID, sec1ID, sheet.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := saveGrades(entry + `,"score":9}`); w.Code != http.StatusConflict {
+		t.Fatalf("legacy edit of submitted sheet: %d", w.Code)
+	}
+	var reviewer int64
+	if err := pool.QueryRow(ctx, `INSERT INTO users (email, institutional_id, password_hash, full_name, date_of_birth, role)
+		VALUES ('review@test.org', 'NV9011', 'unused', 'Staff', '1990-01-01', 'ACADEMIC_STAFF') RETURNING id`).Scan(&reviewer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReviewGradeSheet(ctx, reviewer, sec1ID, version, true, ""); err != nil {
+		t.Fatal(err)
+	}
 	for _, table := range []string{"grades", "grade_revisions"} {
 		_, err := pool.Exec(ctx, "UPDATE "+table+" SET score = 8.20000001 WHERE enrollment_id = $1", e1.ID)
 		var pgErr *pgconn.PgError
@@ -495,7 +529,7 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		}
 	}
 	history, err := svc.GradeHistory(ctx, lecturerID, sec1ID)
-	if err != nil || len(history) != 5 || history[4].Score != 8.5 {
+	if err != nil || len(history) != 6 || history[4].Score != 8.5 || history[5].Component != nil || history[5].Score != 8.5 {
 		t.Fatalf("grade history after rejection = %+v, err = %v", history, err)
 	}
 
@@ -510,7 +544,7 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Results status = %d, want 200", w.Code)
 	}
 	var results Results
-	if err := json.Unmarshal(w.Body.Bytes(), &results); err != nil || results.CumulativeGPA == nil || *results.CumulativeGPA != 3.5 {
+	if err := json.Unmarshal(w.Body.Bytes(), &results); err != nil || results.CumulativeGPA == nil || *results.CumulativeGPA != 3.5 || results.EarnedCredits != 4 || results.Terms[0].EarnedCredits != 4 {
 		t.Fatalf("Results = %+v, err = %v", results, err)
 	}
 

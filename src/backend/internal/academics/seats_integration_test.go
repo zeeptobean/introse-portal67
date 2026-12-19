@@ -309,7 +309,8 @@ func TestDropReleaseRetryPreservesNewClaims(t *testing.T) {
 				t.Fatal(err)
 			}
 			svc.WithSeats(failingReconcile{SeatEngine: seats, afterApply: afterApply})
-			if e, err := svc.Drop(ctx, students[0], sectionID); err != nil || e.Status != StatusCancelled {
+			e, err := svc.Drop(ctx, students[0], sectionID)
+			if err != nil || e.Status != StatusCancelled {
 				t.Fatalf("drop = %+v, %v", e, err)
 			}
 			restarted := NewService(NewStore(pool)).WithSeats(seats)
@@ -335,7 +336,8 @@ func TestDropReleaseRetryPreservesNewClaims(t *testing.T) {
 			if err := restarted.WriteNextSeat(ctx, "second-writer"); err != nil {
 				t.Fatal(err)
 			}
-			if op, err := restarted.Operation(ctx, students[0], second.ID); err != nil || op.Status != OperationCommitted {
+			if op, err := restarted.Operation(ctx, students[0], second.ID); err != nil || op.Status != OperationCommitted ||
+				op.Enrollment == nil || op.Enrollment.ID != e.ID || e.PublicID == nil || op.Enrollment.PublicID == nil || *op.Enrollment.PublicID != *e.PublicID || op.Enrollment.CancelledAt != nil {
 				t.Fatalf("new operation = %+v, %v", op, err)
 			}
 		})

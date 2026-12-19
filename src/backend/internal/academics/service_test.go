@@ -56,11 +56,26 @@ func TestCumulativeGPAUsesHighestRetake(t *testing.T) {
 		{Course: other, Term: second, Score: new(5.0), GradePoints: new(2.0)},
 		{Course: Course{ID: 3, Credits: 2}, Term: second},
 	})
-	if out.GradedCredits != 4 || out.CumulativeGPA == nil || *out.CumulativeGPA != 3.5 {
+	if out.EarnedCredits != 4 || out.GradedCredits != 4 || out.CumulativeGPA == nil || *out.CumulativeGPA != 3.5 {
 		t.Fatalf("cumulative retake result = %+v", out)
 	}
 	if len(out.Terms) != 2 || *out.Terms[0].GPA != 4.0 || *out.Terms[1].GPA != 2.75 {
 		t.Fatalf("semester GPAs must retain the two attempts: %+v", out.Terms)
+	}
+}
+
+func TestEarnedCreditsExcludeFailuresAndMissingScores(t *testing.T) {
+	first, second := Term{Term: term.Term{ID: 1}}, Term{Term: term.Term{ID: 2}}
+	course := Course{ID: 1, Credits: 3}
+	out := summarizeResults([]CourseResult{
+		{Course: course, Term: first, Score: new(3.9), GradePoints: new(0.0)},
+		{Course: Course{ID: 2, Credits: 1}, Term: first, Score: new(0.0), GradePoints: new(0.0)},
+		{Course: course, Term: second, Score: new(4.0), GradePoints: new(1.0)},
+		{Course: Course{ID: 3, Credits: 2}, Term: second},
+	})
+	if out.EarnedCredits != 3 || out.GradedCredits != 4 || *out.CumulativeGPA != 0.75 ||
+		out.Terms[0].EarnedCredits != 0 || out.Terms[0].GradedCredits != 4 || out.Terms[1].EarnedCredits != 3 {
+		t.Fatalf("earned, attempted and ungraded credits: %+v", out)
 	}
 }
 
