@@ -69,7 +69,7 @@ func sectionQuery(forLecturer bool) string {
 	return `
 	SELECT s.id, s.public_id::text, ` + termColumns + `,
 		c.id, c.code, c.name, c.credits, c.kind,
-		c.department_id, s.cohort_year, s.section_code, u.id, u.full_name, s.capacity, s.program_track, s.is_cross_enrollment_allowed, c.has_lab,
+		s.publication_status, c.department_id, s.cohort_year, s.section_code, u.id, u.full_name, s.capacity, s.program_track, s.is_cross_enrollment_allowed, c.has_lab,
 		(SELECT count(*) FROM enrollments e
 			WHERE e.section_id = s.id AND e.status = 'enrolled')::int,
 		(SELECT e.id FROM enrollments e
@@ -86,7 +86,7 @@ func scanSection(row pgx.CollectableRow) (Section, error) {
 	dest := append([]any{&sec.ID, &sec.PublicID}, termDest(&sec.Term)...)
 	dest = append(dest,
 		&sec.Course.ID, &sec.Course.Code, &sec.Course.Name, &sec.Course.Credits, &sec.Course.Kind,
-		&sec.DepartmentID, &sec.CohortYear, &sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity, &sec.ProgramTrack, &sec.CrossEnrollmentAllowed, &sec.HasLab,
+		&sec.PublicationStatus, &sec.DepartmentID, &sec.CohortYear, &sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity, &sec.ProgramTrack, &sec.CrossEnrollmentAllowed, &sec.HasLab,
 		&sec.EnrolledCount, &sec.EnrollmentID, &sec.TeachingRole)
 	if err := row.Scan(dest...); err != nil {
 		return Section{}, err
@@ -136,13 +136,14 @@ func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, le
 		WHERE ($2::bigint IS NULL OR s.term_id = $2)
 			AND ($3::text IS NULL OR c.kind = $3)
 			AND (c.code ILIKE $4 OR c.name ILIKE $4)
+			AND ($9 OR s.publication_status='PUBLISHED')
 			AND ($6::bigint IS NULL OR c.department_id=$6)
 			AND ($7::smallint IS NULL OR s.cohort_year IS NULL OR s.cohort_year=$7)
 			AND ($8::text='' OR EXISTS (SELECT 1 FROM section_schedules m JOIN classrooms r ON r.id=m.classroom_id
 				WHERE m.section_id=s.id AND r.campus=$8))
 			AND `+lecturerFilter+trackFilter+`
 		ORDER BY t.starts_on DESC, c.code, s.section_code`,
-		studentID, f.TermID, kind, dbx.ContainsPattern(f.Query), lecturer, f.DepartmentID, f.CohortYear, f.Campus)
+		studentID, f.TermID, kind, dbx.ContainsPattern(f.Query), lecturer, f.DepartmentID, f.CohortYear, f.Campus, f.IncludeUnpublished || lecturer != nil)
 	if err != nil {
 		return nil, fmt.Errorf("list sections: %w", err)
 	}
@@ -601,6 +602,10 @@ func (s *Store) sectionLecturers(ctx context.Context, sectionID int64) ([]Sectio
 // lecturer_id follows the PRIMARY entry, and a database trigger moves the
 // PRIMARY assignment with it. Every lecturer must be an active LECTURER.
 func (s *Store) assignLecturers(ctx context.Context, sectionID int64, staff []LecturerAssignment) error {
+	return s.withTx(ctx, func(tx pgx.Tx) error { return replaceLecturers(ctx, tx, sectionID, staff) })
+}
+
+func replaceLecturers(ctx context.Context, tx pgx.Tx, sectionID int64, staff []LecturerAssignment) error {
 	ids := make([]int64, len(staff))
 	roles := make([]string, len(staff))
 	var primary int64
@@ -610,42 +615,40 @@ func (s *Store) assignLecturers(ctx context.Context, sectionID int64, staff []Le
 			primary = a.LecturerID
 		}
 	}
-	return s.withTx(ctx, func(tx pgx.Tx) error {
-		var current int64
-		err := tx.QueryRow(ctx, "SELECT lecturer_id FROM sections WHERE id = $1 FOR UPDATE", sectionID).Scan(&current)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSectionNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("lock section %d: %w", sectionID, err)
-		}
-		var lecturers int
-		if err := tx.QueryRow(ctx, `
+	var current int64
+	err := tx.QueryRow(ctx, "SELECT lecturer_id FROM sections WHERE id = $1 FOR UPDATE", sectionID).Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSectionNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("lock section %d: %w", sectionID, err)
+	}
+	var lecturers int
+	if err := tx.QueryRow(ctx, `
 			SELECT count(*) FROM users WHERE id = ANY($1) AND role = 'LECTURER' AND is_active`, ids).Scan(&lecturers); err != nil {
-			return fmt.Errorf("check lecturers: %w", err)
+		return fmt.Errorf("check lecturers: %w", err)
+	}
+	if lecturers != len(ids) {
+		return &AssignmentError{Message: "every assigned user must be an active lecturer"}
+	}
+	if current != primary {
+		if _, err := tx.Exec(ctx, "UPDATE sections SET lecturer_id = $2 WHERE id = $1", sectionID, primary); err != nil {
+			return fmt.Errorf("change primary lecturer: %w", err)
 		}
-		if lecturers != len(ids) {
-			return &AssignmentError{Message: "every assigned user must be an active lecturer"}
-		}
-		if current != primary {
-			if _, err := tx.Exec(ctx, "UPDATE sections SET lecturer_id = $2 WHERE id = $1", sectionID, primary); err != nil {
-				return fmt.Errorf("change primary lecturer: %w", err)
-			}
-		}
-		if _, err := tx.Exec(ctx, `
+	}
+	if _, err := tx.Exec(ctx, `
 			DELETE FROM section_lecturers WHERE section_id = $1 AND lecturer_id <> ALL($2)`, sectionID, ids); err != nil {
-			return fmt.Errorf("remove section lecturers: %w", err)
-		}
-		_, err = tx.Exec(ctx, `
+		return fmt.Errorf("remove section lecturers: %w", err)
+	}
+	_, err = tx.Exec(ctx, `
 			INSERT INTO section_lecturers AS sl (section_id, lecturer_id, role)
 			SELECT $1, a.lecturer_id, a.role FROM unnest($2::bigint[], $3::text[]) AS a (lecturer_id, role)
 			ON CONFLICT (section_id, lecturer_id) DO UPDATE SET role = excluded.role
 			WHERE sl.role <> excluded.role`, sectionID, ids, roles)
-		if err != nil {
-			return fmt.Errorf("assign section lecturers: %w", err)
-		}
-		return nil
-	})
+	if err != nil {
+		return fmt.Errorf("assign section lecturers: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) roster(ctx context.Context, sectionID int64) ([]RosterEntry, error) {

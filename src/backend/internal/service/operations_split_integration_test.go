@@ -4,18 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/app"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/projections"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/routing"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/app"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/projections"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/routing"
 )
 
 func domainPool(t *testing.T, ctx context.Context, dsn, owner string) *pgxpool.Pool {
@@ -193,4 +196,107 @@ func TestSectionScopeAfterSplit(t *testing.T) {
 	}
 	project("section")
 	list(1, "STUDENT", "?department_id=1&cohort_year=2024", true)
+}
+
+func TestAcademicSetupAfterSplit(t *testing.T) {
+	ctx, admin, dsn := serviceTestDB(t)
+	call := domainRequest(t, ctx, dsn, routing.Academic)
+	registration := domainRequest(t, ctx, dsn, routing.Registration)
+	const root = "/api/academic/"
+	var start int64
+	if err := admin.QueryRow(ctx, "SELECT coalesce(max(seq),0) FROM academic.outbox").Scan(&start); err != nil {
+		t.Fatal(err)
+	}
+	save := func(path, body string, want int) string {
+		t.Helper()
+		method := "POST"
+		if strings.Contains(path, "/") {
+			method = "PUT"
+		}
+		result := call(6, "ACADEMIC_STAFF", method, root+path, body, want)
+		if want >= 400 {
+			return ""
+		}
+		var record struct{ ID string }
+		if err := json.Unmarshal([]byte(result), &record); err != nil || record.ID == "" {
+			t.Fatal(result)
+		}
+		return record.ID
+	}
+	call(3, "LECTURER", "POST", root+"sections", "{}", 403)
+	call(5, "AFFAIRS_STAFF", "POST", root+"courses", "{}", 403)
+	call(1, "STUDENT", "PUT", root+"classrooms/1", "{}", 403)
+	if got := call(6, "ACADEMIC_STAFF", "GET", root+"departments", "", 200); !strings.Contains(got, `"department_code":"SE"`) {
+		t.Fatal(got)
+	}
+	const course = `{"code":"LAB900","name":"Labs","credits":3,"kind":"course","department_id":"1","has_lab":true}`
+	const room = `{"room_code":"NewRoom","building":"A","campus":"CS2_LINH_TRUNG","room_capacity":30,"room_type":"THEORY"}`
+	save("courses", "{}", 400)
+	save("classrooms", "{}", 400)
+	save("sections", "{}", 400)
+	save("courses", strings.Replace(course, `"1"`, `"99999"`, 1), 400)
+	cid := save("courses", course, 201)
+	save("courses", course, 409)
+	save("courses/"+cid, strings.Replace(course, "Labs", "New labs", 1), 200)
+	save("courses/99999", course, 404)
+	rid := save("classrooms", room, 201)
+	lab := save("classrooms", strings.NewReplacer("NewRoom", "LabRoom", "THEORY", "COMPUTER_LAB").Replace(room), 201)
+	save("classrooms/"+rid, strings.Replace(room, "NewRoom", "NewHall", 1), 200)
+	theory := fmt.Sprintf(`{"session_type":"THEORY","classroom_id":"%s","day_of_week":8,"start_period":9,"end_period":10}`, rid)
+	practice := fmt.Sprintf(`{"session_type":"PRACTICE","classroom_id":"%s","day_of_week":8,"start_period":11,"end_period":12}`, lab)
+	section := fmt.Sprintf(`{"term_id":"1","course_id":"%s","section_code":"LAB-900","capacity":25,"program_track":"STANDARD","cohort_year":2024,"schedules":[%s,%s],"lecturers":[{"lecturer_id":"3","role":"PRIMARY"},{"lecturer_id":"4","role":"TA"}]}`, cid, theory, practice)
+	for _, change := range [][2]string{{"25", "40"}, {"," + practice, ""}, {theory + ",", ""}, {`"day_of_week":8`, `"day_of_week":1`}, {"PRIMARY", "TA"}, {"STANDARD", "INVALID"}, {"2024", "1990"}, {practice, strings.Replace(practice, `"`+lab+`"`, `"`+rid+`"`, 1)}, {practice, strings.Replace(practice, ":11", ":10", 1)}, {`"lecturer_id":"4"`, `"lecturer_id":"1"`}} {
+		save("sections", strings.Replace(section, change[0], change[1], 1), 400)
+	}
+	sid := save("sections", section, 201)
+	save("sections", strings.Replace(section, "LAB-900", "LAB-901", 1), 409)
+	save("courses/"+cid, strings.Replace(course, "true", "false", 1), 409)
+	save("classrooms/"+rid, strings.Replace(room, "30", "5", 1), 409)
+	save("sections/"+sid, strings.Replace(section, `"lecturer_id":"4"`, `"lecturer_id":"1"`, 1), 400)
+	var count int
+	if err := admin.QueryRow(ctx, "SELECT count(*) FROM academic.section_schedules WHERE section_id=$1", sid).Scan(&count); err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
+	save("sections/"+sid, strings.Replace(section, "25", "24", 1), 200)
+	if got := call(6, "ACADEMIC_STAFF", "GET", root+"sections/"+sid+"/lecturers", "", 200); !strings.Contains(got, "TA") {
+		t.Fatal(got)
+	}
+	rows, err := admin.Query(ctx, "SELECT payload FROM academic.outbox WHERE seq>$1 ORDER BY seq", start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := domainPool(t, ctx, dsn, routing.Registration)
+	seenDraft := false
+	for _, raw := range stream {
+		var e events.Event
+		if err := json.Unmarshal(raw, &e); err != nil {
+			t.Fatal(err)
+		}
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return projections.For("registration")["academic"](ctx, tx, e) }); err != nil {
+			t.Fatal(e.Type, err)
+		}
+		if e.Type == "academic.section.upserted" {
+			got := registration(1, "STUDENT", "GET", root+"sections?q=LAB900", "", 200)
+			if strings.Contains(string(e.Data), "DRAFT") {
+				seenDraft = true
+				if got != "[]" {
+					t.Fatalf("draft leaked %s", got)
+				}
+			} else if !strings.Contains(got, "PRACTICE") || !strings.Contains(got, "THEORY") {
+				t.Fatalf("incomplete published section %s", got)
+			}
+		}
+	}
+	if !seenDraft {
+		t.Fatal("missing draft projection")
+	}
+	got := registration(1, "STUDENT", "GET", root+"sections?q=LAB900&department_id=1&campus=CS2_LINH_TRUNG", "", 200)
+	if !strings.Contains(got, `"capacity":24`) || strings.Count(got, "session_type") != 2 {
+		t.Fatal(got)
+	}
+	checkEventContracts(t, ctx, admin, "academic")
 }

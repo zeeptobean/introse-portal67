@@ -79,31 +79,8 @@ const maxSectionLecturers = 20
 // the primary lecturer also changes the section's lecturer. A former primary
 // lecturer who is not in the new list loses access to the section.
 func (s *Service) AssignLecturers(ctx context.Context, sectionID int64, staff []LecturerAssignment) ([]SectionLecturer, error) {
-	if len(staff) == 0 {
-		return nil, &AssignmentError{Message: "at least one lecturer is required"}
-	}
-	if len(staff) > maxSectionLecturers {
-		return nil, &AssignmentError{Message: fmt.Sprintf("a section has at most %d lecturers", maxSectionLecturers)}
-	}
-	primaries := 0
-	seen := make(map[int64]bool, len(staff))
-	for i, a := range staff {
-		if a.LecturerID <= 0 {
-			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer_id is required", i+1)}
-		}
-		if !a.Role.valid() {
-			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: role must be PRIMARY, CO_LECTURER or TA", i+1)}
-		}
-		if seen[a.LecturerID] {
-			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer %d is listed twice", i+1, a.LecturerID)}
-		}
-		seen[a.LecturerID] = true
-		if a.Role == TeachingPrimary {
-			primaries++
-		}
-	}
-	if primaries != 1 {
-		return nil, &AssignmentError{Message: "exactly one lecturer must be PRIMARY"}
+	if err := validateLecturers(staff); err != nil {
+		return nil, err
 	}
 	if err := s.store.assignLecturers(ctx, sectionID, staff); err != nil {
 		return nil, err
@@ -388,6 +365,36 @@ func checkRegistrationWindow(sec lockedSection, now time.Time) error {
 	}
 	if !now.Before(sec.RegistrationClosesAt) {
 		return ErrRegistrationClosed
+	}
+	return nil
+}
+
+func validateLecturers(staff []LecturerAssignment) error {
+	if len(staff) == 0 {
+		return &AssignmentError{Message: "at least one lecturer is required"}
+	}
+	if len(staff) > maxSectionLecturers {
+		return &AssignmentError{Message: fmt.Sprintf("a section has at most %d lecturers", maxSectionLecturers)}
+	}
+	primaries := 0
+	seen := make(map[int64]bool, len(staff))
+	for i, a := range staff {
+		if a.LecturerID <= 0 {
+			return &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer_id is required", i+1)}
+		}
+		if !a.Role.valid() {
+			return &AssignmentError{Message: fmt.Sprintf("lecturer %d: role must be PRIMARY, CO_LECTURER or TA", i+1)}
+		}
+		if seen[a.LecturerID] {
+			return &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer %d is listed twice", i+1, a.LecturerID)}
+		}
+		seen[a.LecturerID] = true
+		if a.Role == TeachingPrimary {
+			primaries++
+		}
+	}
+	if primaries != 1 {
+		return &AssignmentError{Message: "exactly one lecturer must be PRIMARY"}
 	}
 	return nil
 }

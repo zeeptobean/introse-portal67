@@ -55,7 +55,7 @@ func (h *Handler) ListSections(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f := SectionFilter{TermID: termID, Query: r.URL.Query().Get("q")}
+	f := SectionFilter{IncludeUnpublished: u.Role == auth.RoleAcademicStaff, TermID: termID, Query: r.URL.Query().Get("q")}
 	if f.DepartmentID, ok = httpx.QueryID(w, r, "department_id"); !ok {
 		return
 	}

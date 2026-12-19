@@ -267,6 +267,7 @@ func projectSection(ctx context.Context, tx pgx.Tx, row catalogRow, id int64, da
 	}
 	_, err = tx.Exec(ctx, `
 		UPDATE sections SET capacity = $2,
+			publication_status=coalesce($3::jsonb->>'publication_status',publication_status),
 			cohort_year=CASE WHEN $3::jsonb ? 'cohort_year' THEN ($3->>'cohort_year')::smallint ELSE cohort_year END,
 			program_track = coalesce($3::jsonb->>'program_track', program_track),
 			is_cross_enrollment_allowed = coalesce(($3::jsonb->>'is_cross_enrollment_allowed')::boolean, is_cross_enrollment_allowed)

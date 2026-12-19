@@ -301,6 +301,28 @@ paths:
 
   # ---------------------------------------------------------------- academic
 
+  /api/academic/departments:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [STUDENT, LECTURER, ACADEMIC_STAFF]
+      operationId: listDepartments
+      summary: List departments for course setup and filtering
+      responses:
+        '200':
+          description: Departments ordered by code
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, department_code, department_name, faculty_id]
+                  properties:
+                    id: { $ref: '#/components/schemas/Id' }
+                    department_code: { type: string }
+                    department_name: { type: string }
+                    faculty_id: { $ref: '#/components/schemas/Id' }
   /api/academic/programs:
     get:
       tags: [academic]
@@ -320,7 +342,60 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/academic/classrooms/{id}:
+    put:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: replaceClassroom
+      summary: Replace a classroom and validate its configuration
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClassroomSetup' }
+      responses:
+        '200':
+          description: Saved record ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+        '400': { description: Invalid configuration or reference }
+        '403': { description: Academic staff only }
+        '404': { description: Record not found }
+        '409': { description: "Duplicate record, booking conflict or incompatible change" }
   /api/academic/classrooms:
+    post:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: createClassroom
+      summary: Create a classroom and validate its configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClassroomSetup' }
+      responses:
+        '201':
+          description: Saved record ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+        '400': { description: Invalid configuration or reference }
+        '403': { description: Academic staff only }
+        '404': { description: Record not found }
+        '409': { description: "Duplicate record, booking conflict or incompatible change" }
     get:
       tags: [academic]
       x-service: academic
@@ -339,7 +414,60 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/academic/courses/{id}:
+    put:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: replaceCourse
+      summary: Replace a course and validate its configuration
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseSetup' }
+      responses:
+        '200':
+          description: Saved record ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+        '400': { description: Invalid configuration or reference }
+        '403': { description: Academic staff only }
+        '404': { description: Record not found }
+        '409': { description: "Duplicate record, booking conflict or incompatible change" }
   /api/academic/courses:
+    post:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: createCourse
+      summary: Create a course and validate its configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseSetup' }
+      responses:
+        '201':
+          description: Saved record ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+        '400': { description: Invalid configuration or reference }
+        '403': { description: Academic staff only }
+        '404': { description: Record not found }
+        '409': { description: "Duplicate record, booking conflict or incompatible change" }
     get:
       tags: [academic]
       x-service: academic
@@ -480,7 +608,60 @@ paths:
 
   # ------------------------------------------------------------ registration
 
+  /api/academic/sections/{id}:
+    put:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: replaceSection
+      summary: Replace a section and validate its configuration
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SectionSetup' }
+      responses:
+        '200':
+          description: Saved record ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+        '400': { description: Invalid configuration or reference }
+        '403': { description: Academic staff only }
+        '404': { description: Record not found }
+        '409': { description: "Duplicate record, booking conflict or incompatible change" }
   /api/academic/sections:
+    post:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: createSection
+      summary: Create a section and validate its configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SectionSetup' }
+      responses:
+        '201':
+          description: Saved record ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+        '400': { description: Invalid configuration or reference }
+        '403': { description: Academic staff only }
+        '404': { description: Record not found }
+        '409': { description: "Duplicate record, booking conflict or incompatible change" }
     get:
       tags: [registration]
       x-service: registration
@@ -2119,6 +2300,58 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    CourseSetup:
+      type: object
+      required: [code, name, credits, kind, department_id]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20 }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        credits: { type: integer, minimum: 1, maximum: 32767 }
+        kind: { enum: [course, specialized_topic] }
+        department_id: { $ref: '#/components/schemas/Id' }
+        has_lab: { type: boolean, default: false, description: Fixed once sections exist. }
+    ClassroomSetup:
+      type: object
+      required: [room_code, building, campus, room_capacity, room_type]
+      properties:
+        room_code: { type: string, minLength: 1, maxLength: 20 }
+        building: { type: string, minLength: 1, maxLength: 30 }
+        campus: { enum: [CS1_NV_CU, CS2_LINH_TRUNG] }
+        room_capacity: { type: integer, minimum: 1 }
+        room_type: { enum: [THEORY, COMPUTER_LAB, HALL] }
+    SectionSetup:
+      type: object
+      description: |
+        Save the complete section in one transaction. The term and course cannot change.
+        Include theory and, for lab courses only, practice in a computer lab. Each room
+        must fit the section. Exactly one lecturer must be PRIMARY. Only PUBLISHED
+        sections are selectable. Reductions below active enrollment take effect as seats free up.
+      required: [term_id, course_id, section_code, capacity, program_track, schedules, lecturers]
+      properties:
+        term_id: { $ref: '#/components/schemas/Id' }
+        course_id: { $ref: '#/components/schemas/Id' }
+        section_code: { type: string, minLength: 1, maxLength: 30 }
+        capacity: { type: integer, minimum: 1 }
+        program_track: { enum: [STANDARD, PROJECT_BASED] }
+        cohort_year: { type: [integer, 'null'], minimum: 2000, maximum: 2100 }
+        is_cross_enrollment_allowed: { type: boolean, default: false }
+        publication_status: { enum: [DRAFT, PUBLISHED, CLOSED], default: PUBLISHED }
+        lecturers:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/LecturerAssignment' }
+        schedules:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [classroom_id, session_type, day_of_week, start_period, end_period]
+            properties:
+              classroom_id: { $ref: '#/components/schemas/Id' }
+              session_type: { enum: [THEORY, PRACTICE] }
+              day_of_week: { type: integer, minimum: 2, maximum: 8 }
+              start_period: { type: integer, minimum: 1, maximum: 12 }
+              end_period: { type: integer, minimum: 1, maximum: 12 }
     AnnouncementContent:
       type: object
       required: [title, body_markdown, audience_type]
@@ -2382,6 +2615,7 @@ components:
         capacity: { type: integer }
         enrolled_count: { type: integer }
         seats_available: { type: integer }
+        publication_status: { enum: [DRAFT, PUBLISHED, CLOSED] }
         department_id: { $ref: "#/components/schemas/Id" }
         cohort_year: { type: integer, minimum: 2000, maximum: 2100 }
         program_track: { enum: [STANDARD, PROJECT_BASED] }
