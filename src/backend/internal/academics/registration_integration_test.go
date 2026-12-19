@@ -3,8 +3,6 @@ package academics
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -19,10 +17,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
-	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn/authntest"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/events"
 )
 
@@ -36,7 +35,7 @@ func TestParallelRegistrationDoesNotOverfill(t *testing.T) {
 	for _, studentID := range studentIDs {
 		go func() {
 			<-start
-			_, err := service.Register(ctx, studentID, sectionID)
+			_, err := service.Register(ctx, studentID, sectionID, uuid.NewString())
 			results <- err
 		}()
 	}
@@ -77,21 +76,25 @@ func TestRegistrationOutbox(t *testing.T) {
 	if _, err := pool.Exec(ctx, "ALTER TABLE outbox ADD CONSTRAINT test_publish_failure CHECK (false)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Register(ctx, studentID, sectionID); err == nil || !strings.Contains(err.Error(), "test_publish_failure") {
+	if _, err := service.Register(ctx, studentID, sectionID, uuid.NewString()); err == nil || !strings.Contains(err.Error(), "test_publish_failure") {
 		t.Fatalf("expected outbox insert to fail, got %v", err)
 	}
 	if _, err := pool.Exec(ctx, "ALTER TABLE outbox DROP CONSTRAINT test_publish_failure"); err != nil {
 		t.Fatal(err)
 	}
-	enrollment, err := service.Register(ctx, studentID, sectionID)
+	op, err := service.Register(ctx, studentID, sectionID, uuid.NewString())
 	if err != nil {
 		t.Fatalf("seat was not available after rollback: %v", err)
 	}
-	if _, err := service.Cancel(ctx, studentID, enrollment.ID); err != nil {
+	if op.Status != OperationCommitted || op.Enrollment == nil {
+		t.Fatalf("synchronous registration = %+v, want COMMITTED with its enrollment", op)
+	}
+	enrollment := op.Enrollment
+	if _, err := service.Drop(ctx, studentID, sectionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Cancel(ctx, studentID, enrollment.ID); !errors.Is(err, ErrAlreadyCancelled) {
-		t.Fatalf("duplicate cancellation: %v", err)
+	if _, err := service.Drop(ctx, studentID, sectionID); !errors.Is(err, ErrAlreadyCancelled) {
+		t.Fatalf("duplicate drop: %v", err)
 	}
 
 	publishErr := errors.New("simulated Redis outage during batch")
@@ -163,6 +166,14 @@ func (f publishFunc) Publish(ctx context.Context, messages []events.Message) err
 
 func registrationTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
 	t.Helper()
+	ctx, pool := emptyTestDB(t)
+	applyMigrations(t, ctx, pool, func(string) bool { return true })
+	return ctx, pool
+}
+
+// emptyTestDB connects to a new schema without tables.
+func emptyTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
+	t.Helper()
 	dsn := os.Getenv("PORTAL67_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set PORTAL67_TEST_DATABASE_URL to run PostgreSQL integration tests")
@@ -197,11 +208,21 @@ func registrationTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	return ctx, pool
+}
+
+// applyMigrations applies the legacy migrations whose file name include
+// accepts, in order.
+func applyMigrations(t *testing.T, ctx context.Context, pool *pgxpool.Pool, include func(name string) bool) {
+	t.Helper()
 	migrations, err := filepath.Glob("../../db/migrations/*.sql")
 	if err != nil || len(migrations) == 0 {
 		t.Fatalf("find migrations: %v", err)
 	}
 	for _, path := range migrations {
+		if !include(filepath.Base(path)) {
+			continue
+		}
 		sql, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -211,7 +232,6 @@ func registrationTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
 			t.Fatalf("%s: %v", path, err)
 		}
 	}
-	return ctx, pool
 }
 
 func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Pool, students int) (int64, []int64) {
@@ -219,8 +239,8 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	var sectionID int64
 	err := pool.QueryRow(ctx, `
 		WITH lecturer AS (
-			INSERT INTO users (email, password_hash, full_name, date_of_birth, role)
-			VALUES ('lecturer@example.test', 'unused', 'Test Lecturer', '1990-01-01', 'lecturer') RETURNING id
+			INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
+			VALUES ('lecturer@example.test', 'unused', 'GV9000', 'Test Lecturer', '1990-01-01', 'LECTURER') RETURNING id
 		), scale AS (
 			INSERT INTO grading_scales (name) VALUES ('Test scale') RETURNING id
 		), term AS (
@@ -237,8 +257,8 @@ func seedRegistrationSection(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		t.Fatal(err)
 	}
 	rows, err := pool.Query(ctx, `
-		INSERT INTO users (email, password_hash, full_name, date_of_birth, role)
-		SELECT 'student' || n || '@example.test', 'unused', 'Test Student', '2005-01-01', 'student'
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
+		SELECT 'student' || n || '@example.test', 'unused', 'T' || n, 'Test Student', '2005-01-01', 'STUDENT'
 		FROM generate_series(1, $1::integer) AS n RETURNING id`, students)
 	if err != nil {
 		t.Fatal(err)
@@ -256,13 +276,13 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	var lecturerID, studentID, termID, sec1ID, sec2ID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('acad-lecturer@example.test', 'unused', 'GV9001', 'Acad Lecturer', '1985-01-01', 'lecturer')
+		VALUES ('acad-lecturer@example.test', 'unused', 'GV9001', 'Acad Lecturer', '1985-01-01', 'LECTURER')
 		RETURNING id`).Scan(&lecturerID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role)
-		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'student')
+		VALUES ('acad-student@example.test', 'unused', '24128001', 'Acad Student', '2006-01-01', 'STUDENT')
 		RETURNING id`).Scan(&studentID); err != nil {
 		t.Fatal(err)
 	}
@@ -299,9 +319,16 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO class_meetings (section_id, weekday, starts_at, ends_at, room) VALUES
-			($1, 1, '07:30', '09:30', 'E101'),
-			($2, 1, '08:30', '10:30', 'E102')`, sec1ID, sec2ID); err != nil {
+		WITH room AS (
+			INSERT INTO classrooms (room_code, building, campus, room_capacity, room_type) VALUES
+				('E101', 'E', 'CS1_NV_CU', 80, 'THEORY'), ('I.41', 'I', 'CS1_NV_CU', 40, 'COMPUTER_LAB')
+			RETURNING id, room_code
+		)
+		INSERT INTO section_schedules (section_id, classroom_id, session_type, day_of_week, start_period, end_period)
+		SELECT s.section_id, room.id, s.session_type, 2, s.start_period, s.end_period
+		FROM (VALUES ($1::bigint, 'E101', 'THEORY', 1, 3), ($2::bigint, 'I.41', 'PRACTICE', 3, 4))
+			AS s (section_id, room_code, session_type, start_period, end_period)
+		JOIN room ON room.room_code = s.room_code`, sec1ID, sec2ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -311,16 +338,13 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signer, verifier := authntest.Keys(t)
 	svc := NewService(NewStore(pool))
 	h := NewHandler(svc)
 	serveAs := func(role auth.Role, uid int64, fn http.HandlerFunc, r *http.Request) *httptest.ResponseRecorder {
-		r.Header.Set(authn.IdentityHeader, authn.Sign(priv, authn.Identity{UserID: uid, Role: string(role)}, "academics"))
+		r.Header.Set("Authorization", authntest.Bearer(t, signer, uid, string(role)))
 		w := httptest.NewRecorder()
-		auth.RequireServiceIdentity([]ed25519.PublicKey{pub}, "academics")(fn).ServeHTTP(w, r)
+		auth.RequireAccessToken(verifier)(fn).ServeHTTP(w, r)
 		return w
 	}
 
@@ -338,26 +362,57 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &sections); err != nil || len(sections) != 2 {
 		t.Fatalf("ListSections = %+v, err = %v", sections, err)
 	}
-
-	regBody := `{"section_id":"` + strconv.FormatInt(sec1ID, 10) + `"}`
-	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString(regBody)))
-	if w.Code != http.StatusCreated {
-		t.Fatalf("Register status = %d, want 201 (%s)", w.Code, w.Body.String())
-	}
-	var e1 Enrollment
-	if err := json.Unmarshal(w.Body.Bytes(), &e1); err != nil {
-		t.Fatal(err)
+	for _, sec := range sections {
+		if len(sec.Schedules) != 1 || sec.Schedules[0].DayOfWeek != 2 || sec.Schedules[0].Classroom.Campus != "CS1_NV_CU" {
+			t.Fatalf("section %s schedules = %+v, want one Monday schedule with its classroom", sec.SectionCode, sec.Schedules)
+		}
 	}
 
-	// Attempting to register in the overlapping sec2 returns ScheduleConflictError.
-	if _, err := svc.Register(ctx, studentID, sec2ID); !errors.As(err, new(*ScheduleConflictError)) {
-		t.Fatalf("overlapping Register error = %v, want *ScheduleConflictError", err)
+	regBody := `{"section_id":"` + strconv.FormatInt(sec1ID, 10) + `","idempotency_key":"first"}`
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
+	if w.Code != http.StatusAccepted || !strings.HasPrefix(w.Header().Get("Location"), "/api/registration/operations/") {
+		t.Fatalf("Register status = %d, want 202 with Location (%s)", w.Code, w.Body.String())
+	}
+	var first Operation
+	if err := json.Unmarshal(w.Body.Bytes(), &first); err != nil || first.Status != OperationCommitted || first.Enrollment == nil {
+		t.Fatalf("Register = %+v, err = %v, want COMMITTED", first, err)
+	}
+	if first.ID == "" || !strings.Contains(w.Body.String(), `"operationId":"`+first.ID+`"`) {
+		t.Fatalf("operation aliases disagree: %s", w.Body.String())
+	}
+	e1 := *first.Enrollment
+
+	// The same idempotency key returns the same operation.
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
+	var again Operation
+	if err := json.Unmarshal(w.Body.Bytes(), &again); w.Code != http.StatusAccepted || err != nil || again.ID != first.ID {
+		t.Fatalf("repeated Register = %d %s, want operation %s", w.Code, w.Body.String(), first.ID)
+	}
+	opReq := httptest.NewRequest(http.MethodGet, "/api/registration/operations/"+first.ID, nil)
+	opReq.SetPathValue("id", first.ID)
+	if w := serveAs(auth.RoleStudent, studentID, h.Operation, opReq); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"COMMITTED"`) {
+		t.Fatalf("Operation = %d %s, want COMMITTED", w.Code, w.Body.String())
 	}
 
-	// Insert second active enrollment directly to test Timetable and Exams overlap detection.
-	var e2ID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO enrollments (student_id, section_id) VALUES ($1, $2) RETURNING id`, studentID, sec2ID).Scan(&e2ID); err != nil {
-		t.Fatal(err)
+	// Preview and submission both give the advisory without blocking.
+	wantConflict := Conflict{CourseCode: "CSC10001", SectionCode: "01", DayOfWeek: 2, StartPeriod: 1, EndPeriod: 3, RoomCode: "E101"}
+	preview, err := svc.PreviewRegistration(ctx, studentID, sec2ID)
+	if err != nil || !preview.Eligible || preview.Warning == nil || *preview.Warning != WarningConflictDetected ||
+		len(preview.Conflicts) != 1 || preview.Conflicts[0] != wantConflict {
+		t.Fatalf("overlap preview = %+v, %v", preview, err)
+	}
+	regBody = `{"section_id":"` + strconv.FormatInt(sec2ID, 10) + `","idempotency_key":"second"}`
+	w = serveAs(auth.RoleStudent, studentID, h.Register, httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(regBody)))
+	var overlapping Operation
+	if err := json.Unmarshal(w.Body.Bytes(), &overlapping); w.Code != http.StatusAccepted || err != nil || overlapping.Enrollment == nil {
+		t.Fatalf("overlapping Register = %d %s, want 202", w.Code, w.Body.String())
+	}
+	if overlapping.Warning == nil || *overlapping.Warning != WarningConflictDetected ||
+		len(overlapping.Conflicts) != 1 || overlapping.Conflicts[0] != wantConflict {
+		t.Fatalf("overlapping Register = %+v, want CONFLICT_DETECTED for CSC10001", overlapping)
+	}
+	if e1.ID == overlapping.Enrollment.ID {
+		t.Fatal("overlapping registration reused the first enrollment")
 	}
 
 	if w := serveAs(auth.RoleStudent, studentID, h.Enrollments, httptest.NewRequest(http.MethodGet, "/api/registration/me/enrollments?term_id="+termIDStr, nil)); w.Code != http.StatusOK {
@@ -387,8 +442,12 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	}
 
 	sec1Str := strconv.FormatInt(sec1ID, 10)
-	r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sec1Str+"/grades", nil)
-	r.SetPathValue("id", sec1Str)
+	var sectionPublicID string
+	if err := pool.QueryRow(ctx, "SELECT public_id::text FROM sections WHERE id = $1", sec1ID).Scan(&sectionPublicID); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sectionPublicID+"/grades", nil)
+	r.SetPathValue("id", sectionPublicID)
 	if w := serveAs(auth.RoleLecturer, lecturerID, h.Roster, r); w.Code != http.StatusOK {
 		t.Fatalf("Roster status = %d, want 200", w.Code)
 	}
@@ -400,11 +459,44 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Roster missing section error = %v, want ErrSectionNotFound", err)
 	}
 
-	gradeBody := `{"grades":[{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `","score":8.5}]}`
-	r = httptest.NewRequest(http.MethodPut, "/api/grades/sections/"+sec1Str+"/grades", bytes.NewBufferString(gradeBody))
-	r.SetPathValue("id", sec1Str)
-	if w := serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r); w.Code != http.StatusOK {
-		t.Fatalf("SaveGrades status = %d, want 200 (%s)", w.Code, w.Body.String())
+	saveGrades := func(entries string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPut, "/api/grades/sections/"+sec1Str+"/grades",
+			bytes.NewBufferString(`{"grades":[`+entries+`]}`))
+		r.SetPathValue("id", sec1Str)
+		return serveAs(auth.RoleLecturer, lecturerID, h.SaveGrades, r)
+	}
+	entry := `{"enrollment_id":"` + strconv.FormatInt(e1.ID, 10) + `"`
+	for _, score := range []string{"0.0", "1e-1", "9.9", "10.0"} {
+		if w := saveGrades(entry + `,"score":` + score + "}"); w.Code != http.StatusOK {
+			t.Fatalf("SaveGrades(%s) status = %d (%s)", score, w.Code, w.Body.String())
+		}
+	}
+	if e1.PublicID == nil {
+		t.Fatal("created enrollment has no public ID")
+	}
+	if w := saveGrades(`{"enrollment_id":"` + *e1.PublicID + `","score":8.5}`); w.Code != http.StatusOK {
+		t.Fatalf("SaveGrades by enrollment UUID status = %d (%s)", w.Code, w.Body.String())
+	}
+	for _, field := range []string{"", `,"score":null`, `,"score":8.20000001`, `,"score":8.5000000000000000001`,
+		`,"score":1e-999999999999999999999`, `,"score":-0.1`, `,"score":10.1`, `,"score":"8.5"`} {
+		for _, entries := range []string{`{"enrollment_id":"999999"` + field + "}",
+			entry + `,"score":7.0},{"enrollment_id":"999999"` + field + "}"} {
+			if w := saveGrades(entries); w.Code != http.StatusBadRequest ||
+				!bytes.Contains(w.Body.Bytes(), []byte("score")) {
+				t.Fatalf("SaveGrades(%s) status = %d (%s), want score rejection", entries, w.Code, w.Body.String())
+			}
+		}
+	}
+	for _, table := range []string{"grades", "grade_revisions"} {
+		_, err := pool.Exec(ctx, "UPDATE "+table+" SET score = 8.20000001 WHERE enrollment_id = $1", e1.ID)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.ConstraintName != table+"_score_increment_check" {
+			t.Fatalf("%s accepted or misclassified an over-precise score: %v", table, err)
+		}
+	}
+	history, err := svc.GradeHistory(ctx, lecturerID, sec1ID)
+	if err != nil || len(history) != 5 || history[4].Score != 8.5 {
+		t.Fatalf("grade history after rejection = %+v, err = %v", history, err)
 	}
 
 	r = httptest.NewRequest(http.MethodGet, "/api/grades/sections/"+sec1Str+"/grade-history", nil)
@@ -422,17 +514,16 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 		t.Fatalf("Results = %+v, err = %v", results, err)
 	}
 
-	e2Str := strconv.FormatInt(e2ID, 10)
-	r = httptest.NewRequest(http.MethodDelete, "/api/registration/enrollments/"+e2Str, nil)
-	r.SetPathValue("id", e2Str)
-	if w := serveAs(auth.RoleStudent, studentID, h.Cancel, r); w.Code != http.StatusOK {
-		t.Fatalf("Cancel ungraded status = %d, want 200", w.Code)
+	sec2Str := strconv.FormatInt(sec2ID, 10)
+	r = httptest.NewRequest(http.MethodDelete, "/api/registration/sections/"+sec2Str, nil)
+	r.SetPathValue("id", sec2Str)
+	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusOK {
+		t.Fatalf("Drop ungraded status = %d, want 200", w.Code)
 	}
 
-	e1Str := strconv.FormatInt(e1.ID, 10)
-	r = httptest.NewRequest(http.MethodDelete, "/api/registration/enrollments/"+e1Str, nil)
-	r.SetPathValue("id", e1Str)
-	if w := serveAs(auth.RoleStudent, studentID, h.Cancel, r); w.Code != http.StatusConflict {
-		t.Fatalf("Cancel graded status = %d, want 409", w.Code)
+	r = httptest.NewRequest(http.MethodDelete, "/api/registration/sections/"+sec1Str, nil)
+	r.SetPathValue("id", sec1Str)
+	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusConflict {
+		t.Fatalf("Drop graded status = %d, want 409", w.Code)
 	}
 }

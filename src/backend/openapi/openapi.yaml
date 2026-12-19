@@ -17,20 +17,29 @@ info:
       (for example `"42"`), in responses and in request bodies alike.
       Path and query IDs are positive integers.
     - Timestamps are RFC 3339 with offset. `Term.starts_on` and `Term.ends_on`
-      are `YYYY-MM-DD`; meeting times are `HH:MM`; both are in campus local
-      time (`Asia/Ho_Chi_Minh`).
+      are `YYYY-MM-DD` in campus local time (`Asia/Ho_Chi_Minh`). Weekly
+      schedules give a day (2 = Monday … 8 = Sunday) and a range of the twelve
+      daily periods.
     - Money is an integer number of Vietnamese dong (`*_vnd`).
     - Responses are **not** wrapped in an envelope. Success returns the
-      resource directly. Errors return `{"error": "<message>"}`, except a
-      registration timetable clash, which adds a `conflicts` array.
+      resource directly. Errors return `{"error": "<message>"}`; some also carry a `code`.
     - Collections are returned as JSON arrays and are never `null`.
 
     ## Authentication
 
-    `POST /api/auth/login` sets an HttpOnly, Secure, SameSite=Strict cookie
-    named `session`. Send it on every other call. A missing, expired or
-    revoked session returns `401 {"error": "not logged in"}`. A route called
-    with the wrong role returns `403 {"error": "permission denied"}`.
+    Authentication is stateless (ADR-003). `POST /api/auth/login` returns an
+    RS256 JWT access token that lasts 15 minutes and an opaque refresh token
+    that lasts 7 days. Send the access token as `Authorization: Bearer <token>`
+    on every other call. The gateway and every service verify it locally.
+    Exchange the refresh token at `POST /api/auth/refresh` for a new pair
+    before the access token expires; each refresh token works once.
+
+    The access token carries `sub` (user ID), `role`, `student_id` or
+    `staff_id`, and for students `program_track` and `cohort`. A missing,
+    expired or revoked token returns `401 {"error": "not logged in"}`. Tokens
+    issued before a change to the account, and tokens of a logged-out session,
+    are refused. A route called with the wrong role returns
+    `403 {"error": "permission denied"}`.
 
     ## Ownership
 
@@ -40,10 +49,10 @@ servers:
   - url: http://127.0.0.1:8080
     description: Local Docker Compose gateway
 security:
-  - sessionCookie: []
+  - bearerAuth: []
 tags:
   - name: identity
-    description: Login, session and user lookup (identity-service).
+    description: Login, tokens and user lookup (identity-service).
   - name: academic
     description: Terms and lecturer teaching load (academic-service).
   - name: registration
@@ -51,7 +60,7 @@ tags:
   - name: grades
     description: Results and gradebooks (grades-service).
   - name: affairs
-    description: Tuition and document requests (affairs-service).
+    description: Tuition and student requests (affairs-service).
   - name: notification
     description: In-app notifications (notification-service).
   - name: ops
@@ -109,11 +118,14 @@ paths:
       tags: [identity]
       x-service: identity
       operationId: login
-      summary: Log in with email and password
+      summary: Log in with student or staff ID and password
       description: |
-        On success, sets a fresh `session` cookie and returns the user.
-        Limits: 30 attempts per client IP and 5 failed attempts per email in a
-        15-minute window. A successful login clears the email counter.
+        Users sign in with their institutional identifier: the student ID
+        (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
+        outer whitespace and converting it to upper case.
+        On success, returns a new access and refresh token and the user.
+        Limits: 30 attempts per client IP and 5 failed attempts per identifier
+        in a 15-minute window. A successful login clears the identifier counter.
       security: []
       requestBody:
         required: true
@@ -124,15 +136,14 @@ paths:
         "200":
           description: Logged in.
           headers:
-            Set-Cookie:
-              description: "`session=<token>; Path=/; HttpOnly; Secure; SameSite=Strict`"
-              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/TokenPair" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
-          description: "`invalid email or password`"
+          description: "`invalid student/staff ID or password`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -153,16 +164,59 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
+  /api/auth/refresh:
+    post:
+      tags: [identity]
+      x-service: identity
+      operationId: refreshTokens
+      summary: Exchange a refresh token for new tokens
+      description: |
+        Each refresh token works once and is replaced by the one returned.
+        The new refresh token expires with the first one of the login, 7 days
+        after it. A used refresh token presented again more than 30 seconds
+        later revokes every token of the login.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "200":
+          description: New tokens.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: "`invalid or expired refresh token`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
   /api/auth/logout:
     post:
       tags: [identity]
       x-service: identity
       operationId: logout
       summary: Log out
-      description: Destroys the session. The gateway also revokes its cached copy.
+      description: |
+        Revokes the refresh token in the body, or every refresh token of the
+        user when the body is empty. The gateway refuses the access token from
+        now on.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
       responses:
         "200":
-          description: Logged out. The `session` cookie is cleared.
+          description: Logged out.
           content:
             application/json:
               schema:
@@ -194,7 +248,7 @@ paths:
     get:
       tags: [identity]
       x-service: identity
-      x-roles: [staff]
+      x-roles: [ACADEMIC_STAFF, AFFAIRS_STAFF]
       operationId: listStudents
       summary: Search students
       description: Matches `q` against email, full name and institutional ID (case-insensitive substring). Returns at most 50 students.
@@ -219,6 +273,68 @@ paths:
 
   # ---------------------------------------------------------------- academic
 
+  /api/academic/programs:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [STUDENT, LECTURER, ACADEMIC_STAFF]
+      operationId: listPrograms
+      summary: List degree programs and tracks
+      responses:
+        "200":
+          description: Matching catalog entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Program" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/academic/classrooms:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [STUDENT, LECTURER, ACADEMIC_STAFF]
+      operationId: listClassrooms
+      summary: List classrooms and their capacities
+      responses:
+        "200":
+          description: Matching catalog entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CatalogClassroom" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/academic/courses:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [STUDENT, LECTURER, ACADEMIC_STAFF]
+      operationId: listCourses
+      summary: Search courses by code or name
+      parameters:
+        - name: q
+          in: query
+          description: Case-insensitive literal substring of course code or name.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Matching catalog entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CatalogCourse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/academic/terms:
     get:
       tags: [academic]
@@ -241,9 +357,12 @@ paths:
     get:
       tags: [academic]
       x-service: academic
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: listLecturerSections
       summary: Sections taught by the current lecturer
+      description: |
+        Every section the lecturer is assigned to as primary lecturer,
+        co-lecturer or teaching assistant, with `teaching_role` set.
       responses:
         "200":
           description: The lecturer's sections.
@@ -257,7 +376,149 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
+  /api/academic/sections/{id}/lecturers:
+    get:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF, LECTURER]
+      operationId: listSectionLecturers
+      summary: Teaching staff of a section
+      description: The primary lecturer first, then co-lecturers and teaching assistants.
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      responses:
+        "200":
+          description: The section's teaching assignments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SectionLecturer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    post:
+      tags: [academic]
+      x-service: academic
+      x-roles: [ACADEMIC_STAFF]
+      operationId: assignSectionLecturers
+      summary: Assign the primary lecturer, co-lecturers and teaching assistants
+      description: |
+        Replaces the section's teaching staff with the given list, which must
+        name exactly one `PRIMARY` lecturer and only active lecturers, each
+        once. The primary lecturer becomes the section's `lecturer`. Anyone
+        left out of the list, including a former primary lecturer, loses
+        access to the section's gradebook.
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lecturers]
+              properties:
+                lecturers:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: "#/components/schemas/LecturerAssignment" }
+      responses:
+        "200":
+          description: The section's new teaching assignments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SectionLecturer" }
+        "400":
+          description: |
+            Invalid body or assignment, for example
+            `exactly one lecturer must be PRIMARY` or
+            `every assigned user must be an active lecturer`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SectionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
   # ------------------------------------------------------------ registration
+
+  /api/academic/sections:
+    get:
+      tags: [registration]
+      x-service: registration
+      operationId: listSectionsFromAcademicPath
+      summary: Browse the registration catalog
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/CourseKind" }
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Matching records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Section" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/academic/timetable/mine:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: getMyAcademicTimetable
+      summary: Read the student's timetable
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Matching records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TimetableEntry" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/academic/exams/mine:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: getMyAcademicExams
+      summary: Read the student's exam schedule
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Matching records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ExamEntry" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 
   /api/registration/sections:
     get:
@@ -265,7 +526,9 @@ paths:
       x-service: registration
       operationId: listSections
       summary: Browse the section catalog
-      description: For a student, each section the student is actively enrolled in carries `enrollment_id`.
+      description: |
+        For a student, each section the student is actively enrolled in carries `enrollment_id`.
+        `enrolled_count` counts committed enrollments. `seats_available` also reflects pending Redis claims.
       parameters:
         - $ref: "#/components/parameters/TermIdQuery"
         - name: kind
@@ -289,14 +552,27 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
+        "503":
+          description: Live seat availability is temporarily unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
-  /api/registration/enrollments:
+  /api/registration/sections/register:
     post:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: register
-      summary: Register for a section
+      summary: Ask for a seat in a section
+      description: |
+        The registration rules are checked, then a Redis Lua script claims the seat atomically and
+        records a PENDING operation (ADR-007). The write-behind worker commits the enrollment and
+        settles the operation as COMMITTED, or as REJECTED with the rule that refused it, giving the
+        seat back. Poll `GET /api/registration/operations/{id}` until it settles. A repeated
+        `idempotency_key` for the same section returns the operation it started. Reusing it for
+        a different section returns `IDEMPOTENCY_KEY_REUSED`. Without a seat engine (the single-process
+        build) the operation is already COMMITTED in the response.
       requestBody:
         required: true
         content:
@@ -304,86 +580,333 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [section_id]
+              required: [section_id, idempotency_key]
               properties:
-                section_id: { $ref: "#/components/schemas/Id" }
+                section_id: { $ref: "#/components/schemas/ResourceId" }
+                idempotency_key: { type: string, minLength: 1, maxLength: 100 }
       responses:
-        "201":
-          description: Enrolled.
+        "202":
+          description: |
+            Accepted. `Location` names the operation. When the section's schedules share a period with
+            the student's timetable, the response carries `warning: CONFLICT_DETECTED` with the
+            overlapping schedules in `conflicts` (BR-03, ADR-004).
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegistrationOperation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: |
+            `permission denied` (not a student), `only active students can register` (code
+            `NOT_ELIGIBLE`), or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodedError" }
+        "404":
+          description: "`section not found` (code `SECTION_NOT_FOUND`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodedError" }
+        "409":
+          description: |
+            Registration refused. `code` is `DUPLICATE_ENROLLMENT`, `DUPLICATE_COURSE_ENROLLMENT`
+            (TC-13), `SECTION_CAPACITY_EXCEEDED` (TC-14), or `IDEMPOTENCY_KEY_REUSED`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodedError" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503":
+          description: The seat engine is unavailable. Retry with the same `idempotency_key`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/registration/operations/{id}:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: getRegistrationOperation
+      summary: A registration operation and its outcome
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The operation. `enrollment` is present once an ADD operation is COMMITTED.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegistrationOperation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`registration operation not found` (also for another student's operation)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/registration/sections/{id}:
+    delete:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: dropSection
+      summary: Drop the student's enrollment in a section
+      description: |
+        Active students can drop ungraded enrollments while the registration window is open.
+        The drop and seat release marker commit together (BR-08). The worker retries a release
+        if the seat engine is unavailable after the drop. A second drop returns `ALREADY_DROPPED` (TC-17).
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      responses:
+        "200":
+          description: Dropped. `status` is `cancelled`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Enrollment" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
-          description: "`permission denied` (not a student) or `only active students can register`."
+          description: Not an active student, or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/CodedError" }
         "404":
-          description: "`section not found`"
+          description: "`section not found`, or `enrollment not found` when the student holds no active enrollment in it."
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/CodedError" }
         "409":
-          description: |
-            Registration refused. The message is one of:
-            `already registered for this section`,
-            `already registered for another section of this course in the same term`,
-            `section is full`,
-            `registration for this term has not opened yet`,
-            `registration for this term has closed`,
-            or `timetable conflict with ...`, which also carries `conflicts`.
+          description: "The enrollment has a grade or was already dropped (code `ALREADY_DROPPED`)."
           content:
             application/json:
-              schema:
-                oneOf:
-                  - $ref: "#/components/schemas/ScheduleConflictError"
-                  - $ref: "#/components/schemas/Error"
+              schema: { $ref: "#/components/schemas/CodedError" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/registration/enrollments/{id}:
-    delete:
+  /api/registration/sections/{id}/eligibility:
+    get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
-      operationId: cancelEnrollment
-      summary: Cancel an enrollment
-      description: Allowed only while the term's registration window is open and the enrollment has no grade.
+      x-roles: [STUDENT]
+      operationId: previewRegistration
+      summary: Preview registration eligibility and advisory timetable conflicts
       parameters:
-        - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/ResourceIdPath"
       responses:
         "200":
-          description: Cancelled. `status` is `cancelled`.
+          description: Eligible at the time checked. The preview does not claim a seat.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Enrollment" }
+              schema:
+                type: object
+                required: [eligible]
+                properties:
+                  eligible: { const: true }
+                  warning: { const: CONFLICT_DETECTED }
+                  conflicts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Conflict" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404":
-          description: "`enrollment not found` (also for another student's enrollment)."
+        "404": { description: Section not found. }
+        "409": { description: "The section is full, already taken, or missing a required theory or practice schedule." }
+        "503": { description: Live seat availability is temporarily unavailable. }
+
+  /api/registration/windows:
+    put:
+      tags: [registration]
+      x-service: registration
+      x-roles: [ACADEMIC_STAFF]
+      operationId: setRegistrationWindow
+      summary: Set the registration and drop window for a term, track and cohort
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistrationWindow" }
+      responses:
+        "200":
+          description: Saved window.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "409":
-          description: |
-            One of `enrollment is already cancelled`,
-            `cannot cancel an enrollment that has a grade`,
-            `registration for this term has not opened yet`,
-            `registration for this term has closed`.
+              schema: { $ref: "#/components/schemas/RegistrationWindow" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Term not found. }
+
+  /api/registration/sections/{id}/petition:
+    post:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: submitCrossRegistrationPetition
+      summary: Petition for a Standard section marked open to cross-registration
+      description: For Project-Based students. A repeat returns the existing petition. A petition does not reserve a seat.
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose]
+              properties:
+                purpose: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "200":
+          description: Petition with a tuition advisory.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "500": { $ref: "#/components/responses/InternalError" }
-        "502": { $ref: "#/components/responses/BadGateway" }
+              schema: { $ref: "#/components/schemas/CrossRegistrationPetition" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section not found. }
+
+  /api/registration/petitions/mine:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: listOwnCrossRegistrationPetitions
+      summary: List the student's cross-registration petitions
+      responses:
+        "200":
+          description: Petitions, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CrossRegistrationPetition" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/registration/petitions:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [ACADEMIC_STAFF]
+      operationId: listCrossRegistrationPetitions
+      summary: List cross-registration petitions for Academic Affairs
+      responses:
+        "200":
+          description: Petitions, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CrossRegistrationPetition" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/registration/sections/{id}/petitions/{student_id}:
+    patch:
+      tags: [registration]
+      x-service: registration
+      x-roles: [ACADEMIC_STAFF]
+      operationId: reviewCrossRegistrationPetition
+      summary: Approve or reject a submitted cross-registration petition
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+        - name: student_id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { enum: [APPROVED, REJECTED] }
+      responses:
+        "200":
+          description: Reviewed petition. The student still submits registration separately.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CrossRegistrationPetition" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Petition or section not found. }
+        "409": { description: The petition already has a decision. }
+
+  /api/registration/planner/save:
+    post:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: savePlannerDraft
+      summary: Save or replace a personal trial timetable by term and name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [term_id, name, section_ids]
+              properties:
+                term_id: { $ref: "#/components/schemas/Id" }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                section_ids:
+                  type: array
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { $ref: "#/components/schemas/ResourceId" }
+      responses:
+        "200":
+          description: Saved draft. Seats and official enrollments are unaffected.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlannerDraft" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Term or section not found. }
+
+  /api/registration/planner/mine:
+    get:
+      tags: [registration]
+      x-service: registration
+      x-roles: [STUDENT]
+      operationId: listPlannerDrafts
+      summary: List the student's saved trial timetables
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Drafts, newest update first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PlannerDraft" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 
   /api/registration/me/enrollments:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: listMyEnrollments
       summary: Current student's enrollments, active and cancelled
       parameters:
@@ -406,9 +929,9 @@ paths:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyTimetable
-      summary: Weekly meetings of the current student's active enrollments
+      summary: Weekly schedules of the current student's active enrollments
       parameters:
         - $ref: "#/components/parameters/TermIdQuery"
       responses:
@@ -429,7 +952,7 @@ paths:
     get:
       tags: [registration]
       x-service: registration
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyExams
       summary: Exam schedule of the current student's active enrollments
       parameters:
@@ -454,8 +977,26 @@ paths:
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyResults
+      summary: Current student's grades and GPA by term
+      responses:
+        "200":
+          description: Results.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Results" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/grades/mine:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [STUDENT]
+      operationId: getMyResultsFromPAPath
       summary: Current student's grades and GPA by term
       responses:
         "200":
@@ -470,11 +1011,11 @@ paths:
 
   /api/grades/sections/{id}/grades:
     parameters:
-      - $ref: "#/components/parameters/IdPath"
+      - $ref: "#/components/parameters/ResourceIdPath"
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: getSectionRoster
       summary: Roster and current scores of a section the lecturer teaches
       responses:
@@ -494,10 +1035,12 @@ paths:
     put:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: saveSectionGrades
       summary: Record or change scores
       description: |
+        Open to assigned lecturers and teaching assistants for sections using legacy total scores.
+        Sections with a grade sheet use the component scores endpoint.
         Saves all scores in one transaction. Each `enrollment_id` must be an
         active enrollment of this section and may appear once. Every changed
         score is added to the grade history. Refused after the term's
@@ -533,7 +1076,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/NotAssigned" }
+        "403":
+          description: |
+            `permission denied` (not a lecturer) or `you do not teach this section`.
+            Every assignment, including teaching assistants, may enter scores (BR-14).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/SectionNotFound" }
         "409":
           description: "`grading for this term has closed; grades are final`"
@@ -547,11 +1096,11 @@ paths:
     get:
       tags: [grades]
       x-service: grades
-      x-roles: [lecturer]
+      x-roles: [LECTURER]
       operationId: getSectionGradeHistory
       summary: Every saved score in the section, oldest first
       parameters:
-        - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/ResourceIdPath"
       responses:
         "200":
           description: Grade revisions.
@@ -569,12 +1118,416 @@ paths:
 
   # ----------------------------------------------------------------- affairs
 
+  /api/grades/sections/{id}/sheet:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [LECTURER, ACADEMIC_STAFF]
+      operationId: getGradeSheet
+      summary: Read a component grade sheet
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      responses:
+        "200":
+          description: Sheet and current component scores.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheet" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+
+  /api/grades/sections/{id}/rubric:
+    put:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: setGradeRubric
+      summary: Create or update an editable component rubric
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeRubricInput" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}:
+    put:
+      tags: [grades]
+      x-service: grades
+      x-roles: [LECTURER]
+      operationId: enterSectionScores
+      summary: Enter draft component scores
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ComponentScoresInput" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/components:
+    put:
+      tags: [grades]
+      x-service: grades
+      x-roles: [LECTURER]
+      operationId: saveComponentScores
+      summary: Save scores for a draft grade sheet
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ComponentScoresInput" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/submit:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [LECTURER]
+      operationId: submitGradeSheet
+      summary: Submit a complete draft as the primary lecturer
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeSheetVersion" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/finalize:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: finalizeGradeSheet
+      summary: Publish a submitted grade sheet
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeSheetVersion" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/return:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: returnGradeSheet
+      summary: Return a submitted grade sheet for correction
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeSheetReturn" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/review:
+    patch:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: reviewGradeSheet
+      summary: Finalize a submitted grade sheet or return it to draft
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeSheetReview" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/corrections:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: correctGradeBySection
+      summary: Correct a finalized grade by section ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SectionGradeCorrection" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/sections/{id}/corrections:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: correctFinalizedGrade
+      summary: Record an authorized correction and update the official total
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeCorrectionInput" }
+      responses:
+        "200":
+          description: Updated sheet status and version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeSheetState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+        "409": { description: The sheet version or state no longer permits this update. }
+
+  /api/grades/me/sections/{id}/components:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [STUDENT]
+      operationId: getFinalizedComponents
+      summary: Read the student's finalized component scores
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      responses:
+        "200":
+          description: Finalized scores, or an empty array while unpublished.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ComponentResult" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Section or grade sheet not found. }
+
+  /api/grades/appeal-windows:
+    put:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: setAppealWindow
+      summary: Configure a term's grade appeal window
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppealWindow" }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppealWindow" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "Term, grade appeal or eligible component not found." }
+        "409": { description: An appeal is already open or its state has changed. }
+
+  /api/grades/me/sections/{id}/appeals:
+    post:
+      tags: [grades]
+      x-service: grades
+      x-roles: [STUDENT]
+      operationId: submitGradeAppeal
+      summary: Appeal one finalized component during the active window
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeAppealInput" }
+      responses:
+        "201":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeAppeal" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "Term, grade appeal or eligible component not found." }
+        "409": { description: An appeal is already open or its state has changed. }
+
+  /api/grades/me/appeals:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [STUDENT]
+      operationId: listOwnGradeAppeals
+      summary: List the student's grade appeals
+      responses:
+        "200":
+          description: Appeals, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/GradeAppeal" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/grades/appeals:
+    get:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: listGradeAppeals
+      summary: List grade appeals for Academic Affairs
+      responses:
+        "200":
+          description: Appeals, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/GradeAppeal" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/grades/appeals/{id}:
+    patch:
+      tags: [grades]
+      x-service: grades
+      x-roles: [ACADEMIC_STAFF]
+      operationId: reviewGradeAppeal
+      summary: Review a grade appeal at its current version
+      parameters:
+        - $ref: "#/components/parameters/PublicIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GradeAppealReview" }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GradeAppealState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "Term, grade appeal or eligible component not found." }
+        "409": { description: An appeal is already open or its state has changed. }
+
   /api/affairs/me/tuition:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student]
+      x-roles: [STUDENT]
       operationId: getMyTuition
+      summary: Current student's charges, payments and balance
+      parameters:
+        - $ref: "#/components/parameters/TermIdQuery"
+      responses:
+        "200":
+          description: Tuition summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TuitionSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/TuitionNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/affairs/tuition/mine:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT]
+      operationId: getMyTuitionFromPAPath
       summary: Current student's charges, payments and balance
       parameters:
         - $ref: "#/components/parameters/TermIdQuery"
@@ -595,7 +1548,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: getStudentTuition
       summary: A student's charges, payments and balance
       parameters:
@@ -618,7 +1571,7 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: addCharge
       summary: Add a tuition charge
       requestBody:
@@ -643,7 +1596,7 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: recordPayment
       summary: Record a simulated payment
       requestBody:
@@ -670,7 +1623,7 @@ paths:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: getPayment
       summary: A payment with its change history
       responses:
@@ -688,7 +1641,7 @@ paths:
     patch:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
+      x-roles: [AFFAIRS_STAFF]
       operationId: updatePayment
       summary: Correct or void a payment
       description: Changes only the fields present. Setting `status` to `voided` removes the payment from the paid total. A voided payment cannot be changed again.
@@ -715,19 +1668,19 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/affairs/document-requests:
+  /api/affairs/requests:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student, staff]
-      operationId: listDocumentRequests
-      summary: List document requests
-      description: A student sees only their own requests; staff see all. Lecturers get 403. `history` is not included.
+      x-roles: [AFFAIRS_STAFF]
+      operationId: listRequests
+      summary: List every student request
+      description: Newest first, optionally in one status. `history` and `revisions` are not included.
       parameters:
         - name: status
           in: query
           required: false
-          schema: { $ref: "#/components/schemas/DocumentStatus" }
+          schema: { $ref: "#/components/schemas/RequestStatus" }
       responses:
         "200":
           description: Requests.
@@ -735,7 +1688,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: "#/components/schemas/DocumentRequest" }
+                items: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -744,78 +1697,198 @@ paths:
     post:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student]
-      operationId: submitDocumentRequest
-      summary: Submit a document request
+      x-roles: [STUDENT]
+      operationId: submitRequest
+      summary: Submit a request
+      description: |
+        Purpose, evidence fields and attachments form revision 1. The request type must be active
+        and its configured evidence must be present. Reuse an optional idempotency key with the
+        same content to return the original request.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/DocumentRequestInput" }
+            schema: { $ref: "#/components/schemas/RequestInput" }
       responses:
         "201":
-          description: Created as `pending`, with `history`.
+          description: The new request or an exact replay, with its tracking code, history and revisions.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DocumentRequest" }
+              schema: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The idempotency key already belongs to different request content. }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/affairs/requests/mine:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT]
+      operationId: listMyRequests
+      summary: The caller's own requests
+      description: Newest first. `history` and `revisions` are not included.
+      responses:
+        "200":
+          description: Requests.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StudentRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
-  /api/affairs/document-requests/{id}:
-    parameters:
-      - $ref: "#/components/parameters/IdPath"
+  /api/affairs/requests/queue:
     get:
       tags: [affairs]
       x-service: affairs
-      x-roles: [student, staff]
-      operationId: getDocumentRequest
-      summary: A document request with its history
-      description: A student asking for another student's request gets 404.
+      x-roles: [AFFAIRS_STAFF]
+      operationId: listRequestQueue
+      summary: Requests waiting for staff
+      description: "`SUBMITTED` and `UNDER_REVIEW` requests, oldest first."
       responses:
         "200":
-          description: Request, with `history`.
+          description: Requests.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DocumentRequest" }
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StudentRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/affairs/requests/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RequestIdPath"
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT, AFFAIRS_STAFF]
+      operationId: getRequest
+      summary: A request with its history and revisions
+      description: A student asking for another student's request gets 403.
+      responses:
+        "200":
+          description: Request, with `history` and `revisions`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/DocumentNotFound" }
+        "404": { $ref: "#/components/responses/RequestNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    put:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT]
+      operationId: reviseRequest
+      summary: Send the information staff asked for
+      description: >-
+        Only the request's owner, and only while it is `REQUIRES_INFORMATION`. The purpose becomes the next
+        revision, earlier revisions are kept, and the request returns to `SUBMITTED` (BR-16).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RequestRevisionInput" }
+      responses:
+        "200":
+          description: Revised request, with `history` and `revisions`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudentRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RequestNotFound" }
+        "409": { $ref: "#/components/responses/RequestConflict" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
     patch:
       tags: [affairs]
       x-service: affairs
-      x-roles: [staff]
-      operationId: decideDocumentRequest
-      summary: Approve or reject a pending request
+      x-roles: [AFFAIRS_STAFF]
+      operationId: reviewRequest
+      summary: Move a request through review
+      description: >-
+        Allowed changes (SM-03): `SUBMITTED` to `UNDER_REVIEW`; `UNDER_REVIEW` to `REQUIRES_INFORMATION`,
+        `APPROVED` or `REJECTED`; `APPROVED` to `COMPLETED`. `REJECTED` and `COMPLETED` are final. Each change
+        increments `version`.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/DocumentDecision" }
+            schema: { $ref: "#/components/schemas/RequestReview" }
       responses:
         "200":
-          description: Decided request, with `history`.
+          description: Request after the change, with `history` and `revisions`.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DocumentRequest" }
+              schema: { $ref: "#/components/schemas/StudentRequest" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/DocumentNotFound" }
-        "409":
-          description: "`document request has already been decided`"
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/RequestNotFound" }
+        "409": { $ref: "#/components/responses/RequestConflict" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
   # ------------------------------------------------------------ notification
+
+  /api/affairs/requests/{id}/attachments/{attachment}:
+    get:
+      tags: [affairs]
+      x-service: affairs
+      x-roles: [STUDENT, AFFAIRS_STAFF]
+      operationId: downloadRequestAttachment
+      summary: Download evidence from a request revision
+      parameters:
+        - $ref: "#/components/parameters/RequestIdPath"
+        - name: attachment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/PublicId" }
+      responses:
+        "200":
+          description: File for the request owner or Student Affairs staff.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Request or accessible attachment not found. }
+
+  /api/affairs/notifications/{id}/read:
+    patch:
+      tags: [notification]
+      x-service: notification
+      operationId: markNotificationRead
+      summary: Mark the current recipient's notification as read
+      description: Repeating the request preserves the original read timestamp.
+      parameters:
+        - $ref: "#/components/parameters/PublicIdPath"
+      responses:
+        "200":
+          description: Notification with its read timestamp.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Notification" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: Notification not found for the caller. }
 
   /api/notifications/mine:
     get:
@@ -836,15 +1909,52 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
+  /api/affairs/notifications/mine:
+    get:
+      tags: [notification]
+      x-service: notification
+      operationId: listMyNotificationsFromPAPath
+      summary: Latest 50 notifications for the current user, newest first
+      responses:
+        "200":
+          description: Notifications.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: "#/components/schemas/Notification" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
 components:
   securitySchemes:
-    sessionCookie:
-      type: apiKey
-      in: cookie
-      name: session
-      description: Opaque session token set by `POST /api/auth/login`.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256 access token from `POST /api/auth/login` or `POST /api/auth/refresh`. It expires after 15 minutes.
 
   parameters:
+    RequestIdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        oneOf:
+          - $ref: "#/components/schemas/ResourceId"
+          - $ref: "#/components/schemas/TrackingCode"
+    PublicIdPath:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/PublicId" }
+    ResourceIdPath:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/ResourceId" }
     IdPath:
       name: id
       in: path
@@ -877,7 +1987,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     NotAssigned:
-      description: "`permission denied` (not a lecturer) or `you are not the lecturer of this section`."
+      description: "`permission denied` (not a lecturer) or `you do not teach this section`."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -891,11 +2001,16 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-    DocumentNotFound:
-      description: "`document request not found`"
+    RequestNotFound:
+      description: "`request not found`"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    RequestConflict:
+      description: The request changed since the caller read it, or its state does not allow the change.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/RequestConflict" }
     InternalError:
       description: "`internal server error`"
       content:
@@ -916,6 +2031,17 @@ components:
       pattern: "^[1-9][0-9]{0,18}$"
       examples: ["42"]
 
+    PublicId:
+      type: string
+      format: uuid
+      description: Stable public UUID issued by the resource owner.
+
+    ResourceId:
+      description: The public UUID or the compatible decimal ID of the resource.
+      oneOf:
+        - $ref: "#/components/schemas/PublicId"
+        - $ref: "#/components/schemas/Id"
+
     Error:
       type: object
       required: [error]
@@ -923,21 +2049,40 @@ components:
         error:
           type: string
           description: Human-readable message. Safe to show to the user.
+        code:
+          type: string
+          description: Optional machine-readable code, including INVALID_SCORE_PRECISION for excessive score precision.
+
+    CodedError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, description: Human-readable message. Safe to show to the user. }
+        code:
+          type: string
+          description: Stable code of the refused rule (PA4).
+          enum:
+            - INVALID_SCORE_PRECISION
+            - ValidationError
+            - SECTION_CAPACITY_EXCEEDED
+            - DUPLICATE_ENROLLMENT
+            - DUPLICATE_COURSE_ENROLLMENT
+            - REGISTRATION_WINDOW_CLOSED
+            - NOT_ELIGIBLE
+            - SECTION_NOT_FOUND
 
     Role:
       type: string
-      enum: [student, lecturer, staff]
+      description: |
+        Account role (PA3 `auth.roles`). `ACADEMIC_STAFF` is the academic affairs
+        office, `AFFAIRS_STAFF` handles student requests and tuition, and
+        `SYSTEM_ADMIN` manages accounts without access to business records.
+      enum: [STUDENT, LECTURER, ACADEMIC_STAFF, AFFAIRS_STAFF, SYSTEM_ADMIN]
 
     Date:
       type: string
       format: date
       description: "`YYYY-MM-DD`, campus local time."
-
-    ClockTime:
-      type: string
-      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-      description: "`HH:MM`, campus local time."
-      examples: ["07:30"]
 
     Person:
       type: object
@@ -960,23 +2105,54 @@ components:
     LoginRequest:
       type: object
       additionalProperties: false
-      required: [email, password]
+      required: [identifier, password]
       properties:
-        email: { type: string, minLength: 1 }
+        identifier:
+          type: string
+          minLength: 1
+          description: Student ID (MSSV) or staff ID (MSCB).
+          examples: ["24120001", "GV0001"]
         password: { type: string, minLength: 1 }
+
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string, minLength: 1 }
+
+    TokenPair:
+      type: object
+      required: [access_token, token_type, expires_in, refresh_token, refresh_expires_in, user]
+      properties:
+        access_token: { type: string, description: RS256 JWT. }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds until the access token expires., examples: [900] }
+        refresh_token: { type: string, description: Opaque token for `POST /api/auth/refresh`. }
+        refresh_expires_in: { type: integer, description: Seconds until the refresh token expires. }
+        user: { $ref: "#/components/schemas/User" }
 
     User:
       type: object
-      required: [id, email, full_name, date_of_birth, role, is_active, created_at]
+      required: [id, institutional_id, email, full_name, date_of_birth, role, is_active, created_at]
       properties:
         id: { $ref: "#/components/schemas/Id" }
-        email: { type: string, format: email }
+        public_id: { $ref: "#/components/schemas/PublicId" }
         institutional_id:
           type: string
-          description: Student or staff number. Omitted when the user has none.
+          description: Student ID (MSSV) or staff ID (MSCB). Users sign in with it, and it never changes.
+        email: { type: string, format: email }
         full_name: { type: string }
         date_of_birth: { type: string, format: date-time }
         role: { $ref: "#/components/schemas/Role" }
+        program_track:
+          type: string
+          enum: [STANDARD, PROJECT_BASED]
+          description: Study track of a student. Absent for other roles.
+        cohort:
+          type: integer
+          examples: [2024]
+          description: Intake year of a student. Absent for other roles.
         is_active: { type: boolean }
         created_at: { type: string, format: date-time }
 
@@ -1007,6 +2183,33 @@ components:
       type: string
       enum: [course, specialized_topic]
 
+    Program:
+      type: object
+      required: [id, program_code, program_name, program_type, faculty_id]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        program_code: { type: string }
+        program_name: { type: string }
+        program_type: { enum: [STANDARD, PROJECT_BASED] }
+        faculty_id: { $ref: "#/components/schemas/Id" }
+
+    CatalogCourse:
+      allOf:
+        - $ref: "#/components/schemas/Course"
+        - type: object
+          required: [has_lab]
+          properties:
+            has_lab: { type: boolean }
+
+    CatalogClassroom:
+      allOf:
+        - $ref: "#/components/schemas/Classroom"
+        - type: object
+          required: [room_capacity, room_type]
+          properties:
+            room_capacity: { type: integer, minimum: 1 }
+            room_type: { type: string }
+
     Course:
       type: object
       required: [id, code, name, credits, kind]
@@ -1017,27 +2220,45 @@ components:
         credits: { type: integer }
         kind: { $ref: "#/components/schemas/CourseKind" }
 
-    Weekday:
+    DayOfWeek:
+      type: integer
+      minimum: 2
+      maximum: 8
+      description: 2 = Monday … 8 = Sunday, as in PA3.
+
+    Period:
       type: integer
       minimum: 1
-      maximum: 7
-      description: 1 = Monday … 7 = Sunday.
+      maximum: 12
+      description: One of the twelve daily class periods.
 
-    Meeting:
+    Classroom:
       type: object
-      required: [id, weekday, starts_at, ends_at, room]
+      required: [id, room_code, building, campus]
       properties:
         id: { $ref: "#/components/schemas/Id" }
-        weekday: { $ref: "#/components/schemas/Weekday" }
-        starts_at: { $ref: "#/components/schemas/ClockTime" }
-        ends_at: { $ref: "#/components/schemas/ClockTime" }
-        room: { type: [string, "null"] }
+        room_code: { type: string }
+        building: { type: string }
+        campus: { type: string, enum: [CS1_NV_CU, CS2_LINH_TRUNG] }
+
+    Schedule:
+      description: One weekly session of a section, from `start_period` to `end_period` inclusive (PA3 section_schedules).
+      type: object
+      required: [id, session_type, day_of_week, start_period, end_period, classroom]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        session_type: { type: string, enum: [THEORY, PRACTICE] }
+        day_of_week: { $ref: "#/components/schemas/DayOfWeek" }
+        start_period: { $ref: "#/components/schemas/Period" }
+        end_period: { $ref: "#/components/schemas/Period" }
+        classroom: { $ref: "#/components/schemas/Classroom" }
 
     Section:
       type: object
-      required: [id, term, course, section_code, lecturer, capacity, enrolled_count, seats_available, meetings]
+      required: [id, term, course, section_code, lecturer, capacity, enrolled_count, seats_available, schedules]
       properties:
         id: { $ref: "#/components/schemas/Id" }
+        public_id: { $ref: "#/components/schemas/PublicId" }
         term: { $ref: "#/components/schemas/Term" }
         course: { $ref: "#/components/schemas/Course" }
         section_code: { type: string }
@@ -1045,12 +2266,42 @@ components:
         capacity: { type: integer }
         enrolled_count: { type: integer }
         seats_available: { type: integer }
-        meetings:
+        program_track: { enum: [STANDARD, PROJECT_BASED] }
+        is_cross_enrollment_allowed: { type: boolean }
+        has_lab: { type: boolean }
+        schedules:
           type: array
-          items: { $ref: "#/components/schemas/Meeting" }
+          items: { $ref: "#/components/schemas/Schedule" }
         enrollment_id:
           $ref: "#/components/schemas/Id"
           description: Present only for a student with an active enrollment in this section.
+        teaching_role:
+          $ref: "#/components/schemas/TeachingRole"
+          description: Present only in the lecturer's own section list.
+
+    TeachingRole:
+      type: string
+      description: |
+        A lecturer's assignment on a section (PA3 `academic.section_lecturers`).
+        All assigned roles may enter draft grades. The primary lecturer submits the grade sheet.
+      enum: [PRIMARY, CO_LECTURER, TA]
+
+    SectionLecturer:
+      type: object
+      required: [id, full_name, role, assigned_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/TeachingRole" }
+        assigned_at: { type: string, format: date-time }
+
+    LecturerAssignment:
+      type: object
+      additionalProperties: false
+      required: [lecturer_id, role]
+      properties:
+        lecturer_id: { $ref: "#/components/schemas/Id" }
+        role: { $ref: "#/components/schemas/TeachingRole" }
 
     # ---------------------------------------------------------- registration
 
@@ -1063,10 +2314,12 @@ components:
       required: [id, status, registered_at, cancelled_at, section_id, section_code, term, course, lecturer_name, graded]
       properties:
         id: { $ref: "#/components/schemas/Id" }
+        public_id: { $ref: "#/components/schemas/PublicId" }
         status: { $ref: "#/components/schemas/EnrollmentStatus" }
         registered_at: { type: string, format: date-time }
         cancelled_at: { type: [string, "null"], format: date-time }
         section_id: { $ref: "#/components/schemas/Id" }
+        section_public_id: { $ref: "#/components/schemas/PublicId" }
         section_code: { type: string }
         term: { $ref: "#/components/schemas/Term" }
         course: { $ref: "#/components/schemas/Course" }
@@ -1075,31 +2328,88 @@ components:
 
     Conflict:
       type: object
-      required: [course_code, section_code, weekday, starts_at, ends_at, room]
+      description: An existing schedule that shares a day and a period with the section.
+      required: [course_code, section_code, day_of_week, start_period, end_period, room_code]
       properties:
         course_code: { type: string }
         section_code: { type: string }
-        weekday: { $ref: "#/components/schemas/Weekday" }
-        starts_at: { $ref: "#/components/schemas/ClockTime" }
-        ends_at: { $ref: "#/components/schemas/ClockTime" }
-        room: { type: [string, "null"] }
+        day_of_week: { $ref: "#/components/schemas/DayOfWeek" }
+        start_period: { $ref: "#/components/schemas/Period" }
+        end_period: { $ref: "#/components/schemas/Period" }
+        room_code: { type: string }
 
-    ScheduleConflictError:
+    PlannerDraft:
       type: object
-      required: [error, conflicts]
+      required: [public_id, term_id, name, section_ids, updated_at]
       properties:
-        error:
+        public_id: { $ref: "#/components/schemas/PublicId" }
+        term_id: { $ref: "#/components/schemas/Id" }
+        name: { type: string }
+        section_ids:
+          type: array
+          items: { $ref: "#/components/schemas/Id" }
+        updated_at: { type: string, format: date-time }
+
+    RegistrationWindow:
+      type: object
+      additionalProperties: false
+      required: [term_id, program_track, cohort_year, opens_at, closes_at, drop_deadline, status]
+      properties:
+        term_id: { $ref: "#/components/schemas/Id" }
+        program_track: { enum: [STANDARD, PROJECT_BASED] }
+        cohort_year: { type: integer, minimum: 2000, maximum: 2100 }
+        opens_at: { type: string, format: date-time }
+        closes_at: { type: string, format: date-time }
+        drop_deadline: { type: string, format: date-time }
+        status: { enum: [SCHEDULED, OPEN, SUSPENDED, CLOSED] }
+
+    CrossRegistrationPetition:
+      type: object
+      required: [student_id, section_id, purpose, status, submitted_at]
+      properties:
+        student_id: { $ref: "#/components/schemas/Id" }
+        section_id: { $ref: "#/components/schemas/Id" }
+        purpose: { type: string }
+        status: { enum: [SUBMITTED, APPROVED, REJECTED] }
+        submitted_at: { type: string, format: date-time }
+        reviewed_by: { $ref: "#/components/schemas/Id" }
+        reviewed_at: { type: string, format: date-time }
+        warning: { type: string }
+
+    RegistrationOperation:
+      description: A registration command and its outcome (SM-01).
+      type: object
+      required: [operation_id, operationId, action, status, section_id, error_code, accepted_at, settled_at]
+      properties:
+        operation_id: { type: string, format: uuid }
+        operationId: { type: string, format: uuid, description: Same UUID as operation_id. }
+        action: { type: string, enum: [ADD, DROP] }
+        status:
           type: string
-          examples: ["timetable conflict with CS101 section 01 (Mon 07:30-09:30)"]
+          enum: [PENDING, COMMITTED, REJECTED]
+          description: PENDING until the write-behind worker settles the claim.
+        section_id: { $ref: "#/components/schemas/Id" }
+        error_code:
+          type: [string, "null"]
+          description: For REJECTED, the rule that refused the claim, as in the 403 and 409 codes.
+        accepted_at: { type: string, format: date-time }
+        settled_at: { type: [string, "null"], format: date-time }
+        enrollment:
+          $ref: "#/components/schemas/Enrollment"
+          description: Present once an ADD operation is COMMITTED.
+        warning:
+          type: string
+          const: CONFLICT_DETECTED
+          description: Present only when `conflicts` is not empty. It never blocks registration.
         conflicts:
           type: array
           minItems: 1
           items: { $ref: "#/components/schemas/Conflict" }
 
     TimetableEntry:
-      description: One weekly meeting of an active enrollment. `conflicts_with` lists the `id`s of other entries that overlap it.
+      description: One weekly schedule of an active enrollment. `conflicts_with` lists the `id`s of other entries that overlap it.
       allOf:
-        - $ref: "#/components/schemas/Meeting"
+        - $ref: "#/components/schemas/Schedule"
         - type: object
           required: [enrollment_id, section_id, section_code, term, course_code, course_name, lecturer_name, conflicts_with]
           properties:
@@ -1165,14 +2475,16 @@ components:
           type: array
           items: { $ref: "#/components/schemas/TermResults" }
         graded_credits: { type: integer }
-        cumulative_gpa: { type: [number, "null"] }
+        cumulative_gpa: { type: [number, "null"], description: Weighted GPA using the highest graded attempt per course. }
 
     RosterEntry:
       type: object
       required: [enrollment_id, student_id, institutional_id, full_name, email, score, graded_at]
       properties:
         enrollment_id: { $ref: "#/components/schemas/Id" }
+        enrollment_public_id: { $ref: "#/components/schemas/PublicId" }
         student_id: { $ref: "#/components/schemas/Id" }
+        student_public_id: { $ref: "#/components/schemas/PublicId" }
         institutional_id: { type: [string, "null"] }
         full_name: { type: string }
         email: { type: string, format: email }
@@ -1184,13 +2496,155 @@ components:
       additionalProperties: false
       required: [enrollment_id, score]
       properties:
-        enrollment_id: { $ref: "#/components/schemas/Id" }
+        enrollment_id: { $ref: "#/components/schemas/ResourceId" }
         score:
           type: number
           minimum: 0
           maximum: 10
-          multipleOf: 0.01
-          description: At most two decimal places.
+          multipleOf: 0.1
+          description: Required non-null score in increments of 0.1 (BR-09). Values such as `8.20000001` are rejected.
+
+    GradeSheetVersion:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+
+    GradeSheetState:
+      type: object
+      required: [status, version]
+      properties:
+        status: { enum: [DRAFT, SUBMITTED, FINALIZED] }
+        version: { type: integer, minimum: 1 }
+
+    GradeComponent:
+      type: object
+      required: [name, weight_basis_points]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        weight_basis_points: { type: integer, minimum: 1, maximum: 10000 }
+
+    ComponentScore:
+      type: object
+      required: [enrollment_id, component, score]
+      properties:
+        enrollment_id: { $ref: "#/components/schemas/ResourceId" }
+        component: { type: string }
+        score: { type: number, minimum: 0, maximum: 10, multipleOf: 0.1 }
+
+    ComponentResult:
+      allOf:
+        - $ref: "#/components/schemas/GradeComponent"
+        - type: object
+          required: [score]
+          properties:
+            score: { type: number, minimum: 0, maximum: 10, multipleOf: 0.1 }
+
+    GradeSheet:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetState"
+        - type: object
+          required: [section_id, components, scores]
+          properties:
+            section_id: { $ref: "#/components/schemas/Id" }
+            components: { type: array, items: { $ref: "#/components/schemas/GradeComponent" } }
+            scores: { type: array, items: { $ref: "#/components/schemas/ComponentScore" } }
+
+    GradeRubricInput:
+      type: object
+      required: [version, components]
+      properties:
+        version: { type: integer, minimum: 0, description: Use zero to create the sheet. }
+        components:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items: { $ref: "#/components/schemas/GradeComponent" }
+
+    ComponentScoresInput:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetVersion"
+        - type: object
+          required: [scores]
+          properties:
+            scores: { type: array, minItems: 1, items: { $ref: "#/components/schemas/ComponentScore" } }
+
+    GradeSheetReturn:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetVersion"
+        - type: object
+          required: [reason]
+          properties:
+            reason: { type: string, minLength: 1, maxLength: 1000 }
+
+    SectionGradeCorrection:
+      allOf:
+        - $ref: "#/components/schemas/GradeCorrectionInput"
+        - type: object
+          required: [section_id]
+          properties:
+            section_id: { $ref: "#/components/schemas/ResourceId" }
+
+    GradeSheetReview:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetVersion"
+        - type: object
+          required: [status]
+          properties:
+            status: { enum: [DRAFT, FINALIZED] }
+            reason: { type: string, maxLength: 1000, description: Required when returning to DRAFT. }
+
+    GradeCorrectionInput:
+      allOf:
+        - $ref: "#/components/schemas/GradeSheetVersion"
+        - $ref: "#/components/schemas/ComponentScore"
+        - type: object
+          required: [reason]
+          properties:
+            reason: { type: string, minLength: 1, maxLength: 1000 }
+            appeal_id: { $ref: "#/components/schemas/PublicId" }
+
+    AppealWindow:
+      type: object
+      required: [term_id, opens_at, closes_at, status]
+      properties:
+        term_id: { $ref: "#/components/schemas/Id" }
+        opens_at: { type: string, format: date-time }
+        closes_at: { type: string, format: date-time }
+        status: { enum: [OPEN, CLOSED] }
+
+    GradeAppealInput:
+      type: object
+      required: [component, reason]
+      properties:
+        component: { type: string, minLength: 1 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+
+    GradeAppealReview:
+      type: object
+      required: [status, version, reason]
+      properties:
+        status: { enum: [UNDER_REVIEW, APPROVED, REJECTED] }
+        version: { type: integer, minimum: 1 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+
+    GradeAppealState:
+      type: object
+      required: [status, version]
+      properties:
+        status: { enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, COMPLETED] }
+        version: { type: integer, minimum: 1 }
+
+    GradeAppeal:
+      allOf:
+        - $ref: "#/components/schemas/GradeAppealState"
+        - $ref: "#/components/schemas/GradeAppealInput"
+        - type: object
+          required: [public_id, enrollment_id, submitted_at]
+          properties:
+            public_id: { $ref: "#/components/schemas/PublicId" }
+            enrollment_id: { $ref: "#/components/schemas/Id" }
+            submitted_at: { type: string, format: date-time }
 
     GradeRevision:
       type: object
@@ -1345,19 +2799,35 @@ components:
         note: { type: string, maxLength: 500, description: Send an empty string to clear the note. }
         status: { $ref: "#/components/schemas/PaymentStatus" }
 
-    # ------------------------------------------------------------- documents
+    # ------------------------------------------------------------- requests
 
-    DocumentType:
+    RequestType:
       type: string
-      enum: [enrollment_confirmation, transcript, other]
+      description: A code from `affairs.request_types`, the 14 request types of PA3 UI-07.
+      enum:
+        - ENROLLMENT_VERIFICATION
+        - MILITARY_POSTPONEMENT
+        - BANK_LOAN_CONFIRMATION
+        - VISA_SUPPORT_LETTER
+        - INTRODUCTION_LETTER
+        - ACHIEVEMENT_CONFIRMATION
+        - TRAINING_POINT_CONFIRMATION
+        - HEALTH_INSURANCE_CONFIRMATION
+        - OFFICIAL_TRANSCRIPT
+        - ENGLISH_CERTIFICATE
+        - IT_CERTIFICATE
+        - TUITION_EXTENSION
+        - EXAM_POSTPONEMENT
+        - OTHER
 
-    DocumentStatus:
+    RequestStatus:
       type: string
-      enum: [pending, approved, rejected]
+      description: A state of the request lifecycle SM-03.
+      enum: [SUBMITTED, UNDER_REVIEW, REQUIRES_INFORMATION, APPROVED, REJECTED, COMPLETED]
 
-    DocumentEvent:
+    RequestEvent:
       type: object
-      required: [id, actor, from_status, to_status, comment, created_at]
+      required: [id, actor, from_status, to_status, reason, created_at]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         actor:
@@ -1369,45 +2839,118 @@ components:
             role: { $ref: "#/components/schemas/Role" }
         from_status:
           oneOf:
-            - $ref: "#/components/schemas/DocumentStatus"
+            - $ref: "#/components/schemas/RequestStatus"
             - type: "null"
           description: Null for the submission event.
-        to_status: { $ref: "#/components/schemas/DocumentStatus" }
-        comment: { type: [string, "null"] }
+        to_status: { $ref: "#/components/schemas/RequestStatus" }
+        reason: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
 
-    DocumentRequest:
+    RequestRevision:
       type: object
-      required: [id, student, request_type, purpose, status, submitted_at, decided_at, decision_comment]
+      required: [revision_number, purpose, submitted_at]
+      properties:
+        revision_number: { type: integer, minimum: 1 }
+        purpose: { type: string }
+        submitted_at: { type: string, format: date-time }
+        fields: { $ref: "#/components/schemas/RequestFields" }
+        attachments:
+          type: array
+          items: { $ref: "#/components/schemas/RequestAttachment" }
+
+    TrackingCode:
+      type: string
+      pattern: "^P67-[A-F0-9]{26}$"
+
+    RequestFields:
+      type: object
+      description: Text keyed by the request template. issue_date and expiry_date use YYYY-MM-DD.
+      maxProperties: 25
+      additionalProperties: { type: string, minLength: 1, maxLength: 1000 }
+
+    RequestAttachment:
+      type: object
+      required: [public_id, original_name, mime_type, size_bytes, uploaded_at]
+      properties:
+        public_id: { $ref: "#/components/schemas/PublicId" }
+        original_name: { type: string }
+        mime_type: { enum: [application/pdf, image/jpeg, image/png] }
+        size_bytes: { type: integer, minimum: 1, maximum: 5242880 }
+        uploaded_at: { type: string, format: date-time }
+
+    RequestAttachmentInput:
+      type: object
+      additionalProperties: false
+      required: [original_name, mime_type, content_base64]
+      properties:
+        original_name: { type: string, minLength: 1, maxLength: 255 }
+        mime_type: { enum: [application/pdf, image/jpeg, image/png] }
+        content_base64: { type: string, contentEncoding: base64, description: Up to 5 MiB per file and 15 MiB across files. }
+
+    StudentRequest:
+      type: object
+      required: [id, student, request_type_code, purpose, status, version, submitted_at, updated_at, staff_reason]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         student: { $ref: "#/components/schemas/StudentRef" }
-        request_type: { $ref: "#/components/schemas/DocumentType" }
-        purpose: { type: string }
-        status: { $ref: "#/components/schemas/DocumentStatus" }
+        request_type_code: { $ref: "#/components/schemas/RequestType" }
+        purpose: { type: string, description: The latest revision's purpose. }
+        public_id: { $ref: "#/components/schemas/PublicId" }
+        tracking_code: { $ref: "#/components/schemas/TrackingCode" }
+        status: { $ref: "#/components/schemas/RequestStatus" }
+        version: { type: integer, minimum: 1, description: Counts the request's status changes. }
         submitted_at: { type: string, format: date-time }
-        decided_at: { type: [string, "null"], format: date-time }
-        decision_comment: { type: [string, "null"] }
+        updated_at: { type: string, format: date-time, description: Time of the latest status change. }
+        staff_reason: { type: [string, "null"], description: The latest reason or question from staff. }
         history:
           type: array
           description: Present only when a single request is returned, oldest first.
-          items: { $ref: "#/components/schemas/DocumentEvent" }
+          items: { $ref: "#/components/schemas/RequestEvent" }
+        revisions:
+          type: array
+          description: Present only when a single request is returned, oldest first.
+          items: { $ref: "#/components/schemas/RequestRevision" }
 
-    DocumentRequestInput:
+    RequestInput:
       type: object
       additionalProperties: false
-      required: [request_type, purpose]
+      required: [request_type_code, purpose]
       properties:
-        request_type: { $ref: "#/components/schemas/DocumentType" }
+        request_type_code: { $ref: "#/components/schemas/RequestType" }
         purpose: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
+        idempotency_key: { type: string, minLength: 1, maxLength: 100 }
+        fields: { $ref: "#/components/schemas/RequestFields" }
+        attachments: { type: array, items: { $ref: "#/components/schemas/RequestAttachmentInput" } }
 
-    DocumentDecision:
+    RequestRevisionInput:
       type: object
       additionalProperties: false
-      required: [status, comment]
+      required: [purpose, version]
       properties:
-        status: { type: string, enum: [approved, rejected] }
-        comment: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
+        purpose: { type: string, minLength: 1, maxLength: 1000, description: Trimmed before saving. }
+        version: { type: integer, minimum: 1, description: The version the student read. }
+        fields: { $ref: "#/components/schemas/RequestFields" }
+        attachments: { type: array, items: { $ref: "#/components/schemas/RequestAttachmentInput" } }
+
+    RequestReview:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status: { $ref: "#/components/schemas/RequestStatus" }
+        version: { type: integer, minimum: 1, description: The version the staff member reviewed. }
+        reason:
+          type: string
+          maxLength: 1000
+          description: Required for `REQUIRES_INFORMATION`, `APPROVED` and `REJECTED`. Trimmed before saving.
+
+    RequestConflict:
+      type: object
+      required: [error, status, version]
+      properties:
+        error: { type: string }
+        status: { $ref: "#/components/schemas/RequestStatus" }
+        version: { type: integer, minimum: 1 }
 
     # ---------------------------------------------------------- notification
 
@@ -1426,6 +2969,7 @@ components:
             - grades.grade.orphaned
             - affairs.document_request.submitted
             - affairs.document_request.decided
+            - affairs.document_request.status_changed
             - affairs.tuition.charge.added
             - affairs.tuition.payment.recorded
             - affairs.tuition.payment.updated
@@ -1435,3 +2979,4 @@ components:
           description: ID of the record the event is about (enrollment, grade, request, charge or payment).
         message: { type: string }
         occurred_at: { type: string, format: date-time }
+        read_at: { type: [string, "null"], format: date-time }

@@ -2,8 +2,6 @@ package academics
 
 import (
 	"errors"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/term"
@@ -15,6 +13,20 @@ const (
 	KindCourse           CourseKind = "course"
 	KindSpecializedTopic CourseKind = "specialized_topic"
 )
+
+// TeachingRole is a lecturer's assignment on a section (PA3
+// academic.section_lecturers).
+type TeachingRole string
+
+const (
+	TeachingPrimary    TeachingRole = "PRIMARY"
+	TeachingCoLecturer TeachingRole = "CO_LECTURER"
+	TeachingAssistant  TeachingRole = "TA"
+)
+
+func (r TeachingRole) valid() bool {
+	return r == TeachingPrimary || r == TeachingCoLecturer || r == TeachingAssistant
+}
 
 const (
 	StatusEnrolled  = "enrolled"
@@ -33,23 +45,13 @@ var (
 	ErrGradingClosed       = errors.New("grading for this term has closed; grades are final")
 	ErrAlreadyCancelled    = errors.New("enrollment is already cancelled")
 	ErrAlreadyGraded       = errors.New("cannot cancel an enrollment that has a grade")
-	ErrNotAssigned         = errors.New("you are not the lecturer of this section")
+	ErrNotAssigned         = errors.New("you do not teach this section")
 )
 
-// ScheduleConflictError lists the existing meetings that clash with the
-// section a student tried to register for.
-type ScheduleConflictError struct {
-	Conflicts []Conflict
-}
-
-func (e *ScheduleConflictError) Error() string {
-	parts := make([]string, len(e.Conflicts))
-	for i, c := range e.Conflicts {
-		parts[i] = fmt.Sprintf("%s section %s (%s %s-%s)",
-			c.CourseCode, c.SectionCode, weekdayNames[c.Weekday], c.StartsAt, c.EndsAt)
-	}
-	return "timetable conflict with " + strings.Join(parts, ", ")
-}
+// WarningConflictDetected flags a registration whose schedules overlap the
+// student's timetable. Overlaps are advisory and never block registration
+// (BR-03, ADR-004).
+const WarningConflictDetected = "CONFLICT_DETECTED"
 
 // GradeInputError reports a grade entry that cannot be saved.
 type GradeInputError struct {
@@ -57,6 +59,13 @@ type GradeInputError struct {
 }
 
 func (e *GradeInputError) Error() string { return e.Message }
+
+// AssignmentError reports a teaching assignment that cannot be saved.
+type AssignmentError struct {
+	Message string
+}
+
+func (e *AssignmentError) Error() string { return e.Message }
 
 var weekdayNames = map[int16]string{1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}
 
@@ -81,27 +90,51 @@ type Lecturer struct {
 	FullName string `json:"full_name"`
 }
 
-// Meeting is one weekly class slot. Times are "HH:MM" in campus local time.
-type Meeting struct {
-	ID       int64   `json:"id,string"`
-	Weekday  int16   `json:"weekday"`
-	StartsAt string  `json:"starts_at"`
-	EndsAt   string  `json:"ends_at"`
-	Room     *string `json:"room"`
+// Schedule is one weekly session of a section (PA3 section_schedules): a day
+// from 2 (Monday) to 8 (Sunday) and a range of the twelve daily periods.
+type Schedule struct {
+	ID          int64       `json:"id,string"`
+	SessionType SessionType `json:"session_type"`
+	DayOfWeek   int16       `json:"day_of_week"`
+	StartPeriod int16       `json:"start_period"`
+	EndPeriod   int16       `json:"end_period"`
+	Classroom   Classroom   `json:"classroom"`
+}
+
+// SessionType tells a theory lecture from a practice (lab) session.
+type SessionType string
+
+const (
+	SessionTheory   SessionType = "THEORY"
+	SessionPractice SessionType = "PRACTICE"
+)
+
+// Classroom is the room of a schedule (PA3 classrooms).
+type Classroom struct {
+	ID       int64  `json:"id,string"`
+	RoomCode string `json:"room_code"`
+	Building string `json:"building"`
+	Campus   string `json:"campus"`
 }
 
 type Section struct {
-	ID             int64     `json:"id,string"`
-	Term           Term      `json:"term"`
-	Course         Course    `json:"course"`
-	SectionCode    string    `json:"section_code"`
-	Lecturer       Lecturer  `json:"lecturer"`
-	Capacity       int32     `json:"capacity"`
-	EnrolledCount  int32     `json:"enrolled_count"`
-	SeatsAvailable int32     `json:"seats_available"`
-	Meetings       []Meeting `json:"meetings"`
+	ID                     int64      `json:"id,string"`
+	PublicID               *string    `json:"public_id,omitempty"`
+	Term                   Term       `json:"term"`
+	Course                 Course     `json:"course"`
+	SectionCode            string     `json:"section_code"`
+	Lecturer               Lecturer   `json:"lecturer"`
+	Capacity               int32      `json:"capacity"`
+	EnrolledCount          int32      `json:"enrolled_count"`
+	SeatsAvailable         int32      `json:"seats_available"`
+	Schedules              []Schedule `json:"schedules"`
+	ProgramTrack           string     `json:"program_track"`
+	CrossEnrollmentAllowed bool       `json:"is_cross_enrollment_allowed"`
+	HasLab                 bool       `json:"has_lab"`
 	// EnrollmentID is set when the current student has an active enrollment.
 	EnrollmentID *int64 `json:"enrollment_id,string,omitempty"`
+	// TeachingRole is set in a lecturer's own section list.
+	TeachingRole *TeachingRole `json:"teaching_role,omitempty"`
 }
 
 type SectionFilter struct {
@@ -111,22 +144,24 @@ type SectionFilter struct {
 }
 
 type Enrollment struct {
-	ID           int64      `json:"id,string"`
-	Status       string     `json:"status"`
-	RegisteredAt time.Time  `json:"registered_at"`
-	CancelledAt  *time.Time `json:"cancelled_at"`
-	SectionID    int64      `json:"section_id,string"`
-	SectionCode  string     `json:"section_code"`
-	Term         Term       `json:"term"`
-	Course       Course     `json:"course"`
-	LecturerName string     `json:"lecturer_name"`
-	Graded       bool       `json:"graded"`
+	ID              int64      `json:"id,string"`
+	PublicID        *string    `json:"public_id,omitempty"`
+	Status          string     `json:"status"`
+	RegisteredAt    time.Time  `json:"registered_at"`
+	CancelledAt     *time.Time `json:"cancelled_at"`
+	SectionID       int64      `json:"section_id,string"`
+	SectionPublicID *string    `json:"section_public_id,omitempty"`
+	SectionCode     string     `json:"section_code"`
+	Term            Term       `json:"term"`
+	Course          Course     `json:"course"`
+	LecturerName    string     `json:"lecturer_name"`
+	Graded          bool       `json:"graded"`
 }
 
-// TimetableEntry is a meeting of one of the student's active enrollments.
+// TimetableEntry is a schedule of one of the student's active enrollments.
 // ConflictsWith holds the IDs of other entries that overlap it.
 type TimetableEntry struct {
-	Meeting
+	Schedule
 	EnrollmentID  int64    `json:"enrollment_id,string"`
 	SectionID     int64    `json:"section_id,string"`
 	SectionCode   string   `json:"section_code"`
@@ -151,14 +186,14 @@ type ExamEntry struct {
 	ConflictsWith []string  `json:"conflicts_with"`
 }
 
-// Conflict describes an existing meeting that blocks a registration.
+// Conflict describes an existing schedule that overlaps a registration.
 type Conflict struct {
-	CourseCode  string  `json:"course_code"`
-	SectionCode string  `json:"section_code"`
-	Weekday     int16   `json:"weekday"`
-	StartsAt    string  `json:"starts_at"`
-	EndsAt      string  `json:"ends_at"`
-	Room        *string `json:"room"`
+	CourseCode  string `json:"course_code"`
+	SectionCode string `json:"section_code"`
+	DayOfWeek   int16  `json:"day_of_week"`
+	StartPeriod int16  `json:"start_period"`
+	EndPeriod   int16  `json:"end_period"`
+	RoomCode    string `json:"room_code"`
 }
 
 // CourseResult is one active enrollment with its grade, if any.
@@ -187,13 +222,15 @@ type Results struct {
 
 // RosterEntry is a student actively enrolled in a lecturer's section.
 type RosterEntry struct {
-	EnrollmentID    int64      `json:"enrollment_id,string"`
-	StudentID       int64      `json:"student_id,string"`
-	InstitutionalID *string    `json:"institutional_id"`
-	FullName        string     `json:"full_name"`
-	Email           string     `json:"email"`
-	Score           *float64   `json:"score"`
-	GradedAt        *time.Time `json:"graded_at"`
+	EnrollmentID       int64      `json:"enrollment_id,string"`
+	EnrollmentPublicID *string    `json:"enrollment_public_id,omitempty"`
+	StudentID          int64      `json:"student_id,string"`
+	StudentPublicID    *string    `json:"student_public_id,omitempty"`
+	InstitutionalID    *string    `json:"institutional_id"`
+	FullName           string     `json:"full_name"`
+	Email              string     `json:"email"`
+	Score              *float64   `json:"score"`
+	GradedAt           *time.Time `json:"graded_at"`
 }
 
 type GradeInput struct {
@@ -210,4 +247,17 @@ type GradeRevision struct {
 	Score        float64   `json:"score"`
 	GradedBy     Lecturer  `json:"graded_by"`
 	CreatedAt    time.Time `json:"created_at"`
+}
+
+// SectionLecturer is one teaching assignment on a section.
+type SectionLecturer struct {
+	Lecturer
+	Role       TeachingRole `json:"role"`
+	AssignedAt time.Time    `json:"assigned_at"`
+}
+
+// LecturerAssignment is one entry of a section's requested teaching staff.
+type LecturerAssignment struct {
+	LecturerID int64        `json:"lecturer_id,string"`
+	Role       TeachingRole `json:"role"`
 }

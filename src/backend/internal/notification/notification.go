@@ -3,11 +3,13 @@ package notification
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -17,11 +19,12 @@ import (
 )
 
 type Item struct {
-	EventID    string    `json:"event_id"`
-	Kind       string    `json:"kind"`
-	SubjectID  string    `json:"subject_id"`
-	Message    string    `json:"message"`
-	OccurredAt time.Time `json:"occurred_at"`
+	EventID    string     `json:"event_id"`
+	Kind       string     `json:"kind"`
+	SubjectID  string     `json:"subject_id"`
+	Message    string     `json:"message"`
+	OccurredAt time.Time  `json:"occurred_at"`
+	ReadAt     *time.Time `json:"read_at"`
 }
 
 func Handler(pool *pgxpool.Pool) http.HandlerFunc {
@@ -29,7 +32,7 @@ func Handler(pool *pgxpool.Pool) http.HandlerFunc {
 		user, _ := auth.UserFromContext(r.Context())
 		ctx := r.Context()
 		rows, err := pool.Query(ctx, `
-			SELECT event_id::text, kind, subject_id, message, occurred_at
+			SELECT event_id::text, kind, subject_id, message, occurred_at, read_at
 			FROM notifications WHERE recipient_id = $1
 			ORDER BY occurred_at DESC, event_id DESC LIMIT 50`, user.ID)
 		if err != nil {
@@ -50,24 +53,52 @@ func Handler(pool *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
+func MarkRead(pool *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := uuid.Parse(r.PathValue("id"))
+		if err != nil {
+			httpx.BadRequest(w, "invalid notification id")
+			return
+		}
+		user, _ := auth.UserFromContext(r.Context())
+		var item Item
+		err = pool.QueryRow(r.Context(), `
+			UPDATE notifications SET read_at = coalesce(read_at, now())
+			WHERE event_id = $1::text::uuid AND recipient_id = $2
+			RETURNING event_id::text, kind, subject_id, message, occurred_at, read_at`, id.String(), user.ID).
+			Scan(&item.EventID, &item.Kind, &item.SubjectID, &item.Message, &item.OccurredAt, &item.ReadAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusNotFound, "notification not found")
+			return
+		}
+		if err != nil {
+			slog.ErrorContext(r.Context(), "mark notification read", "error", err)
+			httpx.InternalError(w)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, item)
+	}
+}
+
 type template struct {
 	message string
 	staff   bool
 }
 
 var templates = map[string]template{
-	"registration.enrollment.created":    {"You registered for a section.", false},
-	"registration.enrollment.cancelled":  {"You cancelled a section registration.", false},
-	"academic.grade.recorded":            {"A lecturer recorded or updated a grade.", false}, // before the grades split
-	"academic.grade.orphaned":            {"A grade needs review after an enrollment was cancelled.", true},
-	"grades.grade.recorded":              {"A lecturer recorded or updated a grade.", false},
-	"grades.grade.orphaned":              {"A grade needs review after an enrollment was cancelled.", true},
-	"affairs.document_request.submitted": {"A document request is ready for review.", true},
-	"affairs.document_request.decided":   {"Staff reviewed your document request.", false},
-	"affairs.tuition.charge.added":       {"Staff added a tuition charge.", false},
-	"affairs.tuition.payment.recorded":   {"Staff recorded a simulated tuition payment.", false},
-	"affairs.tuition.payment.updated":    {"Staff updated a simulated tuition payment.", false},
-	"affairs.tuition.payment.voided":     {"Staff voided a simulated tuition payment.", false},
+	"registration.enrollment.created":         {"You registered for a section.", false},
+	"registration.enrollment.cancelled":       {"You cancelled a section registration.", false},
+	"academic.grade.recorded":                 {"A lecturer recorded or updated a grade.", false}, // before the grades split
+	"academic.grade.orphaned":                 {"A grade needs review after an enrollment was cancelled.", true},
+	"grades.grade.recorded":                   {"A lecturer recorded or updated a grade.", false},
+	"grades.grade.orphaned":                   {"A grade needs review after an enrollment was cancelled.", true},
+	"affairs.document_request.submitted":      {"A student request is ready for review.", true},
+	"affairs.document_request.decided":        {"Staff reviewed your request.", false}, // before the PA3 workflow
+	"affairs.document_request.status_changed": {"Your request has a new status.", false},
+	"affairs.tuition.charge.added":            {"Staff added a tuition charge.", false},
+	"affairs.tuition.payment.recorded":        {"Staff recorded a simulated tuition payment.", false},
+	"affairs.tuition.payment.updated":         {"Staff updated a simulated tuition payment.", false},
+	"affairs.tuition.payment.voided":          {"Staff voided a simulated tuition payment.", false},
 }
 
 func Project(ctx context.Context, tx pgx.Tx, event events.Event) error {
@@ -81,7 +112,7 @@ func Project(ctx context.Context, tx pgx.Tx, event events.Event) error {
 	if template.staff {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO notifications (event_id, recipient_id, kind, subject_id, message, occurred_at)
-			SELECT $1, id, $2, $3, $4, $5 FROM users WHERE role = 'staff' AND is_active
+			SELECT $1, id, $2, $3, $4, $5 FROM users WHERE role = 'AFFAIRS_STAFF' AND is_active
 			ON CONFLICT DO NOTHING`, event.ID.String(), event.Type, event.Aggregate.ID, template.message, event.OccurredAt)
 		return err
 	}

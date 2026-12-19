@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,7 +10,9 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/academics"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/app"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/config"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
@@ -52,10 +55,6 @@ func run(ctx context.Context, kind, defaultPort string) error {
 	if cfg.RedisURL == "" {
 		return errors.New("REDIS_URL is required for split services")
 	}
-	keys, err := authn.ParseVerificationKeys(os.Getenv("IDENTITY_PUBLIC_KEYS"))
-	if err != nil {
-		return err
-	}
 	pool, err := OpenDB(ctx, cfg.DatabaseURL, kind)
 	if err != nil {
 		return err
@@ -75,9 +74,43 @@ func run(ctx context.Context, kind, defaultPort string) error {
 		}
 		defer client.Close()
 		limiter := redisx.LoginLimiter{Client: client, Prefix: cfg.RedisKeyPrefix}
-		handler = app.NewIdentityHandler(pool, cfg.TrustedProxyCIDRs, keys, limiter, checks...)
+		signer, err := authn.ParseSigningKey(os.Getenv("JWT_SIGNING_KEY"))
+		if err != nil {
+			return err
+		}
+		// Older public keys keep tokens valid while the signing key rotates.
+		var older []*rsa.PublicKey
+		if raw := os.Getenv("JWT_PUBLIC_KEYS"); raw != "" {
+			verifier, err := authn.ParseVerificationKeys(raw)
+			if err != nil {
+				return err
+			}
+			older = verifier.Keys()
+		}
+		handler, err = app.NewIdentityHandler(pool, cfg.TrustedProxyCIDRs, signer, older, limiter, checks...)
+		if err != nil {
+			return err
+		}
 	} else {
-		handler = app.NewDomainHandler(kind, pool, keys, checks...)
+		verifier, err := authn.ParseVerificationKeys(os.Getenv("JWT_PUBLIC_KEYS"))
+		if err != nil {
+			return err
+		}
+		var registration *academics.Service
+		if kind == routing.Registration {
+			client, err := redisx.Open(cfg.RedisURL)
+			if err != nil {
+				return err
+			}
+			defer client.Close()
+			if registration, err = openRegistration(ctx, pool, client, cfg.RedisKeyPrefix); err != nil {
+				return err
+			}
+			host, _ := os.Hostname()
+			writer := fmt.Sprintf("%s-%s-%d", kind, host, os.Getpid())
+			defer runWorker(ctx, func(ctx context.Context) { registration.RunSeatWriter(ctx, writer) })()
+		}
+		handler = app.NewDomainHandler(kind, pool, verifier, registration, checks...)
 	}
 
 	workerCtx, stop := context.WithCancel(ctx)
@@ -124,5 +157,35 @@ func queueReady(pool *pgxpool.Pool) func(context.Context) error {
 			return errors.New("event outbox is behind")
 		}
 		return nil
+	}
+}
+
+// openRegistration gives the registration service its Redis seat engine
+// (ADR-007) and loads the seats of open sections before it takes requests
+// (reconcile_seats).
+func openRegistration(ctx context.Context, pool *pgxpool.Pool, client *redis.Client, prefix string) (*academics.Service, error) {
+	seats := academics.NewRedisSeats(client, prefix)
+	if err := seats.Init(ctx); err != nil {
+		return nil, fmt.Errorf("create seat command stream: %w", err)
+	}
+	registration := academics.NewService(academics.NewRegistrationStore(pool)).WithSeats(seats)
+	if err := registration.LoadSeats(ctx); err != nil {
+		return nil, fmt.Errorf("load seats: %w", err)
+	}
+	return registration, nil
+}
+
+// runWorker runs fn until the returned stop function is called, which
+// waits for fn to return.
+func runWorker(ctx context.Context, fn func(context.Context)) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
 	}
 }

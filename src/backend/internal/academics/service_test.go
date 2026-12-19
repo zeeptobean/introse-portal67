@@ -34,15 +34,33 @@ func TestCheckRegistrationWindow(t *testing.T) {
 }
 
 func TestValidateScore(t *testing.T) {
-	for _, valid := range []float64{0, 0.01, 5.5, 8.25, 9.99, 10, 10.0} {
+	for _, valid := range []float64{0, 0.1, 5.5, 8.2, 9.9, 10, 10.0} {
 		if err := validateScore(valid); err != nil {
 			t.Errorf("validateScore(%v) = %v, want nil", valid, err)
 		}
 	}
-	for _, invalid := range []float64{-0.01, -1, 10.01, 11, math.NaN(), math.Inf(1), math.Inf(-1), 8.125, 7.999, 0.001} {
+	for _, invalid := range []float64{-0.1, -1, 10.1, 11, math.NaN(), math.Inf(1), math.Inf(-1), 8.25, 8.2_0000001, 8.125, 7.99, 0.01} {
 		if err := validateScore(invalid); err == nil {
 			t.Errorf("validateScore(%v) = nil, want error", invalid)
 		}
+	}
+}
+
+func TestCumulativeGPAUsesHighestRetake(t *testing.T) {
+	first, second := Term{Term: term.Term{ID: 1}}, Term{Term: term.Term{ID: 2}}
+	retake := Course{ID: 1, Credits: 3}
+	other := Course{ID: 2, Credits: 1}
+	out := summarizeResults([]CourseResult{
+		{Course: retake, Term: first, Score: new(9.0), GradePoints: new(4.0)},
+		{Course: retake, Term: second, Score: new(6.5), GradePoints: new(3.0)},
+		{Course: other, Term: second, Score: new(5.0), GradePoints: new(2.0)},
+		{Course: Course{ID: 3, Credits: 2}, Term: second},
+	})
+	if out.GradedCredits != 4 || out.CumulativeGPA == nil || *out.CumulativeGPA != 3.5 {
+		t.Fatalf("cumulative retake result = %+v", out)
+	}
+	if len(out.Terms) != 2 || *out.Terms[0].GPA != 4.0 || *out.Terms[1].GPA != 2.75 {
+		t.Fatalf("semester GPAs must retain the two attempts: %+v", out.Terms)
 	}
 }
 
@@ -75,19 +93,22 @@ func TestGPA(t *testing.T) {
 	}
 }
 
-func TestMeetingsOverlapAndISOWeekday(t *testing.T) {
+func TestSchedulesOverlapAndDayOfWeek(t *testing.T) {
 	fallTerm := Term{Term: term.Term{StartsOn: "2026-09-07", EndsOn: "2027-01-17"}}
 	springTerm := Term{Term: term.Term{StartsOn: "2026-02-02", EndsOn: "2026-06-28"}}
-	// 2026-09-07 is Monday (weekday 1) through 2026-09-08 Tuesday (weekday 2).
+	// 2026-09-07 is Monday (day 2) through 2026-09-08 Tuesday (day 3).
 	twoDayOverlap := Term{Term: term.Term{StartsOn: "2026-09-07", EndsOn: "2026-09-08"}}
-	// 2026-09-13 is Sunday (isoWeekday 7).
+	// 2026-09-13 is Sunday (day 8).
 	sundayOverlap := Term{Term: term.Term{StartsOn: "2026-09-13", EndsOn: "2026-09-14"}}
 
-	if got := isoWeekday(time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)); got != 7 {
-		t.Fatalf("isoWeekday(Sunday) = %d, want 7", got)
+	if got := dayOfWeek(time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)); got != 8 {
+		t.Fatalf("dayOfWeek(Sunday) = %d, want 8", got)
 	}
-	if got := isoWeekday(time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC)); got != 1 {
-		t.Fatalf("isoWeekday(Monday) = %d, want 1", got)
+	if got := dayOfWeek(time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC)); got != 2 {
+		t.Fatalf("dayOfWeek(Monday) = %d, want 2", got)
+	}
+	at := func(day, start, end int16, term Term) TimetableEntry {
+		return TimetableEntry{Schedule: Schedule{DayOfWeek: day, StartPeriod: start, EndPeriod: end}, Term: term}
 	}
 
 	tests := []struct {
@@ -95,54 +116,20 @@ func TestMeetingsOverlapAndISOWeekday(t *testing.T) {
 		a, b TimetableEntry
 		want bool
 	}{
-		{
-			name: "overlapping weekday, time, and term",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "09:00", EndsAt: "11:00"}, Term: fallTerm},
-			want: true,
-		},
-		{
-			name: "back-to-back does not overlap",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "09:30", EndsAt: "11:30"}, Term: fallTerm},
-			want: false,
-		},
-		{
-			name: "different weekday",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 2, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			want: false,
-		},
-		{
-			name: "disjoint terms",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "07:30", EndsAt: "09:30"}, Term: springTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "08:00", EndsAt: "10:00"}, Term: fallTerm},
-			want: false,
-		},
-		{
-			name: "short overlap without matching weekday",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 3, StartsAt: "07:30", EndsAt: "09:30"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 3, StartsAt: "08:00", EndsAt: "10:00"}, Term: twoDayOverlap},
-			want: false,
-		},
-		{
-			name: "sunday overlap",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 7, StartsAt: "08:00", EndsAt: "10:00"}, Term: fallTerm},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 7, StartsAt: "09:00", EndsAt: "11:00"}, Term: sundayOverlap},
-			want: true,
-		},
-		{
-			name: "malformed term date",
-			a:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "08:00", EndsAt: "10:00"}, Term: Term{Term: term.Term{StartsOn: "bad", EndsOn: "2027-01-17"}}},
-			b:    TimetableEntry{Meeting: Meeting{Weekday: 1, StartsAt: "08:00", EndsAt: "10:00"}, Term: fallTerm},
-			want: false,
-		},
+		{"shared period", at(2, 1, 2, fallTerm), at(2, 2, 3, fallTerm), true},
+		{"one range inside the other", at(2, 1, 5, fallTerm), at(2, 3, 3, fallTerm), true},
+		{"back-to-back periods do not overlap", at(2, 1, 2, fallTerm), at(2, 3, 4, fallTerm), false},
+		{"different day", at(2, 1, 2, fallTerm), at(3, 1, 2, fallTerm), false},
+		{"disjoint terms", at(2, 1, 2, springTerm), at(2, 1, 3, fallTerm), false},
+		{"short overlap without matching day", at(4, 1, 2, fallTerm), at(4, 2, 3, twoDayOverlap), false},
+		{"sunday overlap", at(8, 2, 3, fallTerm), at(8, 3, 4, sundayOverlap), true},
+		{"malformed term date", at(2, 2, 3, Term{Term: term.Term{StartsOn: "bad", EndsOn: "2027-01-17"}}), at(2, 2, 3, fallTerm), false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := meetingsOverlap(&tt.a, &tt.b); got != tt.want {
-				t.Fatalf("meetingsOverlap() = %v, want %v", got, tt.want)
+			if got := schedulesOverlap(&tt.a, &tt.b); got != tt.want {
+				t.Fatalf("schedulesOverlap() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -160,7 +147,7 @@ func TestSaveGradesValidation(t *testing.T) {
 		{"duplicate enrollment id", []GradeInput{{EnrollmentID: 10, Score: 8}, {EnrollmentID: 10, Score: 9}}, "duplicate enrollment"},
 		{"negative score", []GradeInput{{EnrollmentID: 10, Score: -0.5}}, "between 0 and 10"},
 		{"score above 10", []GradeInput{{EnrollmentID: 10, Score: 10.5}}, "between 0 and 10"},
-		{"too many decimals", []GradeInput{{EnrollmentID: 10, Score: 8.125}}, "two decimal places"},
+		{"too many decimals", []GradeInput{{EnrollmentID: 10, Score: 8.25}}, "one decimal place"},
 	}
 
 	for _, tt := range tests {
@@ -175,14 +162,6 @@ func TestSaveGradesValidation(t *testing.T) {
 }
 
 func TestAcademicModelErrors(t *testing.T) {
-	conflict := &ScheduleConflictError{
-		Conflicts: []Conflict{
-			{CourseCode: "CSC13002", SectionCode: "01", Weekday: 1, StartsAt: "07:30", EndsAt: "11:30"},
-		},
-	}
-	if got := conflict.Error(); !strings.Contains(got, "CSC13002 section 01 (Mon 07:30-11:30)") {
-		t.Errorf("ScheduleConflictError.Error() = %q", got)
-	}
 	if got := (&GradeInputError{Message: "bad grade"}).Error(); got != "bad grade" {
 		t.Errorf("GradeInputError.Error() = %q, want %q", got, "bad grade")
 	}
@@ -198,50 +177,60 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 	}{
 		{
 			name: "ListSections invalid term_id",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/sections?term_id=abc", nil) },
+			req: func() *http.Request {
+				return httptest.NewRequest(http.MethodGet, "/api/registration/sections?term_id=abc", nil)
+			},
 			call: h.ListSections,
 		},
 		{
 			name: "ListSections invalid kind",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/sections?kind=seminar", nil) },
+			req: func() *http.Request {
+				return httptest.NewRequest(http.MethodGet, "/api/registration/sections?kind=seminar", nil)
+			},
 			call: h.ListSections,
 		},
 		{
 			name: "Register invalid JSON",
 			req: func() *http.Request {
-				return httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString("{bad"))
+				return httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString("{bad"))
 			},
 			call: h.Register,
 		},
 		{
 			name: "Register missing section_id",
 			req: func() *http.Request {
-				return httptest.NewRequest(http.MethodPost, "/api/registration/enrollments", bytes.NewBufferString(`{"section_id":"0"}`))
+				return httptest.NewRequest(http.MethodPost, "/api/registration/sections/register", bytes.NewBufferString(`{"section_id":"0"}`))
 			},
 			call: h.Register,
 		},
 		{
-			name: "Cancel invalid id",
+			name: "Drop invalid id",
 			req: func() *http.Request {
-				r := httptest.NewRequest(http.MethodDelete, "/api/registration/enrollments/bad", nil)
+				r := httptest.NewRequest(http.MethodDelete, "/api/registration/sections/bad", nil)
 				r.SetPathValue("id", "bad")
 				return r
 			},
-			call: h.Cancel,
+			call: h.Drop,
 		},
 		{
 			name: "Enrollments invalid term_id",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/me/enrollments?term_id=0", nil) },
+			req: func() *http.Request {
+				return httptest.NewRequest(http.MethodGet, "/api/registration/me/enrollments?term_id=0", nil)
+			},
 			call: h.Enrollments,
 		},
 		{
 			name: "Timetable invalid term_id",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/me/timetable?term_id=bad", nil) },
+			req: func() *http.Request {
+				return httptest.NewRequest(http.MethodGet, "/api/registration/me/timetable?term_id=bad", nil)
+			},
 			call: h.Timetable,
 		},
 		{
 			name: "Exams invalid term_id",
-			req:  func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/registration/me/exams?term_id=-1", nil) },
+			req: func() *http.Request {
+				return httptest.NewRequest(http.MethodGet, "/api/registration/me/exams?term_id=-1", nil)
+			},
 			call: h.Exams,
 		},
 		{
@@ -304,14 +293,20 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 			err  error
 			want int
 		}{
-			{&ScheduleConflictError{Conflicts: []Conflict{{CourseCode: "CSC13002", SectionCode: "01", Weekday: 1, StartsAt: "07:30", EndsAt: "11:30"}}}, http.StatusConflict},
 			{&GradeInputError{Message: "invalid"}, http.StatusBadRequest},
 			{ErrSectionNotFound, http.StatusNotFound},
 			{ErrEnrollmentNotFound, http.StatusNotFound},
 			{ErrNotStudent, http.StatusForbidden},
 			{ErrNotAssigned, http.StatusForbidden},
+			{ErrRegistrationNotOpen, http.StatusForbidden},
+			{ErrRegistrationClosed, http.StatusForbidden},
 			{ErrSectionFull, http.StatusConflict},
+			{ErrAlreadyEnrolled, http.StatusConflict},
+			{ErrCourseTaken, http.StatusConflict},
 			{ErrAlreadyGraded, http.StatusConflict},
+			{ErrOperationNotFound, http.StatusNotFound},
+			{ErrIdempotencyKey, http.StatusBadRequest},
+			{ErrSeatsUnavailable, http.StatusServiceUnavailable},
 			{errors.New("db down"), http.StatusInternalServerError},
 		} {
 			w := httptest.NewRecorder()
@@ -319,6 +314,9 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 			h.fail(w, r, "test", tc.err)
 			if w.Code != tc.want {
 				t.Errorf("fail(%v) status = %d, want %d", tc.err, w.Code, tc.want)
+			}
+			if code, ok := errorCode(tc.err); ok && !strings.Contains(w.Body.String(), `"code":"`+code+`"`) {
+				t.Errorf("fail(%v) body = %s, want code %s", tc.err, w.Body, code)
 			}
 		}
 	})

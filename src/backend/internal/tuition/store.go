@@ -30,7 +30,7 @@ func (s *Store) student(ctx context.Context, id int64) (Student, error) {
 	var st Student
 	err := s.db.QueryRow(ctx, `
 		SELECT id, institutional_id, full_name, email FROM users
-		WHERE id = $1 AND role = 'student'`, id).
+		WHERE id = $1 AND role = 'STUDENT'`, id).
 		Scan(&st.ID, &st.InstitutionalID, &st.FullName, &st.Email)
 	if err != nil {
 		return Student{}, fmt.Errorf("find student %d: %w", id, err)
@@ -48,7 +48,7 @@ func (s *Store) termExists(ctx context.Context, tx pgx.Tx, id int64) (bool, erro
 
 func (s *Store) isStudent(ctx context.Context, tx pgx.Tx, id int64) (bool, error) {
 	var exists bool
-	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'student')", id).Scan(&exists)
+	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'STUDENT')", id).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("check student %d: %w", id, err)
 	}
