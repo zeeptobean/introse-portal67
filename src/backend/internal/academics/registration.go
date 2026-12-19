@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -137,7 +138,7 @@ func (s *Service) reserve(ctx context.Context, c Claim) (Operation, error) {
 		case DuplicateEnrollment:
 			return Operation{}, ErrAlreadyEnrolled
 		case SeatsNotLoaded:
-			if err := s.loadSeats(ctx, c.SectionID); err != nil {
+			if err := s.loadMissingSeats(ctx, c.SectionID); err != nil {
 				slog.ErrorContext(ctx, "load seats", "section_id", c.SectionID, "error", err)
 				return Operation{}, ErrSeatsUnavailable
 			}
@@ -146,6 +147,22 @@ func (s *Service) reserve(ctx context.Context, c Claim) (Operation, error) {
 		}
 	}
 	return Operation{}, ErrSeatsUnavailable
+}
+
+// Concurrent first requests for one section need only one locked snapshot.
+// A caller may leave without cancelling the load for the other waiters.
+func (s *Service) loadMissingSeats(ctx context.Context, sectionID int64) error {
+	result := s.seatLoads.DoChan(strconv.FormatInt(sectionID, 10), func() (any, error) {
+		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		return nil, s.loadSeats(loadCtx, sectionID)
+	})
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case loaded := <-result:
+		return loaded.Err
+	}
 }
 
 func (s *Service) loadSeats(ctx context.Context, sectionID int64) error {

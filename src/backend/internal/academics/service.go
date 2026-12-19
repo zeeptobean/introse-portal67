@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/sync/singleflight"
 )
 
 // Service owns business rules and transaction boundaries for course registration, scheduling, and academic results.
@@ -17,8 +18,9 @@ type Service struct {
 	store *Store
 	// seats is the seat engine of the registration service. Without one,
 	// registrations commit synchronously.
-	seats SeatEngine
-	now   func() time.Time
+	seats     SeatEngine
+	seatLoads singleflight.Group
+	now       func() time.Time
 }
 
 func NewService(store *Store) *Service {

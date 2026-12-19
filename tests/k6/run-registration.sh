@@ -53,7 +53,10 @@ SQL
       redis CONFIG SET slowlog-max-len "$previous_length" >/dev/null
     }
     trap restore_slowlog EXIT
-    redis CONFIG SET slowlog-max-len 20000 >/dev/null
+    # Redis also logs commands within scripts. Preserve early reservations
+    # while 100 workers poll and the consumer rebuilds each holder set.
+    capture_length=65536
+    redis CONFIG SET slowlog-max-len "$capture_length" >/dev/null
     redis CONFIG SET slowlog-log-slower-than 0 >/dev/null
     redis SLOWLOG RESET >/dev/null
   fi
@@ -62,7 +65,7 @@ SQL
     --summary-export "$results/registration-$mode.json" tests/k6/registration-race.js
 
   if [[ "$mode" == writes ]]; then
-    redis --json SLOWLOG GET 20000 > "$slowlog"
+    redis --json SLOWLOG GET "$capture_length" > "$slowlog"
     python3 - "$results" "$slowlog" <<'PY'
 import hashlib
 import json

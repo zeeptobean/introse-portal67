@@ -45,13 +45,19 @@ func redisSeatsForTest(t *testing.T, ctx context.Context) (*RedisSeats, *redis.C
 // 202-style pending operations, write-behind persistence, compensation of
 // a refused claim, and release after a drop commits (BR-08).
 func TestRedisSeatEngine(t *testing.T) {
+	t.Run("preloaded", func(t *testing.T) { testRedisSeatEngine(t, true) })
+	t.Run("cold", func(t *testing.T) { testRedisSeatEngine(t, false) })
+}
+func testRedisSeatEngine(t *testing.T, preload bool) {
 	ctx, pool := registrationTestDB(t)
 	seats, client, prefix := redisSeatsForTest(t, ctx)
 	const students = 50
 	sectionID, studentIDs := seedRegistrationSection(t, ctx, pool, students)
 	svc := NewService(NewStore(pool)).WithSeats(seats)
-	if err := svc.LoadSeats(ctx); err != nil {
-		t.Fatal(err)
+	if preload {
+		if err := svc.LoadSeats(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 	taken := func() int {
 		t.Helper()

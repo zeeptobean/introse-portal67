@@ -44,9 +44,10 @@ rules and returns any advisory timetable overlap. Preview never claims a seat.
   remains in the consumer group's pending list. Investigate the message and
   restore its claim from Redis persistence before replay. A known durable
   receipt allows the worker to reconcile and acknowledge a replay.
-- Redis persists its stream and pending claims with AOF. The Compose
-  configuration flushes every second. Whole-volume loss or abrupt loss
-  before that flush can lose accepted claims that have no PostgreSQL receipt.
+- Redis persists the command stream and pending claims with AOF. Compose
+  uses `appendfsync always` so successful reservations are flushed before
+  Redis replies. Use the same setting with external Redis deployments.
+  A missing Redis volume can still lose claims awaiting a PostgreSQL receipt.
   After a database point-in-time restore, restore its matching Redis state
   or rebuild from the recovered database after resolving pending commands.
 
