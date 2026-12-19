@@ -550,8 +550,11 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 
 	sec2Str := strconv.FormatInt(sec2ID, 10)
 	r = httptest.NewRequest(http.MethodDelete, "/api/registration/sections/"+sec2Str, nil)
-	r.Header.Set("Idempotency-Key", "drop-"+sec2Str)
 	r.SetPathValue("id", sec2Str)
+	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusBadRequest {
+		t.Fatalf("drop without key returned %d", w.Code)
+	}
+	r.Header.Set("Idempotency-Key", "drop-"+sec2Str)
 	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusOK {
 		t.Fatalf("Drop ungraded status = %d, want 200", w.Code)
 	}

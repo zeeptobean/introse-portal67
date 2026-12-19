@@ -822,7 +822,8 @@ paths:
         "403":
           description: |
             `permission denied` (not a student), `only active students can register` (code
-            `NOT_ELIGIBLE`), or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
+            `NOT_ELIGIBLE`), outside the registration window (`REGISTRATION_WINDOW_CLOSED`, TC-12),
+            or outside the allowed audience (`COHORT_RESTRICTED`, `TRACK_RESTRICTED`, `PETITION_REQUIRED`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CodedError" }
@@ -913,7 +914,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CodedError" }
         "409":
-          description: "The enrollment has a grade or was already dropped (code `ALREADY_DROPPED`)."
+          description: "The enrollment has a grade, was already dropped (`ALREADY_DROPPED`), or the key belongs to a different section (`IDEMPOTENCY_KEY_REUSED`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CodedError" }

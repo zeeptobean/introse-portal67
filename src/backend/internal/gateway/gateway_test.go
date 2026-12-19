@@ -210,6 +210,16 @@ func TestGatewayCORS(t *testing.T) {
 		t.Fatalf("Allow-Credentials = %q, want true", got)
 	}
 
+	drop := httptest.NewRequest(http.MethodOptions, "/api/registration/sections/9", nil)
+	drop.Header.Set("Origin", "http://localhost:5173")
+	drop.Header.Set("Access-Control-Request-Method", "DELETE")
+	drop.Header.Set("Access-Control-Request-Headers", "authorization,idempotency-key")
+	preflight := httptest.NewRecorder()
+	gw.ServeHTTP(preflight, drop)
+	if preflight.Code != http.StatusNoContent || !strings.Contains(preflight.Header().Get("Access-Control-Allow-Headers"), "Idempotency-Key") {
+		t.Fatalf("drop preflight: %d %v", preflight.Code, preflight.Header())
+	}
+
 	// Allowed origin actual POST
 	postReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
 	postReq.Header.Set("Origin", "http://localhost:5173")

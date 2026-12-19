@@ -148,6 +148,10 @@ func (h *Handler) Drop(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := auth.UserFromContext(r.Context())
 	e, err := h.service.DropWithKey(r.Context(), u.ID, id, r.Header.Get("Idempotency-Key"))
+	if errors.Is(err, ErrIdempotencyKey) {
+		httpx.BadRequest(w, "Idempotency-Key header is required and must be at most 100 characters")
+		return
+	}
 	if err != nil {
 		h.fail(w, r, "drop section", err)
 		return
