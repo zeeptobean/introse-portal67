@@ -16,10 +16,16 @@
       return;
     }
     if (data) {
-      localStorage.setItem('access_token', data.access_token);
-      localStorage.setItem('access_token_expiry', new Date(Date.now() + data.expires_in * 1000).toISOString());
-      localStorage.setItem('refresh_token', data.refresh_token);
-      localStorage.setItem('refresh_token_expiry', new Date(Date.now() + data.refresh_expires_in * 1000).toISOString());
+      localStorage.setItem("access_token", data.access_token);
+      localStorage.setItem(
+        "access_token_expiry",
+        new Date(Date.now() + data.expires_in * 1000).toISOString(),
+      );
+      localStorage.setItem("refresh_token", data.refresh_token);
+      localStorage.setItem(
+        "refresh_token_expiry",
+        new Date(Date.now() + data.refresh_expires_in * 1000).toISOString(),
+      );
       await goto("/profile", { refreshAll: true });
     }
   }
@@ -41,14 +47,11 @@
         Your classes, grades and paperwork in one place.
       </h1>
       <p class="mt-6 text-lg text-slate-300">
-        For students, lecturers and academic staff of the Faculty of Information
-        Technology, HCMUS.
+        For students, lecturers and academic staff of the Faculty of Information Technology, HCMUS.
       </p>
     </div>
 
-    <p class="text-slate-400 text-xs">
-      Course project prototype with fictional records.
-    </p>
+    <p class="text-slate-400 text-xs">Course project prototype with fictional records.</p>
   </aside>
 
   <!-- Sign-in panel -->
@@ -57,10 +60,7 @@
       <h2 class="text-3xl font-bold text-slate-900 select-none">Sign in</h2>
 
       {#if errorString}
-        <div
-          class="mt-6 flex gap-3 rounded-lg border border-red-200 bg-red-50 p-4"
-          role="alert"
-        >
+        <div class="mt-6 flex gap-3 rounded-lg border border-red-200 bg-red-50 p-4" role="alert">
           <svg
             class="mt-0.5 h-5 w-5 shrink-0 text-red-600"
             viewBox="0 0 20 20"
@@ -92,7 +92,7 @@
             MSSV / MSCB
           </label>
           <input
-            type="text" 
+            type="text"
             bind:value={identifier}
             autocomplete="username"
             required
@@ -108,7 +108,7 @@
             Password
           </label>
           <input
-            type="password" 
+            type="password"
             bind:value={password}
             autocomplete="current-password"
             required

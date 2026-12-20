@@ -1,30 +1,30 @@
 <script lang="ts">
-  import type { components } from '#lib/api';
-  import type { PageProps } from './$types';
-  import WarningIcon from 'phosphor-svelte/lib/WarningIcon';
-  import { api } from '#lib/api/client';
+  import type { components } from "#lib/api";
+  import type { PageProps } from "./$types";
+  import WarningIcon from "phosphor-svelte/lib/WarningIcon";
+  import { api } from "#lib/api/client";
 
-  type TuitionSummary = components['schemas']['TuitionSummary'];
+  type TuitionSummary = components["schemas"]["TuitionSummary"];
 
   let { data }: PageProps = $props();
-  let studentRecordId = $state('');
+  let studentRecordId = $state("");
   let loadedStudentId = $state<number | null>(null);
   let tuition = $state<TuitionSummary | null>(null);
-  let selectedTermId = $state('');
-  let chargeDescription = $state('');
-  let chargeAmount = $state('');
-  let paymentAmount = $state('');
-  let paymentNote = $state('');
+  let selectedTermId = $state("");
+  let chargeDescription = $state("");
+  let chargeAmount = $state("");
+  let paymentAmount = $state("");
+  let paymentNote = $state("");
   let loadingStudent = $state(false);
   let savingCharge = $state(false);
   let savingPayment = $state(false);
-  let errorMessage = $state('');
-  let successMessage = $state('');
+  let errorMessage = $state("");
+  let successMessage = $state("");
 
   const terms = $derived(data.terms);
 
   $effect(() => {
-    if (selectedTermId === '' && data.terms[0]) {
+    if (selectedTermId === "" && data.terms[0]) {
       selectedTermId = data.terms[0].id;
     }
   });
@@ -36,15 +36,15 @@
   }
 
   function formatVnd(amount: number): string {
-    return `${amount.toLocaleString('en-US')} đ`;
+    return `${amount.toLocaleString("en-US")} đ`;
   }
 
   function apiErrorMessage(value: unknown, fallback: string): string {
     if (
-      typeof value === 'object' &&
+      typeof value === "object" &&
       value !== null &&
-      'error' in value &&
-      typeof value.error === 'string'
+      "error" in value &&
+      typeof value.error === "string"
     ) {
       return value.error;
     }
@@ -52,24 +52,27 @@
   }
 
   function thrownErrorMessage(value: unknown): string {
-    return value instanceof Error ? value.message : 'The request could not be completed.';
+    return value instanceof Error ? value.message : "The request could not be completed.";
   }
 
   async function fetchTuition(id: number): Promise<TuitionSummary> {
-    const accessToken = localStorage.getItem('access_token');
-    const { response, data, error: apiError } = await api.GET(
-      '/api/affairs/staff/students/{id}/tuition',
-      {
-        params: { path: { id } },
-        headers: { Authorization: `Bearer ${accessToken}` },
-      },
-    );
+    const accessToken = localStorage.getItem("access_token");
+    const {
+      response,
+      data,
+      error: apiError,
+    } = await api.GET("/api/affairs/staff/students/{id}/tuition", {
+      params: { path: { id } },
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
 
     if (!response.ok) {
-      throw new Error(apiErrorMessage(apiError, `Unable to load tuition (HTTP ${response.status}).`));
+      throw new Error(
+        apiErrorMessage(apiError, `Unable to load tuition (HTTP ${response.status}).`),
+      );
     }
     if (!data) {
-      throw new Error('The student tuition response was empty.');
+      throw new Error("The student tuition response was empty.");
     }
     return data;
   }
@@ -83,14 +86,14 @@
     event.preventDefault();
     const id = parsePositiveInteger(studentRecordId);
     if (id === null) {
-      errorMessage = 'Enter a positive numeric student record ID.';
-      successMessage = '';
+      errorMessage = "Enter a positive numeric student record ID.";
+      successMessage = "";
       return;
     }
 
     loadingStudent = true;
-    errorMessage = '';
-    successMessage = '';
+    errorMessage = "";
+    successMessage = "";
     tuition = null;
     loadedStudentId = null;
     try {
@@ -108,17 +111,17 @@
     if (loadedStudentId === null || !tuition) return;
     const amount = parsePositiveInteger(chargeAmount);
     if (!selectedTermId || !chargeDescription.trim() || amount === null) {
-      errorMessage = 'Choose a term and enter a description and positive whole-dong amount.';
-      successMessage = '';
+      errorMessage = "Choose a term and enter a description and positive whole-dong amount.";
+      successMessage = "";
       return;
     }
 
     savingCharge = true;
-    errorMessage = '';
-    successMessage = '';
+    errorMessage = "";
+    successMessage = "";
     try {
-      const accessToken = localStorage.getItem('access_token');
-      const { response, error: apiError } = await api.POST('/api/affairs/staff/charges', {
+      const accessToken = localStorage.getItem("access_token");
+      const { response, error: apiError } = await api.POST("/api/affairs/staff/charges", {
         headers: { Authorization: `Bearer ${accessToken}` },
         body: {
           student_id: tuition.student.id,
@@ -128,12 +131,14 @@
         },
       });
       if (!response.ok) {
-        throw new Error(apiErrorMessage(apiError, `Unable to add charge (HTTP ${response.status}).`));
+        throw new Error(
+          apiErrorMessage(apiError, `Unable to add charge (HTTP ${response.status}).`),
+        );
       }
 
-      chargeDescription = '';
-      chargeAmount = '';
-      successMessage = 'Charge added.';
+      chargeDescription = "";
+      chargeAmount = "";
+      successMessage = "Charge added.";
       try {
         await refreshTuition();
       } catch (error) {
@@ -151,17 +156,17 @@
     if (loadedStudentId === null || !tuition) return;
     const amount = parsePositiveInteger(paymentAmount);
     if (!selectedTermId || amount === null) {
-      errorMessage = 'Choose a term and enter a positive whole-dong payment amount.';
-      successMessage = '';
+      errorMessage = "Choose a term and enter a positive whole-dong payment amount.";
+      successMessage = "";
       return;
     }
 
     savingPayment = true;
-    errorMessage = '';
-    successMessage = '';
+    errorMessage = "";
+    successMessage = "";
     try {
-      const accessToken = localStorage.getItem('access_token');
-      const { response, error: apiError } = await api.POST('/api/affairs/staff/payments', {
+      const accessToken = localStorage.getItem("access_token");
+      const { response, error: apiError } = await api.POST("/api/affairs/staff/payments", {
         headers: { Authorization: `Bearer ${accessToken}` },
         body: {
           student_id: tuition.student.id,
@@ -171,12 +176,14 @@
         },
       });
       if (!response.ok) {
-        throw new Error(apiErrorMessage(apiError, `Unable to record payment (HTTP ${response.status}).`));
+        throw new Error(
+          apiErrorMessage(apiError, `Unable to record payment (HTTP ${response.status}).`),
+        );
       }
 
-      paymentAmount = '';
-      paymentNote = '';
-      successMessage = 'Payment recorded.';
+      paymentAmount = "";
+      paymentNote = "";
+      successMessage = "Payment recorded.";
       try {
         await refreshTuition();
       } catch (error) {
@@ -196,7 +203,9 @@
 
 <div class="mb-5">
   <h1 class="text-2xl font-bold tracking-tight text-brand-950">Tuition management</h1>
-  <p class="mt-0.5 text-sm text-slate-600">View student balances, add charges, and record simulated payments.</p>
+  <p class="mt-0.5 text-sm text-slate-600">
+    View student balances, add charges, and record simulated payments.
+  </p>
 </div>
 
 <form
@@ -219,17 +228,23 @@
     disabled={loadingStudent}
     class="rounded bg-brand-950 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-60"
   >
-    {loadingStudent ? 'Loading…' : 'Find student'}
+    {loadingStudent ? "Loading…" : "Find student"}
   </button>
 </form>
 
 {#if errorMessage}
-  <p role="alert" class="mb-4 rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+  <p
+    role="alert"
+    class="mb-4 rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+  >
     {errorMessage}
   </p>
 {/if}
 {#if successMessage}
-  <p role="status" class="mb-4 rounded border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+  <p
+    role="status"
+    class="mb-4 rounded border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+  >
     {successMessage}
   </p>
 {/if}
@@ -239,7 +254,8 @@
     <h2 class="text-lg font-semibold text-brand-950">{tuition.student.full_name}</h2>
     <p class="mt-0.5 text-sm text-slate-600">
       Record #{tuition.student.id}
-      {#if tuition.student.institutional_id} · Student ID {tuition.student.institutional_id}{/if}
+      {#if tuition.student.institutional_id}
+        · Student ID {tuition.student.institutional_id}{/if}
       · {tuition.student.email}
     </p>
     <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -264,7 +280,10 @@
       {#if terms.length > 0}
         <label class="mt-3 block text-sm font-medium text-slate-700">
           Term
-          <select bind:value={selectedTermId} class="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2">
+          <select
+            bind:value={selectedTermId}
+            class="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2"
+          >
             {#each terms as term (term.id)}
               <option value={term.id}>{term.name || term.code}</option>
             {/each}
@@ -272,26 +291,47 @@
         </label>
         <label class="mt-3 block text-sm font-medium text-slate-700">
           Description
-          <input bind:value={chargeDescription} required class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal" />
+          <input
+            bind:value={chargeDescription}
+            required
+            class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
+          />
         </label>
         <label class="mt-3 block text-sm font-medium text-slate-700">
           Amount (VND)
-          <input bind:value={chargeAmount} inputmode="numeric" min="1" step="1" required class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal" />
+          <input
+            bind:value={chargeAmount}
+            inputmode="numeric"
+            min="1"
+            step="1"
+            required
+            class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
+          />
         </label>
-        <button type="submit" disabled={savingCharge || savingPayment} class="mt-4 rounded bg-brand-950 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-60">
-          {savingCharge ? 'Adding…' : 'Add charge'}
+        <button
+          type="submit"
+          disabled={savingCharge || savingPayment}
+          class="mt-4 rounded bg-brand-950 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-60"
+        >
+          {savingCharge ? "Adding…" : "Add charge"}
         </button>
       {:else}
         <p class="mt-3 text-sm text-slate-600">No academic terms are available for charges.</p>
       {/if}
     </form>
 
-    <form onsubmit={recordPayment} class="rounded-md border border-slate-300 bg-white p-4 shadow-sm">
+    <form
+      onsubmit={recordPayment}
+      class="rounded-md border border-slate-300 bg-white p-4 shadow-sm"
+    >
       <h2 class="font-semibold text-brand-950">Record a payment</h2>
       {#if terms.length > 0}
         <label class="mt-3 block text-sm font-medium text-slate-700">
           Term
-          <select bind:value={selectedTermId} class="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2">
+          <select
+            bind:value={selectedTermId}
+            class="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2"
+          >
             {#each terms as term (term.id)}
               <option value={term.id}>{term.name || term.code}</option>
             {/each}
@@ -299,14 +339,28 @@
         </label>
         <label class="mt-3 block text-sm font-medium text-slate-700">
           Amount (VND)
-          <input bind:value={paymentAmount} inputmode="numeric" min="1" step="1" required class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal" />
+          <input
+            bind:value={paymentAmount}
+            inputmode="numeric"
+            min="1"
+            step="1"
+            required
+            class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
+          />
         </label>
         <label class="mt-3 block text-sm font-medium text-slate-700">
           Note (optional)
-          <input bind:value={paymentNote} class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal" />
+          <input
+            bind:value={paymentNote}
+            class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
+          />
         </label>
-        <button type="submit" disabled={savingPayment || savingCharge} class="mt-4 rounded bg-brand-950 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-60">
-          {savingPayment ? 'Recording…' : 'Record payment'}
+        <button
+          type="submit"
+          disabled={savingPayment || savingCharge}
+          class="mt-4 rounded bg-brand-950 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-60"
+        >
+          {savingPayment ? "Recording…" : "Record payment"}
         </button>
       {:else}
         <p class="mt-3 text-sm text-slate-600">No academic terms are available for payments.</p>
@@ -316,20 +370,28 @@
 
   <h2 class="mb-3 text-lg font-semibold text-brand-950">Term records</h2>
   {#if tuition.terms.length === 0}
-    <section class="rounded-md border border-slate-300 bg-white p-5 text-sm text-slate-600 shadow-sm">
+    <section
+      class="rounded-md border border-slate-300 bg-white p-5 text-sm text-slate-600 shadow-sm"
+    >
       No tuition records have been created for this student.
     </section>
   {:else}
     <div class="space-y-4">
       {#each tuition.terms as term (term.term.id)}
         <section class="overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3"
+          >
             <h3 class="font-semibold text-brand-950">{term.term.name || term.term.code}</h3>
             <p class="text-sm text-slate-600">
-              Charged {formatVnd(term.charged_vnd)} · Paid {formatVnd(term.paid_vnd)} · Balance {formatVnd(term.balance_vnd)}
+              Charged {formatVnd(term.charged_vnd)} · Paid {formatVnd(term.paid_vnd)} · Balance {formatVnd(
+                term.balance_vnd,
+              )}
             </p>
           </div>
-          <div class="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          <div
+            class="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0"
+          >
             <div class="p-4">
               <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Charges</h4>
               {#if term.charges.length > 0}
@@ -337,7 +399,9 @@
                   {#each term.charges as charge (charge.id)}
                     <li class="flex justify-between gap-3">
                       <span class="text-slate-700">{charge.description}</span>
-                      <span class="shrink-0 tabular-nums text-slate-800">{formatVnd(charge.amount_vnd)}</span>
+                      <span class="shrink-0 tabular-nums text-slate-800">
+                        {formatVnd(charge.amount_vnd)}
+                      </span>
                     </li>
                   {/each}
                 </ul>
@@ -353,9 +417,12 @@
                     <li class="flex justify-between gap-3">
                       <span class="text-slate-700">
                         {payment.note || `Payment #${payment.id}`}
-                        {#if payment.status === 'voided'} <span class="text-red-700">(voided)</span>{/if}
+                        {#if payment.status === "voided"}
+                          <span class="text-red-700">(voided)</span>{/if}
                       </span>
-                      <span class="shrink-0 tabular-nums text-slate-800">{formatVnd(payment.amount_vnd)}</span>
+                      <span class="shrink-0 tabular-nums text-slate-800">
+                        {formatVnd(payment.amount_vnd)}
+                      </span>
                     </li>
                   {/each}
                 </ul>
@@ -369,7 +436,9 @@
     </div>
   {/if}
 
-  <div class="mt-5 flex items-start gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+  <div
+    class="mt-5 flex items-start gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800"
+  >
     <WarningIcon size={18} class="mt-0.5 shrink-0" />
     <p>Payments are simulated records only. No real bank transaction takes place.</p>
   </div>

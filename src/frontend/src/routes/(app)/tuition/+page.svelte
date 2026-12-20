@@ -1,13 +1,8 @@
-<svelte:head>
-  <title>Tuition | Portal67</title>
-</svelte:head>
-
 <script lang="ts">
-  import type { components } from '#lib/api';
-  import type { PageProps } from './$types';
+  import type { components } from "#lib/api";
+  import type { PageProps } from "./$types";
   import WarningIcon from "phosphor-svelte/lib/WarningIcon";
 
-  
   type TermTuition = components["schemas"]["TermTuition"];
 
   let { data }: PageProps = $props();
@@ -20,8 +15,12 @@
   const selectedTerm = $derived(terms[safeIndex]);
 
   const dotColors = [
-    "bg-blue-600", "bg-purple-600", "bg-emerald-600",
-    "bg-amber-500", "bg-rose-500", "bg-cyan-600",
+    "bg-blue-600",
+    "bg-purple-600",
+    "bg-emerald-600",
+    "bg-amber-500",
+    "bg-rose-500",
+    "bg-cyan-600",
   ];
 
   const statusLabels: Record<string, string> = {
@@ -38,10 +37,16 @@
 
   function formatDate(iso: string): string {
     return new Date(iso).toLocaleDateString("en-GB", {
-      day: "2-digit", month: "short", year: "numeric",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
     });
   }
 </script>
+
+<svelte:head>
+  <title>Tuition | Portal67</title>
+</svelte:head>
 
 <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
   <div>
@@ -81,12 +86,15 @@
 
   {#if selectedTerm}
     <!-- Summary cards -->
-    <div class="mb-5 grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-300 bg-white shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+    <div
+      class="mb-5 grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-300 bg-white shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+    >
       <div class="p-5">
         <p class="text-xs text-slate-500">Total charges</p>
         <p class="mt-1 text-2xl font-bold text-brand-950">{formatVnd(selectedTerm.charged_vnd)}</p>
         <p class="mt-1 text-xs text-slate-500">
-          {selectedTerm.charges.length} {selectedTerm.charges.length === 1 ? "charge" : "charges"}
+          {selectedTerm.charges.length}
+          {selectedTerm.charges.length === 1 ? "charge" : "charges"}
         </p>
       </div>
       <div class="p-5">
@@ -101,7 +109,9 @@
         <p class="mt-1 text-2xl font-bold text-brand-950">{formatVnd(selectedTerm.balance_vnd)}</p>
         <p class="mt-1 text-xs text-slate-500">
           {statusLabels[selectedTerm.status] ?? selectedTerm.status}
-          {#if selectedTerm.term.ends_on}<span class="text-slate-400"> · Due {formatDate(selectedTerm.term.ends_on)}</span>{/if}
+          {#if selectedTerm.term.ends_on}<span class="text-slate-400">
+              · Due {formatDate(selectedTerm.term.ends_on)}
+            </span>{/if}
         </p>
       </div>
     </div>
@@ -109,7 +119,9 @@
     <!-- Charges & Payments -->
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
       <!-- Charges -->
-      <div class="lg:col-span-2 overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+      <div
+        class="lg:col-span-2 overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm"
+      >
         <div class="border-b border-slate-200 px-5 py-3">
           <h2 class="text-sm font-semibold text-slate-800">Charges</h2>
         </div>
@@ -125,7 +137,9 @@
               <tr class="border-b border-slate-100 last:border-0">
                 <td class="px-5 py-3">
                   <span class="flex items-center gap-2.5 text-slate-800">
-                    <span class={`h-2.5 w-2.5 shrink-0 rounded-sm ${dotColors[i % dotColors.length]}`}></span>
+                    <span
+                      class={`h-2.5 w-2.5 shrink-0 rounded-sm ${dotColors[i % dotColors.length]}`}
+                    ></span>
                     {charge.description}
                   </span>
                 </td>
@@ -135,7 +149,9 @@
               </tr>
             {:else}
               <tr>
-                <td colspan="2" class="px-5 py-6 text-center text-sm text-slate-400">No charges.</td>
+                <td colspan="2" class="px-5 py-6 text-center text-sm text-slate-400">
+                  No charges.
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -161,15 +177,25 @@
                 <td class="px-5 py-3 font-mono text-xs text-slate-700">
                   {payment.note || `PAY-${payment.id}`}
                   {#if payment.status === "voided"}
-                    <span class="ml-1 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">voided</span>
+                    <span
+                      class="ml-1 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700"
+                    >
+                      voided
+                    </span>
                   {/if}
                 </td>
-                <td class="px-5 py-3 text-right text-xs text-slate-600">{formatDate(payment.paid_at)}</td>
-                <td class="px-5 py-3 text-right tabular-nums text-slate-700">{formatVnd(payment.amount_vnd)}</td>
+                <td class="px-5 py-3 text-right text-xs text-slate-600">
+                  {formatDate(payment.paid_at)}
+                </td>
+                <td class="px-5 py-3 text-right tabular-nums text-slate-700">
+                  {formatVnd(payment.amount_vnd)}
+                </td>
               </tr>
             {:else}
               <tr>
-                <td colspan="3" class="px-5 py-6 text-center text-sm text-slate-400">No payments.</td>
+                <td colspan="3" class="px-5 py-6 text-center text-sm text-slate-400">
+                  No payments.
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -178,7 +204,9 @@
     </div>
 
     <!-- Simulated records note -->
-    <div class="mt-5 flex items-start gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+    <div
+      class="mt-5 flex items-start gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800"
+    >
       <WarningIcon size={18} class="mt-0.5 shrink-0" />
       <p>
         <span class="font-semibold">Simulated records.</span>

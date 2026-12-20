@@ -26,25 +26,26 @@ You **MUST** use the Svelte 5 API unless explicitly tasked to write Svelte 4 syn
   <script>
     let count = $state(0);
   </script>
+
   <button onclick={() => count++}>Clicked: {count}</button>
   ```
 - Do **NOT** complicate state management by wrapping it in custom objects; instead, update reactive variables directly.  
   _In Svelte 4, you created state with let, e.g. `let count = 0;`, now use the $state rune, e.g. `let count = $state(0);`._
 - Arrays and objects become deeply reactive proxies. For example:
   ```js
-  let todos = $state([{ done: false, text: 'add more todos' }]);
+  let todos = $state([{ done: false, text: "add more todos" }]);
   todos[0].done = !todos[0].done;
   ```
 - Do **NOT** destructure reactive proxies (e.g., `let { done } = todos[0];`), as this breaks reactivity; instead, access properties directly.
 - Use `$state` in class fields for reactive properties. For example:
   ```js
   class Todo {
-  	done = $state(false);
-  	text = $state('');
-  	reset = () => {
-  		this.text = '';
-  		this.done = false;
-  	};
+    done = $state(false);
+    text = $state("");
+    reset = () => {
+      this.text = "";
+      this.done = false;
+    };
   }
   ```
 
@@ -53,10 +54,10 @@ You **MUST** use the Svelte 5 API unless explicitly tasked to write Svelte 4 syn
 - `$state.raw` creates shallow state where mutations are not tracked. For example:
 
 ```js
-let person = $state.raw({ name: 'Heraclitus', age: 49 });
+let person = $state.raw({ name: "Heraclitus", age: 49 });
 // Instead of mutating:
 // person.age += 1;  // NO effect
-person = { name: 'Heraclitus', age: 50 }; // Correct way to update
+person = { name: "Heraclitus", age: 50 }; // Correct way to update
 ```
 
 - Do **NOT** attempt to mutate properties on raw state; instead, reassign the entire object to trigger updates.
@@ -81,7 +82,7 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
 - When using `await` expressions, state updates are synchronized so UI waits for async work to finish. Use `$state.eager(value)` sparingly when you need immediate UI feedback in response to user actions (e.g. updating active nav links while loading):
 
 ```svelte
-<a href="/about" aria-current={$state.eager(pathname) === '/about' ? 'page' : null}>about</a>
+<a href="/about" aria-current={$state.eager(pathname) === "/about" ? "page" : null}>about</a>
 ```
 
 ### Passing state into functions
@@ -89,13 +90,13 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
 - Pass-by-Value Semantics: Use getter functions to ensure functions access the current value of reactive state. For example:
   ```js
   function add(getA, getB) {
-  	return () => getA() + getB();
+    return () => getA() + getB();
   }
   let a = 1,
-  	b = 2;
+    b = 2;
   let total = add(
-  	() => a,
-  	() => b
+    () => a,
+    () => b,
   );
   console.log(total());
   ```
@@ -111,6 +112,7 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
   let count = $state(0);
   let doubled = $derived(count * 2);
 </script>
+
 <button onclick={() => count++}>{doubled}</button>
 ```
 
@@ -144,7 +146,11 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
   let likes = $derived(post.likes);
   async function onclick() {
     likes += 1;
-    try { await like(); } catch { likes -= 1; }
+    try {
+      await like();
+    } catch {
+      likes -= 1;
+    }
   }
 </script>
 ```
@@ -161,7 +167,7 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
 <script>
   let size = $state(50);
   $effect(() => {
-    console.log('Size changed:', size);
+    console.log("Size changed:", size);
   });
 </script>
 ```
@@ -177,7 +183,9 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
 <script>
   let count = $state(0);
   $effect(() => {
-    const interval = setInterval(() => { count += 1; }, 1000);
+    const interval = setInterval(() => {
+      count += 1;
+    }, 1000);
     return () => clearInterval(interval);
   });
 </script>
@@ -193,7 +201,7 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
 <script>
   let div = $state();
   $effect.pre(() => {
-    if (div) console.log('Running before DOM update');
+    if (div) console.log("Running before DOM update");
   });
 </script>
 ```
@@ -207,7 +215,7 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
 ```svelte
 <script>
   $effect(() => {
-    console.log('Inside effect, tracking:', $effect.tracking()); // true
+    console.log("Inside effect, tracking:", $effect.tracking()); // true
   });
 </script>
 ```
@@ -227,9 +235,9 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
   let count = $state(0);
   const cleanup = $effect.root(() => {
     $effect(() => {
-      console.log('Count is:', count);
+      console.log("Count is:", count);
     });
-    return () => console.log('Root effect cleaned up');
+    return () => console.log("Root effect cleaned up");
   });
 </script>
 ```
@@ -245,6 +253,7 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
 <script>
   let { adjective } = $props();
 </script>
+
 <p>This component is {adjective}</p>
 ```
 
@@ -253,7 +262,7 @@ person = { name: 'Heraclitus', age: 50 }; // Correct way to update
 - Declare fallback values via destructuring. For example:
 
 ```js
-let { adjective = 'happy' } = $props();
+let { adjective = "happy" } = $props();
 ```
 
 - Rename props to avoid reserved keywords. For example:
@@ -276,6 +285,7 @@ let { a, b, ...others } = $props();
 <script>
   const uid = $props.id();
 </script>
+
 <label for="{uid}-firstname">First Name:</label>
 <input id="{uid}-firstname" type="text" />
 ```
@@ -290,7 +300,8 @@ let { a, b, ...others } = $props();
 <script>
   let { value = $bindable() } = $props();
 </script>
-<input bind:value={value} />
+
+<input bind:value />
 ```
 
 - Do **NOT** overuse bindable props; instead, default to one-way data flow unless bi-directionality is truly needed.  
@@ -306,7 +317,8 @@ let { a, b, ...others } = $props();
     $host().dispatchEvent(new CustomEvent(type));
   }
 </script>
-<button onclick={() => dispatch('increment')}>Increment</button>
+
+<button onclick={() => dispatch("increment")}>Increment</button>
 ```
 
 - Do **NOT** use this unless you are explicitly tasked to create a custom element using Svelte components
@@ -320,7 +332,7 @@ let { a, b, ...others } = $props();
 
 ```svelte
 <script>
-  import { getNumber, isEven, makeDouble } from './number';
+  import { getNumber, isEven, makeDouble } from "./number";
 
   let count = $state(0);
   let double = $derived(await makeDouble(count));
@@ -339,19 +351,19 @@ let { a, b, ...others } = $props();
 
 ```js
 /// file: vite.config.js
-import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { sveltekit } from "@sveltejs/kit/vite";
+import { defineConfig } from "vite";
 
 export default defineConfig({
-	plugins: [
-		sveltekit({
-			compilerOptions: {
-				experimental: {
-					async: true
-				}
-			}
-		})
-	]
+  plugins: [
+    sveltekit({
+      compilerOptions: {
+        experimental: {
+          async: true,
+        },
+      },
+    }),
+  ],
 });
 ```
 
@@ -398,10 +410,11 @@ export default defineConfig({
   <script>
     let { message = "it's great to see you!" } = $props();
   </script>
+
   {#snippet hello(name)}
     <p>hello {name}! {message}!</p>
   {/snippet}
-  {@render hello('alice')}
+  {@render hello("alice")}
   ```
 - **Scope Limitations:**  
   Snippets are only accessible within their lexical scope; siblings and child blocks share scope, but nested snippets cannot be rendered outside.  
@@ -414,12 +427,13 @@ export default defineConfig({
   _Example:_
   ```svelte
   <script>
-    import Table from './Table.svelte';
+    import Table from "./Table.svelte";
     const fruits = [
-      { name: 'apples', qty: 5, price: 2 },
-      { name: 'bananas', qty: 10, price: 1 }
+      { name: "apples", qty: 5, price: 2 },
+      { name: "bananas", qty: 10, price: 1 },
     ];
   </script>
+
   {#snippet header()}
     <th>fruit</th>
     <th>qty</th>
@@ -441,12 +455,13 @@ export default defineConfig({
   Content inside component tags not wrapped in a snippet declaration becomes the `children` snippet prop. Use `{@render children?.()}` when the snippet prop is optional.  
   _Example:_
   ```svelte
-  <!-- App.svelte -->
-  <Button>click me</Button>
   <!-- Button.svelte -->
   <script>
     let { children } = $props();
   </script>
+
+  <!-- App.svelte -->
+  <Button>click me</Button>
   <button>{@render children?.()}</button>
   ```
 - **Exporting Snippets:** Top-level snippets that don't reference non-module `<script>` state can be exported from `<script module>`.
@@ -458,7 +473,7 @@ export default defineConfig({
 
 ```svelte
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import type { Snippet } from "svelte";
   interface Props {
     data: any[];
     children: Snippet;
@@ -513,6 +528,7 @@ export default defineConfig({
     };
   }
 </script>
+
 <button {@attach enabled && tooltip(content)}>Hover me</button>
 ```
 
@@ -540,7 +556,7 @@ export default defineConfig({
 - Prefer `createContext<T>()` from `svelte` (returns `[get, set, has]`) over `setContext`/`getContext` for type-safe component-tree state without keys or SSR cross-request leaks:
 
 ```ts
-import { createContext } from 'svelte';
+import { createContext } from "svelte";
 export const [getUser, setUser] = createContext<User>();
 ```
 
@@ -553,9 +569,9 @@ export const [getUser, setUser] = createContext<User>();
 <script>
   let { cool, class: className } = $props();
 </script>
+
 <div class={[{ cool, lame: !cool }, className]}>Content</div>
 ```
-
 
 # SvelteKit documentation
 
@@ -571,18 +587,18 @@ A SvelteKit 3 project needs a `package.json` with the following contents at mini
 
 ```json
 {
-	"type": "module",
-	"devDependencies": {
-		"@sveltejs/adapter-auto": "^9.0.0",
-		"@sveltejs/kit": "^3.0.0",
-		"@sveltejs/vite-plugin-svelte": "^7.0.0",
-		"svelte": "^5.57.1",
-		"vite": "^8.0.12"
-	},
-	"imports": {
-		"#lib": "./src/lib/index.js",
-		"#lib/*": "./src/lib/*"
-	}
+  "type": "module",
+  "devDependencies": {
+    "@sveltejs/adapter-auto": "^9.0.0",
+    "@sveltejs/kit": "^3.0.0",
+    "@sveltejs/vite-plugin-svelte": "^7.0.0",
+    "svelte": "^5.57.1",
+    "vite": "^8.0.12"
+  },
+  "imports": {
+    "#lib": "./src/lib/index.js",
+    "#lib/*": "./src/lib/*"
+  }
 }
 ```
 
@@ -591,16 +607,16 @@ Do NOT put any of the `devDependencies` listed above into `dependencies`, keep t
 It also needs a `vite.config.js` with the following at minimum (`svelte.config.js` is no longer supported in SvelteKit 3 — pass SvelteKit and Svelte options directly to `sveltekit(...)`):
 
 ```js
-import adapter from '@sveltejs/adapter-auto';
-import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import adapter from "@sveltejs/adapter-auto";
+import { sveltekit } from "@sveltejs/kit/vite";
+import { defineConfig } from "vite";
 
 export default defineConfig({
-	plugins: [
-		sveltekit({
-			adapter: adapter()
-		})
-	]
+  plugins: [
+    sveltekit({
+      adapter: adapter(),
+    }),
+  ],
 });
 ```
 
@@ -629,9 +645,10 @@ export default defineConfig({
 
 ```svelte
 <script lang="ts">
-  import type { PageProps } from './$types';
+  import type { PageProps } from "./$types";
   let { data }: PageProps = $props();
 </script>
+
 <h1>{data.title}</h1>
 ```
 
@@ -642,12 +659,12 @@ export default defineConfig({
 - Do **not** include private logic (DB or env vars), can **not** export `actions` from here; if needed, use `+page.server.js`.
 
 ```ts
-import type { PageLoad } from './$types';
+import type { PageLoad } from "./$types";
 
 export const load: PageLoad = () => {
-	return {
-		title: 'Hello world!'
-	};
+  return {
+    title: "Hello world!",
+  };
 };
 ```
 
@@ -667,7 +684,7 @@ export const load: PageLoad = () => {
 
 ```svelte
 <script lang="ts">
-  import type { LayoutProps } from './$types';
+  import type { LayoutProps } from "./$types";
   let { children, data }: LayoutProps = $props();
 </script>
 
@@ -686,15 +703,15 @@ export const load: PageLoad = () => {
 - Do **not** perform server-only operations in `+layout.js`; use the server variant.
 
 ```ts
-import type { LayoutLoad } from './$types';
+import type { LayoutLoad } from "./$types";
 
 export const load: LayoutLoad = () => {
-	return {
-		sections: [
-			{ slug: 'profile', title: 'Profile' },
-			{ slug: 'notifications', title: 'Notifications' }
-		]
-	};
+  return {
+    sections: [
+      { slug: "profile", title: "Profile" },
+      { slug: "notifications", title: "Notifications" },
+    ],
+  };
 };
 ```
 
@@ -704,10 +721,10 @@ export const load: LayoutLoad = () => {
 - Export `fallback` to catch all other methods.
 
 ```ts
-import type { RequestHandler } from './$types';
+import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = ({ url }) => {
-	return new Response('hello world');
+  return new Response("hello world");
 };
 ```
 
@@ -733,8 +750,8 @@ Example:
 ```js
 // file: src/routes/foo/+page.js
 export async function load({ fetch }) {
-	const result = await fetch('/data/from/somewhere').then((r) => r.json());
-	return { result }; // return property "result"
+  const result = await fetch("/data/from/somewhere").then((r) => r.json());
+  return { result }; // return property "result"
 }
 ```
 
@@ -744,6 +761,7 @@ export async function load({ fetch }) {
   // "data" prop contains property "result"
   let { data } = $props();
 </script>
+
 {data.result}
 ```
 
@@ -779,9 +797,9 @@ Use the provided `fetch` function for enhanced features:
 ```js
 // src/routes/items/[id]/+page.js
 export async function load({ fetch, params }) {
-	const res = await fetch(`/api/items/${params.id}`);
-	const item = await res.json();
-	return { item };
+  const res = await fetch(`/api/items/${params.id}`);
+  const item = await res.json();
+  return { item };
 }
 ```
 
@@ -791,14 +809,14 @@ Set response headers using `setHeaders`:
 
 ```js
 export async function load({ fetch, setHeaders }) {
-	const response = await fetch(url);
+  const response = await fetch(url);
 
-	setHeaders({
-		age: response.headers.get('age'),
-		'cache-control': response.headers.get('cache-control')
-	});
+  setHeaders({
+    age: response.headers.get("age"),
+    "cache-control": response.headers.get("cache-control"),
+  });
 
-	return response.json();
+  return response.json();
 }
 ```
 
@@ -806,10 +824,10 @@ Access cookies in server load functions using `cookies`:
 
 ```js
 export async function load({ cookies }) {
-	const sessionid = cookies.get('sessionid');
-	return {
-		user: await db.getUser(sessionid)
-	};
+  const sessionid = cookies.get("sessionid");
+  return {
+    user: await db.getUser(sessionid),
+  };
 }
 ```
 
@@ -821,8 +839,8 @@ Access data from parent load functions:
 
 ```js
 export async function load({ parent }) {
-	const { a } = await parent();
-	return { b: a + 1 };
+  const { a } = await parent();
+  return { b: a + 1 };
 }
 ```
 
@@ -831,24 +849,24 @@ export async function load({ parent }) {
 Redirect users using `redirect` (external URLs require `{ external: true }` or an array of allowed origins):
 
 ```js
-import { redirect } from '@sveltejs/kit';
+import { redirect } from "@sveltejs/kit";
 
 export function load({ locals }) {
-	if (!locals.user) {
-		redirect(307, '/login');
-	}
+  if (!locals.user) {
+    redirect(307, "/login");
+  }
 }
 ```
 
 Throw app errors using `error` (pass extra `App.Error` properties as a 3rd argument):
 
 ```js
-import { error } from '@sveltejs/kit';
+import { error } from "@sveltejs/kit";
 
 export function load({ locals }) {
-	if (!locals.user) {
-		error(401, 'not logged in');
-	}
+  if (!locals.user) {
+    error(401, "not logged in");
+  }
 }
 ```
 
@@ -860,10 +878,10 @@ Server load functions can stream promises as they resolve:
 
 ```js
 export async function load({ params }) {
-	return {
-		comments: loadComments(params.slug),
-		post: await loadPost(params.slug)
-	};
+  return {
+    comments: loadComments(params.slug),
+    post: await loadPost(params.slug),
+  };
 }
 ```
 
@@ -895,14 +913,14 @@ Manually invalidate load functions:
 ```js
 // In load function
 export async function load({ fetch, depends }) {
-	depends('app:random');
-	// ...
+  depends("app:random");
+  // ...
 }
 
 // In component
-import { invalidate } from '$app/navigation';
+import { invalidate } from "$app/navigation";
 function rerunLoadFunction() {
-	invalidate('app:random');
+  invalidate("app:random");
 }
 ```
 
@@ -912,9 +930,9 @@ Exclude from dependency tracking with `untrack`:
 
 ```js
 export async function load({ untrack, url }) {
-	if (untrack(() => url.pathname === '/')) {
-		return { message: 'Welcome!' };
-	}
+  if (untrack(() => url.pathname === "/")) {
+    return { message: "Welcome!" };
+  }
 }
 ```
 
@@ -939,12 +957,12 @@ Example: Define a default action in `+page.server.ts`:
 
 ```ts
 // file: src/routes/login/+page.server.ts
-import type { Actions } from './$types';
+import type { Actions } from "./$types";
 
 export const actions: Actions = {
-	default: async (event) => {
-		// TODO log the user in
-	}
+  default: async (event) => {
+    // TODO log the user in
+  },
 };
 ```
 
@@ -953,15 +971,15 @@ Use it with a simple form:
 ```svelte
 <!-- file: src/routes/login/+page.svelte -->
 <form method="POST">
-	<label>
-		Email
-		<input name="email" type="email">
-	</label>
-	<label>
-		Password
-		<input name="password" type="password">
-	</label>
-	<button>Log in</button>
+  <label>
+    Email
+    <input name="email" type="email" />
+  </label>
+  <label>
+    Password
+    <input name="password" type="password" />
+  </label>
+  <button>Log in</button>
 </form>
 ```
 
@@ -990,13 +1008,13 @@ Use it with a simple form:
 
 ```svelte
 <script lang="ts">
-	import type { PageProps } from './$types';
-	import { enhance } from '$app/forms';
-	let { form }: PageProps = $props();
+  import type { PageProps } from "./$types";
+  import { enhance } from "$app/forms";
+  let { form }: PageProps = $props();
 </script>
 
 <form method="POST" use:enhance>
-	<!-- form content -->
+  <!-- form content -->
 </form>
 ```
 
@@ -1008,22 +1026,22 @@ Use it with a simple form:
 - **Opt-in**: Enable in `vite.config.js`:
 
 ```js
-import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { sveltekit } from "@sveltejs/kit/vite";
+import { defineConfig } from "vite";
 
 export default defineConfig({
-	plugins: [
-		sveltekit({
-			experimental: {
-				remoteFunctions: true
-			},
-			compilerOptions: {
-				experimental: {
-					async: true
-				}
-			}
-		})
-	]
+  plugins: [
+    sveltekit({
+      experimental: {
+        remoteFunctions: true,
+      },
+      compilerOptions: {
+        experimental: {
+          async: true,
+        },
+      },
+    }),
+  ],
 });
 ```
 
@@ -1039,11 +1057,11 @@ Define:
 
 ```js
 // src/routes/blog/data.remote.js
-import { query } from '$app/server';
-import * as db from '#lib/server/database.js';
+import { query } from "$app/server";
+import * as db from "#lib/server/database.js";
 
 export const getPosts = query(async () => {
-	return db.posts();
+  return db.posts();
 });
 ```
 
@@ -1051,22 +1069,22 @@ Use in component (recommended with `await`):
 
 ```svelte
 <script>
-	import { getPosts } from './data.remote';
+  import { getPosts } from "./data.remote";
 </script>
 
 <ul>
-	{#each await getPosts() as { title, slug } (slug)}
-		<li><a href="/blog/{slug}">{title}</a></li>
-	{/each}
+  {#each await getPosts() as { title, slug } (slug)}
+    <li><a href="/blog/{slug}">{title}</a></li>
+  {/each}
 </ul>
 ```
 
 - **Args + validation**: Pass a Standard Schema (e.g. Valibot/Zod) as first param.
 
 ```js
-import * as v from 'valibot';
+import * as v from "valibot";
 export const getPost = query(v.string(), async (slug) => {
-	/* ... */
+  /* ... */
 });
 ```
 
@@ -1085,28 +1103,28 @@ export const getPost = query(v.string(), async (slug) => {
 Define with a Standard Schema:
 
 ```js
-import * as v from 'valibot';
-import { form } from '$app/server';
-import * as db from '#lib/server/database.js';
-import * as auth from '#lib/server/auth.js';
-import { error, invalid, redirect } from '@sveltejs/kit';
+import * as v from "valibot";
+import { form } from "$app/server";
+import * as db from "#lib/server/database.js";
+import * as auth from "#lib/server/auth.js";
+import { error, invalid, redirect } from "@sveltejs/kit";
 
 export const createPost = form(
-	v.object({
-		title: v.pipe(v.string(), v.nonEmpty()),
-		content: v.pipe(v.string(), v.nonEmpty())
-	}),
-	async ({ title, content }, issue) => {
-		const user = await auth.getUser();
-		if (!user) error(401, 'Unauthorized');
+  v.object({
+    title: v.pipe(v.string(), v.nonEmpty()),
+    content: v.pipe(v.string(), v.nonEmpty()),
+  }),
+  async ({ title, content }, issue) => {
+    const user = await auth.getUser();
+    if (!user) error(401, "Unauthorized");
 
-		if (await db.exists(title)) {
-			invalid(issue.title('Title already taken'));
-		}
+    if (await db.exists(title)) {
+      invalid(issue.title("Title already taken"));
+    }
 
-		await db.insertPost(title, content);
-		redirect(303, `/blog/${title}`);
-	}
+    await db.insertPost(title, content);
+    redirect(303, `/blog/${title}`);
+  },
 );
 ```
 
@@ -1114,16 +1132,16 @@ Use (form controls **MUST** use `fields.<name>.as(type, value?)` — manually sp
 
 ```svelte
 <script>
-	import { createPost } from '../data.remote';
+  import { createPost } from "../data.remote";
 </script>
 
 <form {...createPost}>
-	{#each createPost.fields.title.issues() as issue}
-		<p>{issue.message}</p>
-	{/each}
-	<input {...createPost.fields.title.as('text')} />
-	<textarea {...createPost.fields.content.as('text')}></textarea>
-	<button>Publish</button>
+  {#each createPost.fields.title.issues() as issue}
+    <p>{issue.message}</p>
+  {/each}
+  <input {...createPost.fields.title.as("text")} />
+  <textarea {...createPost.fields.content.as("text")}></textarea>
+  <button>Publish</button>
 </form>
 ```
 
@@ -1148,17 +1166,17 @@ Use (form controls **MUST** use `fields.<name>.as(type, value?)` — manually sp
 Define:
 
 ```js
-import { command, query } from '$app/server';
-import * as v from 'valibot';
-import * as db from '#lib/server/database.js';
+import { command, query } from "$app/server";
+import * as v from "valibot";
+import * as db from "#lib/server/database.js";
 
 export const getLikes = query(v.string(), async (id) => {
-	return db.likes.get(id);
+  return db.likes.get(id);
 });
 
 export const addLike = command(v.string(), async (id) => {
-	await db.likes.add(id);
-	void getLikes(id).refresh();
+  await db.likes.add(id);
+  void getLikes(id).refresh();
 });
 ```
 
@@ -1166,8 +1184,8 @@ Use:
 
 ```svelte
 <script>
-	import { getLikes, addLike } from './likes.remote';
-	let { item } = $props();
+  import { getLikes, addLike } from "./likes.remote";
+  let { item } = $props();
 </script>
 
 <button onclick={() => addLike(item.id)}>add like</button>
@@ -1188,7 +1206,7 @@ await addLike(item.id).updates(getLikes(item.id).withOverride((n) => n + 1));
 - The server handler **MUST** explicitly accept client-requested updates using `requested(queryFn, limit)` from `$app/server` (otherwise the client query enters an error state):
 
 ```js
-import { requested } from '$app/server';
+import { requested } from "$app/server";
 await requested(getLikes, 5).refreshAll();
 // or iterate: for (const { arg, query, ignore } of requested(getLikes, 5)) { ... }
 ```
@@ -1198,11 +1216,11 @@ await requested(getLikes, 5).refreshAll();
 Define:
 
 ```js
-import { prerender } from '$app/server';
-import * as db from '#lib/server/database.js';
+import { prerender } from "$app/server";
+import * as db from "#lib/server/database.js";
 
 export const getPosts = prerender(async () => {
-	return db.sql`SELECT title, slug FROM post ORDER BY published_at DESC`;
+  return db.sql`SELECT title, slug FROM post ORDER BY published_at DESC`;
 });
 ```
 
@@ -1212,13 +1230,13 @@ export const getPosts = prerender(async () => {
 
 ```js
 export const getPost = prerender(
-	v.string(),
-	async (slug) => {
-		/* ... */
-	},
-	{
-		inputs: () => ['first-post', 'second-post']
-	}
+  v.string(),
+  async (slug) => {
+    /* ... */
+  },
+  {
+    inputs: () => ["first-post", "second-post"],
+  },
 );
 ```
 
@@ -1232,13 +1250,13 @@ export const getPost = prerender(
 
 ```ts
 // src/hooks.server.ts
-import type { HandleServerError } from '@sveltejs/kit/hooks';
+import type { HandleServerError } from "@sveltejs/kit/hooks";
 
 export const handleError: HandleServerError = ({ kind, issues }) => {
-	if (kind === 'validation') {
-		console.error(issues);
-		return { message: 'Nice try, hacker!' };
-	}
+  if (kind === "validation") {
+    console.error(issues);
+    return { message: "Nice try, hacker!" };
+  }
 };
 ```
 
@@ -1247,11 +1265,11 @@ export const handleError: HandleServerError = ({ kind, issues }) => {
 - Access the current `RequestEvent`:
 
 ```ts
-import { getRequestEvent, query } from '$app/server';
+import { getRequestEvent, query } from "$app/server";
 
 export const getProfile = query(async () => {
-	const { cookies, locals } = getRequestEvent();
-	// read cookies, reuse per-request work via locals, etc.
+  const { cookies, locals } = getRequestEvent();
+  // read cookies, reuse per-request work via locals, etc.
 });
 ```
 
@@ -1377,59 +1395,59 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 - **error**: throw an HTTP error and halt request processing (pass extra `App.Error` properties as 3rd argument)
 
   ```js
-  import { error } from '@sveltejs/kit';
+  import { error } from "@sveltejs/kit";
   export function load() {
-  	error(404, 'Not found');
+    error(404, "Not found");
   }
   ```
 
 - **fail**: return a form action failure without throwing
 
   ```js
-  import { fail } from '@sveltejs/kit';
+  import { fail } from "@sveltejs/kit";
   export const actions = {
-  	default: async ({ request }) => {
-  		const data = await request.formData();
-  		if (!data.get('name')) return fail(400, { missing: true });
-  	}
+    default: async ({ request }) => {
+      const data = await request.formData();
+      if (!data.get("name")) return fail(400, { missing: true });
+    },
   };
   ```
 
 - **invalid**: throw a validation error imperatively inside a remote `form` handler
 
   ```js
-  import { invalid } from '@sveltejs/kit';
-  invalid(issue.title('Already exists'));
+  import { invalid } from "@sveltejs/kit";
+  invalid(issue.title("Already exists"));
   ```
 
 - **isActionFailure**: type-guard for failures from `fail`
 
   ```js
-  import { isActionFailure } from '@sveltejs/kit';
+  import { isActionFailure } from "@sveltejs/kit";
   if (isActionFailure(result)) {
-  	/* handle invalid form */
+    /* handle invalid form */
   }
   ```
 
 - **isHttpError**: type-guard for errors from `error`
 
   ```js
-  import { isHttpError } from '@sveltejs/kit';
+  import { isHttpError } from "@sveltejs/kit";
   try {
-  	/* … */
+    /* … */
   } catch (e) {
-  	if (isHttpError(e, 404)) console.log('Not found');
+    if (isHttpError(e, 404)) console.log("Not found");
   }
   ```
 
 - **isRedirect**: type-guard for redirects from `redirect`
 
   ```js
-  import { redirect, isRedirect } from '@sveltejs/kit';
+  import { redirect, isRedirect } from "@sveltejs/kit";
   try {
-  	redirect(302, '/login');
+    redirect(302, "/login");
   } catch (e) {
-  	if (isRedirect(e)) console.log('Redirecting');
+    if (isRedirect(e)) console.log("Redirecting");
   }
   ```
 
@@ -1438,17 +1456,17 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 - **normalizeUrl**: strip internal suffixes/trailing slashes
 
   ```js
-  import { normalizeUrl } from '@sveltejs/kit';
-  const { url, denormalize } = normalizeUrl('/foo/__data.json');
+  import { normalizeUrl } from "@sveltejs/kit";
+  const { url, denormalize } = normalizeUrl("/foo/__data.json");
   url.pathname; // /foo
   ```
 
 - **redirect**: throw a redirect response (pass `{ external: true }` or `{ external: ['https://...'] }` for external URLs)
 
   ```js
-  import { redirect } from '@sveltejs/kit';
+  import { redirect } from "@sveltejs/kit";
   export function load() {
-  	redirect(303, '/dashboard');
+    redirect(303, "/dashboard");
   }
   ```
 
@@ -1459,7 +1477,7 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 - **sequence**: compose multiple `handle` hooks into one, merging their options
 
   ```js
-  import { sequence } from '@sveltejs/kit/hooks';
+  import { sequence } from "@sveltejs/kit/hooks";
   export const handle = sequence(handleOne, handleTwo);
   ```
 
@@ -1469,10 +1487,10 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 
   ```ts
   // src/env.ts
-  import { defineEnvVars } from '@sveltejs/kit/env';
+  import { defineEnvVars } from "@sveltejs/kit/env";
   export const variables = defineEnvVars({
-  	API_KEY: {},
-  	PUBLIC_URL: { public: true, static: true }
+    API_KEY: {},
+    PUBLIC_URL: { public: true, static: true },
   });
   ```
 
@@ -1482,10 +1500,10 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 
   ```ts
   // src/params.ts
-  import { defineParams } from '@sveltejs/kit/params';
-  import * as v from 'valibot';
+  import { defineParams } from "@sveltejs/kit/params";
+  import * as v from "valibot";
   export const params = defineParams({
-  	integer: v.pipe(v.string(), v.toNumber())
+    integer: v.pipe(v.string(), v.toNumber()),
   });
   ```
 
@@ -1494,7 +1512,7 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 - **applyAction**: apply an `ActionResult` to update `page.form` and `page.status`
 
   ```js
-  import { applyAction } from '$app/forms';
+  import { applyAction } from "$app/forms";
   // inside enhance callback:
   await applyAction(result);
   ```
@@ -1502,7 +1520,7 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 - **deserialize**: parse a serialized form action response back into `ActionResult`
 
   ```js
-  import { deserialize } from '$app/forms';
+  import { deserialize } from "$app/forms";
   const result = deserialize(await response.text());
   ```
 
@@ -1520,23 +1538,23 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 - **afterNavigate**: run code after every client-side navigation. Needs to be called at component initialization
 
   ```js
-  import { afterNavigate } from '$app/navigation';
-  afterNavigate(({ type, to }) => console.log('navigated via', type));
+  import { afterNavigate } from "$app/navigation";
+  afterNavigate(({ type, to }) => console.log("navigated via", type));
   ```
 
 - **beforeNavigate**: intercept and optionally cancel upcoming navigations. Needs to be called at component initialization
 
   ```js
-  import { beforeNavigate } from '$app/navigation';
+  import { beforeNavigate } from "$app/navigation";
   beforeNavigate(({ cancel }) => {
-  	if (!confirm('Leave?')) cancel();
+    if (!confirm("Leave?")) cancel();
   });
   ```
 
 - **disableScrollHandling**: disable automatic scroll resetting after navigation
 
   ```js
-  import { disableScrollHandling } from '$app/navigation';
+  import { disableScrollHandling } from "$app/navigation";
   disableScrollHandling();
   ```
 
@@ -1544,56 +1562,57 @@ The following are HTML attributes you can put on any HTML element (or parent ele
 
   ```svelte
   <script>
-    import { goto } from '$app/navigation';
+    import { goto } from "$app/navigation";
     function navigate() {
-      goto('/dashboard', { replace: true });
+      goto("/dashboard", { replace: true });
     }
   </script>
+
   <button onclick={navigate}>navigate</button>
   ```
 
 - **invalidate**: re-run `load` functions that depend on a given URL or custom key
 
   ```js
-  import { invalidate } from '$app/navigation';
-  await invalidate('/api/posts');
+  import { invalidate } from "$app/navigation";
+  await invalidate("/api/posts");
   ```
 
 - **refreshAll**: re-run all `load` functions and refresh all active remote queries for the current page without resetting `page.state` (replaces deprecated `invalidateAll`)
 
   ```js
-  import { refreshAll } from '$app/navigation';
+  import { refreshAll } from "$app/navigation";
   await refreshAll();
   ```
 
 - **onNavigate**: hook invoked immediately before client-side navigations. Needs to be called at component initialization
 
   ```js
-  import { onNavigate } from '$app/navigation';
-  onNavigate(({ to }) => console.log('about to go to', to.url));
+  import { onNavigate } from "$app/navigation";
+  onNavigate(({ to }) => console.log("about to go to", to.url));
   ```
 
 - **preloadCode**: import route modules ahead of navigation by route ID (e.g. `'/blog/[slug]'`; use `match` from `$app/paths` to convert a pathname)
 
   ```js
-  import { preloadCode } from '$app/navigation';
-  await preloadCode('/about');
+  import { preloadCode } from "$app/navigation";
+  await preloadCode("/about");
   ```
 
 - **preloadData**: load both code and data for a route ahead of navigation (returns `{ type: 'loaded' | 'redirect' | 'error', ... }`)
 
   ```js
-  import { preloadData } from '$app/navigation';
-  const result = await preloadData('/posts/1');
+  import { preloadData } from "$app/navigation";
+  const result = await preloadData("/posts/1");
   ```
 
 - **snapshot**: capture and restore ephemeral state across history navigations (replaces deprecated `export const snapshot`; call during component initialization)
 
   ```js
-  import { snapshot } from '$app/navigation';
+  import { snapshot } from "$app/navigation";
   snapshot({
-  	capture: () => comment,
-  	restore: (value) => (comment = value)
+    capture: () => comment,
+    restore: (value) => (comment = value),
   });
   ```
 
@@ -1607,24 +1626,25 @@ Do **NOT** use `base`, `assets`, or `resolveRoute` (removed in SvelteKit 3). Use
 
   ```svelte
   <script>
-    import { asset } from '$app/paths';
+    import { asset } from "$app/paths";
   </script>
-  <img src={asset('logo.png')} alt="Logo" />
+
+  <img src={asset("logo.png")} alt="Logo" />
   ```
 
 - **resolve**: resolve a pathname (no leading `/`) or a route ID (starts with `/`) with parameters, prefixing the base path
 
   ```js
-  import { resolve } from '$app/paths';
-  resolve('about');
-  resolve('/blog/[slug]', { slug: 'hello' });
+  import { resolve } from "$app/paths";
+  resolve("about");
+  resolve("/blog/[slug]", { slug: "hello" });
   ```
 
 - **match**: match a pathname or URL to `{ id, params } | null`
 
   ```js
-  import { match } from '$app/paths';
-  const route = await match('blog/hello');
+  import { match } from "$app/paths";
+  const route = await match("blog/hello");
   ```
 
 ### Imports from `$app/server`
@@ -1632,18 +1652,18 @@ Do **NOT** use `base`, `assets`, or `resolveRoute` (removed in SvelteKit 3). Use
 - **getRequestEvent**: retrieve the current server `RequestEvent`
 
   ```js
-  import { getRequestEvent } from '$app/server';
+  import { getRequestEvent } from "$app/server";
   export function load() {
-  	const event = getRequestEvent();
-  	console.log(event.url);
+    const event = getRequestEvent();
+    console.log(event.url);
   }
   ```
 
 - **read**: read a static asset imported by Vite as a `Response`
 
   ```js
-  import { read } from '$app/server';
-  import fileUrl from './data.txt';
+  import { read } from "$app/server";
+  import fileUrl from "./data.txt";
   const res = read(fileUrl);
   console.log(await res.text());
   ```
@@ -1656,7 +1676,7 @@ Do **NOT** use `base`, `assets`, or `resolveRoute` (removed in SvelteKit 3). Use
 
   ```svelte
   <script>
-    import { navigating } from '$app/state';
+    import { navigating } from "$app/state";
     console.log(navigating.from, navigating.to);
   </script>
   ```
@@ -1665,9 +1685,10 @@ Do **NOT** use `base`, `assets`, or `resolveRoute` (removed in SvelteKit 3). Use
 
   ```svelte
   <script>
-    import { page } from '$app/state';
+    import { page } from "$app/state";
     const path = $derived(page.url.pathname);
   </script>
+
   {path}
   ```
 
@@ -1675,10 +1696,10 @@ Do **NOT** use `base`, `assets`, or `resolveRoute` (removed in SvelteKit 3). Use
 
   ```svelte
   <script>
-    import { updated } from '$app/state';
+    import { updated } from "$app/state";
     $effect(() => {
       if (updated.current) {
-        alert('A new version is available. Refresh?');
+        alert("A new version is available. Refresh?");
       }
     });
   </script>
@@ -1690,13 +1711,13 @@ Do **NOT** use `base`, `assets`, or `resolveRoute` (removed in SvelteKit 3). Use
 - **`$app/env/private`**: private environment variables declared in `src/env.ts` (server-only; dynamic by default or compile-time inlined with `static: true`).
 
   ```js
-  import { API_KEY } from '$app/env/private';
+  import { API_KEY } from "$app/env/private";
   ```
 
 - **`$app/env/public`**: public environment variables declared with `public: true` in `src/env.ts` (safe on client; also available in `src/app.html` as `%sveltekit.env.NAME%`).
 
   ```js
-  import { PUBLIC_URL } from '$app/env/public';
+  import { PUBLIC_URL } from "$app/env/public";
   ```
 
 - Do **NOT** use `$env/dynamic/*` or `$env/static/*` (deprecated in SvelteKit 3).
@@ -1711,8 +1732,9 @@ Subpath import alias for `src/lib` declared in `package.json` `imports` (`"#lib"
 
 ```svelte
 <script>
-  import Button from '#lib/Button.svelte';
+  import Button from "#lib/Button.svelte";
 </script>
+
 <Button>Click me</Button>
 ```
 

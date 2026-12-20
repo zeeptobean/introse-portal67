@@ -1,12 +1,22 @@
-<svelte:head>
-  <title>Grades | Portal67</title>
-</svelte:head>
+<script lang="ts">
+  import TermPicker from "#lib/academics/TermPicker.svelte";
+  import Resource from "#lib/academics/Resource.svelte";
+  import { results } from "#lib/academics/data";
+  import Report from "./Report.svelte";
+</script>
 
-<div class="mb-4">
-  <h1 class="text-2xl font-bold tracking-tight text-brand-950">Grades</h1>
-  <p class="mt-0.5 text-sm text-slate-600">Your grades and semester / cumulative GPA estimations.</p>
-</div>
-
-<section class="rounded-md border border-slate-300 bg-white p-6 text-sm text-slate-500 shadow-sm">
-  Grade summary coming soon.
-</section>
+<svelte:head><title>Grades | Portal67</title></svelte:head>
+<Resource load={results} label="grades">
+  {#snippet children(report)}
+    <TermPicker
+      title="Grades"
+      description="Semester results, credits and cumulative performance."
+      terms={report.terms.map((t) => t.term)}
+    >
+      {#snippet children(term)}
+        {@const semester = report.terms.find((t) => t.term.id === term.id)}
+        {#if semester}<Report {report} {semester} />{/if}
+      {/snippet}
+    </TermPicker>
+  {/snippet}
+</Resource>
