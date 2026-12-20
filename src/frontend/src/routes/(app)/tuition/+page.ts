@@ -1,5 +1,5 @@
 import type { PageLoad } from './$types';
-import { api } from "#lib/api/client";
+import { api, withAuth } from "#lib/api/client";
 import type { components } from "#lib/api";
 
 type TuitionSummary = components["schemas"]["TuitionSummary"];
@@ -11,7 +11,7 @@ export const load: PageLoad = async ({ fetch }) => {
 
 	if (accessToken) {
 		const { response, data } = await api.GET("/api/affairs/me/tuition", {
-			fetch,
+			fetch: withAuth(fetch),
 			headers: { Authorization: `Bearer ${accessToken}` },
 		});
 

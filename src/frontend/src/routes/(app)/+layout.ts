@@ -1,5 +1,5 @@
 import type { LayoutLoad } from './$types';
-import { api } from "#lib/api/client";
+import { api, withAuth } from "#lib/api/client";
 import type { paths } from "#lib/api";
 
 // Makes this layout (and its child routes) client-only SPA rendering
@@ -12,7 +12,7 @@ export const load: LayoutLoad = async( {fetch} ) => {
     let user: User | undefined = undefined;
     
 	const { response, data } = await api.GET("/api/auth/me", {
-        fetch,
+        fetch: withAuth(fetch),
         headers: {
             Authorization: `Bearer ${accessToken}`,
         },
