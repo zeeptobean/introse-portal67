@@ -13,7 +13,7 @@ import (
 )
 
 func TestAdminOperations(t *testing.T) {
-	ctx, _, dsn := serviceTestDB(t)
+	ctx, db, dsn := serviceTestDB(t)
 	sign, verify := authntest.Keys(t)
 	pool := domainPool(t, ctx, dsn, "identity")
 	api, err := app.NewIdentityHandler(pool, nil, sign, nil, nil)
@@ -52,8 +52,18 @@ func TestAdminOperations(t *testing.T) {
 	call(student.AccessToken, "GET", accounts, "", 403)
 	call(student.AccessToken, "GET", mine, "", 200)
 	const deny = `{"role":"STUDENT","service":"grades","operation":"read","restricted":true}`
+	// Administrative changes must fail closed if their audit insert fails.
+	if _, err := db.Exec(ctx, "ALTER TABLE portal67_security.audit ADD CONSTRAINT fail_policy_audit CHECK (action <> 'policy.updated')"); err != nil {
+		t.Fatal(err)
+	}
+	call(admin, "PUT", "/api/admin/policies", deny, 500)
+	call(student.AccessToken, "GET", mine, "", 200)
+	if _, err := db.Exec(ctx, "ALTER TABLE portal67_security.audit DROP CONSTRAINT fail_policy_audit"); err != nil {
+		t.Fatal(err)
+	}
 	call(admin, "PUT", "/api/admin/policies", deny, 200)
 	call(student.AccessToken, "GET", mine, "", 403)
+	call(student.AccessToken, "GET", "/api/grades/me/results", "", 403)
 	if !strings.Contains(call(admin, "GET", "/api/admin/policies", "", 200), "grades") {
 		t.Fatal("missing restriction")
 	}
@@ -69,7 +79,9 @@ func TestAdminOperations(t *testing.T) {
 	call(admin, "POST", accounts, strings.Replace(create, "1\"}", "x\"}", 1), 400)
 	call(admin, "POST", accounts, create, 201)
 	call(admin, "POST", accounts, create, 409)
-	login(" TEST@example.com ", "longpassword1")
+	lecturer := login(" TEST@example.com ", "longpassword1")
+	call(lecturer.AccessToken, "GET", "/api/admin/audit", "", 403)
+	call(lecturer.AccessToken, "PUT", "/api/admin/security", "{}", 403)
 	lookup := func(q string) (string, int64) {
 		t.Helper()
 		body := call(admin, "GET", accounts+"?q="+q, "", 200)
@@ -95,6 +107,7 @@ func TestAdminOperations(t *testing.T) {
 	const profile = `{"full_name":"Test","email":"new@example.com","role":"AFFAIRS_STAFF","is_active":false,"version":%d}`
 	path, v = lookup("PA9999")
 	call(admin, "PUT", path, fmt.Sprintf(profile, v), 200)
+	call(lecturer.AccessToken, "GET", "/api/auth/me", "", 401)
 	call("", "POST", "/api/auth/login", `{"identifier":"PA9999","password":"longpassword1"}`, 403)
 	call(admin, "PUT", "/api/admin/security", `{"min_password_length":13,"require_digit":true,"identifier_limit":1,"ip_limit":30}`, 200)
 	call("", "POST", "/api/auth/login", `{"identifier":"student1@portal67.test","password":"wrong"}`, 401)
