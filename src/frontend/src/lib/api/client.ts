@@ -28,7 +28,7 @@ function refreshAccessToken(baseFetch: typeof globalThis.fetch): Promise<boolean
     if (!refreshToken || isExpired(refreshTokenExpiry)) return false;
 
     try {
-      const res = await baseFetch("/api/auth/refresh", {
+      const res = await baseFetch(`${BACKEND_URL}/api/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: refreshToken }),
@@ -37,15 +37,7 @@ function refreshAccessToken(baseFetch: typeof globalThis.fetch): Promise<boolean
 
       const data = await res.json();
       localStorage.setItem("access_token", data.access_token);
-      localStorage.setItem(
-        "access_token_expiry",
-        new Date(Date.now() + data.expires_in * 1000).toISOString(),
-      );
       localStorage.setItem("refresh_token", data.refresh_token);
-      localStorage.setItem(
-        "refresh_token_expiry",
-        new Date(Date.now() + (data.refresh_expires_in ?? 0) * 1000).toISOString(),
-      );
       return true;
     } catch {
       return false;
@@ -79,6 +71,8 @@ export function withAuth(baseFetch: typeof globalThis.fetch = globalThis.fetch) 
       if (refreshed) {
         response = await send();
       } else {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
         await goto("/login", { replace: true });
       }
     }
