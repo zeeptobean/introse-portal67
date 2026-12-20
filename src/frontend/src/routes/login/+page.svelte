@@ -17,15 +17,7 @@
     }
     if (data) {
       localStorage.setItem("access_token", data.access_token);
-      localStorage.setItem(
-        "access_token_expiry",
-        new Date(Date.now() + data.expires_in * 1000).toISOString(),
-      );
       localStorage.setItem("refresh_token", data.refresh_token);
-      localStorage.setItem(
-        "refresh_token_expiry",
-        new Date(Date.now() + data.refresh_expires_in * 1000).toISOString(),
-      );
       await goto(data.user.role === "STUDENT" ? "/dashboard" : "/profile", { refreshAll: true });
     }
   }
