@@ -55,7 +55,7 @@ export function withAuth(baseFetch: typeof globalThis.fetch = globalThis.fetch) 
 	return async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
 		const send = () => {
 			const token = localStorage.getItem("access_token");
-			const headers = new Headers(init.headers);
+			const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
 			if (token) headers.set("Authorization", `Bearer ${token}`);
 			return baseFetch(input, { ...init, headers });
 		};

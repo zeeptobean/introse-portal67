@@ -167,7 +167,10 @@
     const res = await api.DELETE("/api/registration/sections/{id}", {
       fetch: withAuth(fetch),
       headers: authHeaders(),
-      params: { path: { id: String(enrollment.section_id) } },
+      params: {
+        path: { id: String(enrollment.section_id) },
+        header: { "Idempotency-Key": crypto.randomUUID() },
+      },
     });
     busy = false;
     if (res.response.ok) {
