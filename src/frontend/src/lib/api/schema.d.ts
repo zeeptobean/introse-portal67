@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/grades/sheets/submitted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List grade sheets awaiting review, oldest first */
+        get: operations["submittedSheets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -148,6 +165,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/academic/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List departments for course setup and filtering */
+        get: operations["listDepartments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/academic/programs": {
         parameters: {
             query?: never;
@@ -165,6 +199,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/academic/classrooms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a classroom and validate its configuration */
+        put: operations["replaceClassroom"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/academic/classrooms": {
         parameters: {
             query?: never;
@@ -175,6 +226,24 @@ export interface paths {
         /** List classrooms and their capacities */
         get: operations["listClassrooms"];
         put?: never;
+        /** Create a classroom and validate its configuration */
+        post: operations["createClassroom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/academic/courses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a course and validate its configuration */
+        put: operations["replaceCourse"];
         post?: never;
         delete?: never;
         options?: never;
@@ -192,7 +261,8 @@ export interface paths {
         /** Search courses by code or name */
         get: operations["listCourses"];
         put?: never;
-        post?: never;
+        /** Create a course and validate its configuration */
+        post: operations["createCourse"];
         delete?: never;
         options?: never;
         head?: never;
@@ -265,6 +335,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/academic/sections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a section and validate its configuration */
+        put: operations["replaceSection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/academic/sections": {
         parameters: {
             query?: never;
@@ -275,7 +362,8 @@ export interface paths {
         /** Browse the registration catalog */
         get: operations["listSectionsFromAcademicPath"];
         put?: never;
-        post?: never;
+        /** Create a section and validate its configuration */
+        post: operations["createSection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -392,9 +480,11 @@ export interface paths {
         post?: never;
         /**
          * Drop the student's enrollment in a section
-         * @description Active students can drop ungraded enrollments while the registration window is open.
+         * @description Active students can drop ungraded enrollments before the drop deadline of their open track and cohort window.
+         *     Re-registering reactivates the same enrollment and preserves its public ID.
          *     The drop and seat release marker commit together (BR-08). The worker retries a release
-         *     if the seat engine is unavailable after the drop. A second drop returns `ALREADY_DROPPED` (TC-17).
+         *     if the seat engine is unavailable after the drop. A retry with the same key replays the original cancellation.
+         *     A new command on a cancelled enrollment returns ALREADY_DROPPED (TC-17).
          */
         delete: operations["dropSection"];
         options?: never;
@@ -426,8 +516,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        /** Set the registration and drop window for a term, track and cohort */
+        /** List windows, restricted to the signed-in student's track and cohort for students */
+        get: operations["listRegistrationWindows"];
+        /**
+         * Set the registration and drop window for a term, track and cohort
+         * @description Create with version zero or omitted. Updates require the current version. Only open windows can be suspended. Close before rescheduling. Reopen with OPEN.
+         */
         put: operations["setRegistrationWindow"];
         post?: never;
         delete?: never;
@@ -638,9 +732,11 @@ export interface paths {
         /** Roster and current scores of a section the lecturer teaches */
         get: operations["getSectionRoster"];
         /**
-         * Record or change scores
-         * @description Open to assigned lecturers and teaching assistants for sections using legacy total scores.
-         *     Sections with a grade sheet use the component scores endpoint.
+         * Save a draft of total scores
+         * @description Assigned lecturers and teaching assistants can save a single Total component
+         *     for sections without an existing rubric or published grades. Submission by
+         *     the primary lecturer and finalization by Academic Affairs are required
+         *     before scores appear in results. Staff-defined rubrics use the components endpoint.
          *     Saves all scores in one transaction. Each `enrollment_id` must be an
          *     active enrollment of this section and may appear once. Every changed
          *     score is added to the grade history. Refused after the term's
@@ -943,6 +1039,41 @@ export interface paths {
         patch: operations["reviewGradeAppeal"];
         trace?: never;
     };
+    "/api/affairs/announcements/audiences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List available faculty and program targets without member details */
+        get: operations["announcementAudiences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/affairs/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Global, current membership and own announcements, newest first */
+        get: operations["listAnnouncements"];
+        put?: never;
+        /** Publish a confirmed announcement (AFFAIRS_STAFF) */
+        post: operations["publishAnnouncement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/affairs/me/tuition": {
         parameters: {
             query?: never;
@@ -1223,6 +1354,75 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CourseSetup: {
+            code: string;
+            name: string;
+            credits: number;
+            /** @enum {unknown} */
+            kind: "course" | "specialized_topic";
+            department_id: components["schemas"]["Id"];
+            /**
+             * @description Fixed once sections exist.
+             * @default false
+             */
+            has_lab: boolean;
+        };
+        ClassroomSetup: {
+            room_code: string;
+            building: string;
+            /** @enum {unknown} */
+            campus: "CS1_NV_CU" | "CS2_LINH_TRUNG";
+            room_capacity: number;
+            /** @enum {unknown} */
+            room_type: "THEORY" | "COMPUTER_LAB" | "HALL";
+        };
+        /**
+         * @description Save the complete section in one transaction. The term and course cannot change.
+         *     Include theory and, for lab courses only, practice in a computer lab. Each room
+         *     must fit the section. Exactly one lecturer must be PRIMARY. Only PUBLISHED
+         *     sections are selectable. Reductions below active enrollment take effect as seats free up.
+         */
+        SectionSetup: {
+            term_id: components["schemas"]["Id"];
+            course_id: components["schemas"]["Id"];
+            section_code: string;
+            capacity: number;
+            /** @enum {unknown} */
+            program_track: "STANDARD" | "PROJECT_BASED";
+            cohort_year?: number | null;
+            /** @default false */
+            is_cross_enrollment_allowed: boolean;
+            /**
+             * @default PUBLISHED
+             * @enum {unknown}
+             */
+            publication_status: "DRAFT" | "PUBLISHED" | "CLOSED";
+            lecturers: components["schemas"]["LecturerAssignment"][];
+            schedules: {
+                classroom_id: components["schemas"]["Id"];
+                /** @enum {unknown} */
+                session_type: "THEORY" | "PRACTICE";
+                day_of_week: number;
+                start_period: number;
+                end_period: number;
+            }[];
+        };
+        /** @description GLOBAL has no target. PROGRAM requires only program_id and FACULTY only faculty_id. */
+        AnnouncementContent: {
+            title: string;
+            body_markdown: string;
+            /** @enum {unknown} */
+            audience_type: "GLOBAL" | "PROGRAM" | "FACULTY";
+            program_id?: components["schemas"]["Id"];
+            faculty_id?: components["schemas"]["Id"];
+        };
+        Announcement: components["schemas"]["AnnouncementContent"] & {
+            /** Format: uuid */
+            id: string;
+            author_id: components["schemas"]["Id"];
+            /** Format: date-time */
+            published_at: string;
+        };
         /**
          * @description 64-bit record ID serialized as a decimal string.
          * @example 42
@@ -1354,6 +1554,7 @@ export interface components {
             faculty_id: components["schemas"]["Id"];
         };
         CatalogCourse: components["schemas"]["Course"] & {
+            department_id?: components["schemas"]["Id"];
             has_lab: boolean;
         };
         CatalogClassroom: components["schemas"]["Classroom"] & {
@@ -1398,6 +1599,10 @@ export interface components {
             capacity: number;
             enrolled_count: number;
             seats_available: number;
+            /** @enum {unknown} */
+            publication_status?: "DRAFT" | "PUBLISHED" | "CLOSED";
+            department_id?: components["schemas"]["Id"];
+            cohort_year?: number;
             /** @enum {unknown} */
             program_track?: "STANDARD" | "PROJECT_BASED";
             is_cross_enrollment_allowed?: boolean;
@@ -1461,6 +1666,7 @@ export interface components {
             updated_at: string;
         };
         RegistrationWindow: {
+            version?: number;
             term_id: components["schemas"]["Id"];
             /** @enum {unknown} */
             program_track: "STANDARD" | "PROJECT_BASED";
@@ -1547,6 +1753,8 @@ export interface components {
             conflicts_with: components["schemas"]["Id"][];
         };
         CourseResult: {
+            /** @description A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. */
+            conversion_missing?: boolean;
             enrollment_id: components["schemas"]["Id"];
             course: components["schemas"]["Course"];
             section_code: string;
@@ -1555,16 +1763,24 @@ export interface components {
             grade_points: number | null;
         };
         TermResults: {
+            /** @description A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. */
+            conversion_missing?: boolean;
             term: components["schemas"]["Term"];
             courses: components["schemas"]["CourseResult"][];
             graded_credits: number;
-            /** @description Null when no course in the term is graded. */
+            /** @description Credits for passing results with positive grade points. */
+            earned_credits: number;
+            /** @description Null when no course is graded or a grade band is missing. */
             gpa: number | null;
         };
         Results: {
+            /** @description A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. */
+            conversion_missing?: boolean;
             terms: components["schemas"]["TermResults"][];
             graded_credits: number;
-            /** @description Weighted GPA using the highest graded attempt per course. */
+            /** @description Credits for passing results with positive grade points. */
+            earned_credits: number;
+            /** @description Weighted GPA using the highest graded attempt per course. Null if a selected attempt lacks a conversion. */
             cumulative_gpa: number | null;
         };
         RosterEntry: {
@@ -1607,6 +1823,8 @@ export interface components {
         };
         GradeSheet: components["schemas"]["GradeSheetState"] & {
             section_id: components["schemas"]["Id"];
+            /** @description Latest staff feedback while the returned sheet is in draft. */
+            return_reason?: string;
             components: components["schemas"]["GradeComponent"][];
             scores: components["schemas"]["ComponentScore"][];
         };
@@ -1670,6 +1888,9 @@ export interface components {
             student_id: components["schemas"]["Id"];
             full_name: string;
             score: number;
+            /** @description Present for component edits and absent for published totals. */
+            component?: string;
+            previous_score?: number;
             graded_by: components["schemas"]["Person"];
             /** Format: date-time */
             created_at: string;
@@ -1899,6 +2120,10 @@ export interface components {
              * @description Domain event type that produced the notification.
              * @example registration.enrollment.created
              * @example registration.enrollment.cancelled
+             * @example registration.window.opened
+             * @example grades.grade_sheet.submitted
+             * @example grades.grade_sheet.returned
+             * @example grades.grade_sheet.finalized
              * @example grades.grade.recorded
              * @example grades.grade.orphaned
              * @example affairs.document_request.submitted
@@ -2029,6 +2254,45 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    submittedSheets: {
+        parameters: {
+            query?: {
+                term_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current submissions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        section_id?: string;
+                        term_id?: string;
+                        section_code?: string;
+                        course_code?: string;
+                        primary_lecturer?: string;
+                        /** Format: date-time */
+                        submitted_at?: string;
+                        version?: number;
+                        student_count?: number;
+                    }[];
+                };
+            };
+            /** @description Academic Affairs only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -2260,6 +2524,31 @@ export interface operations {
             502: components["responses"]["BadGateway"];
         };
     };
+    listDepartments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Departments ordered by code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                        department_code: string;
+                        department_name: string;
+                        faculty_id: components["schemas"]["Id"];
+                    }[];
+                };
+            };
+        };
+    };
     listPrograms: {
         parameters: {
             query?: never;
@@ -2283,6 +2572,63 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    replaceClassroom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Positive integer record ID. */
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassroomSetup"];
+            };
+        };
+        responses: {
+            /** @description Saved record ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                    };
+                };
+            };
+            /** @description Invalid configuration or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Academic staff only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate record, booking conflict or incompatible change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listClassrooms: {
         parameters: {
             query?: never;
@@ -2304,6 +2650,117 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    createClassroom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassroomSetup"];
+            };
+        };
+        responses: {
+            /** @description Saved record ID */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                    };
+                };
+            };
+            /** @description Invalid configuration or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Academic staff only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate record, booking conflict or incompatible change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replaceCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Positive integer record ID. */
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseSetup"];
+            };
+        };
+        responses: {
+            /** @description Saved record ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                    };
+                };
+            };
+            /** @description Invalid configuration or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Academic staff only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate record, booking conflict or incompatible change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listCourses: {
@@ -2330,6 +2787,60 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    createCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseSetup"];
+            };
+        };
+        responses: {
+            /** @description Saved record ID */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                    };
+                };
+            };
+            /** @description Invalid configuration or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Academic staff only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate record, booking conflict or incompatible change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listTerms: {
@@ -2453,11 +2964,72 @@ export interface operations {
             502: components["responses"]["BadGateway"];
         };
     };
+    replaceSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Positive integer record ID. */
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionSetup"];
+            };
+        };
+        responses: {
+            /** @description Saved record ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                    };
+                };
+            };
+            /** @description Invalid configuration or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Academic staff only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate record, booking conflict or incompatible change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listSectionsFromAcademicPath: {
         parameters: {
             query?: {
                 /** @description Limit results to one term. Omit for all terms. */
                 term_id?: components["parameters"]["TermIdQuery"];
+                department_id?: number;
+                campus?: "CS1_NV_CU" | "CS2_LINH_TRUNG";
+                /** @description Includes unrestricted sections. Student scope always applies. */
+                cohort_year?: number;
                 kind?: components["schemas"]["CourseKind"];
                 q?: string;
             };
@@ -2479,6 +3051,60 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    createSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionSetup"];
+            };
+        };
+        responses: {
+            /** @description Saved record ID */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                    };
+                };
+            };
+            /** @description Invalid configuration or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Academic staff only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate record, booking conflict or incompatible change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getMyAcademicTimetable: {
@@ -2538,6 +3164,10 @@ export interface operations {
             query?: {
                 /** @description Limit results to one term. Omit for all terms. */
                 term_id?: components["parameters"]["TermIdQuery"];
+                department_id?: number;
+                campus?: "CS1_NV_CU" | "CS2_LINH_TRUNG";
+                /** @description Includes unrestricted sections. Student scope always applies. */
+                cohort_year?: number;
                 kind?: components["schemas"]["CourseKind"];
                 /** @description Case-insensitive substring of the course code or name. */
                 q?: string;
@@ -2606,7 +3236,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             /**
              * @description `permission denied` (not a student), `only active students can register` (code
-             *     `NOT_ELIGIBLE`), or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
+             *     `NOT_ELIGIBLE`), outside the registration window (`REGISTRATION_WINDOW_CLOSED`, TC-12),
+             *     or outside the allowed audience (`COHORT_RESTRICTED`, `TRACK_RESTRICTED`, `PETITION_REQUIRED`).
              */
             403: {
                 headers: {
@@ -2688,7 +3319,10 @@ export interface operations {
     dropSection: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Unique per student and drop command. Reuse only for retries. */
+                "Idempotency-Key": string;
+            };
             path: {
                 id: components["parameters"]["ResourceIdPath"];
             };
@@ -2725,7 +3359,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodedError"];
                 };
             };
-            /** @description The enrollment has a grade or was already dropped (code `ALREADY_DROPPED`). */
+            /** @description The enrollment has a grade, was already dropped (`ALREADY_DROPPED`), or the key belongs to a different section (`IDEMPOTENCY_KEY_REUSED`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2790,6 +3424,28 @@ export interface operations {
             };
         };
     };
+    listRegistrationWindows: {
+        parameters: {
+            query?: {
+                term_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching windows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationWindow"][];
+                };
+            };
+        };
+    };
     setRegistrationWindow: {
         parameters: {
             query?: never;
@@ -2803,7 +3459,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved window. */
+            /** @description Saved window including the next version. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2817,6 +3473,13 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             /** @description Term not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale version or invalid window transition. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3207,7 +3870,7 @@ export interface operations {
              * @description Invalid body or grade, for example
              *     `grade 2: score must be between 0 and 10`,
              *     `grade 1: duplicate enrollment 42`,
-             *     `enrollment 42 is not an active enrollment of this section`.
+             *     `enrollment 42 or grade component is invalid for this section`.
              */
             400: {
                 headers: {
@@ -3220,7 +3883,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             /**
              * @description `permission denied` (not a lecturer) or `you do not teach this section`.
-             *     Every assignment, including teaching assistants, may enter scores (BR-14).
+             *     Every assignment, including teaching assistants, may enter draft scores (BR-14).
+             *     Published totals are read-only on this route.
              */
             403: {
                 headers: {
@@ -3231,7 +3895,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["SectionNotFound"];
-            /** @description `grading for this term has closed; grades are final` */
+            /** @description Grading has closed, the sheet is submitted, or a staff-defined rubric requires the component route. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3887,6 +4551,97 @@ export interface operations {
             };
             /** @description An appeal is already open or its state has changed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    announcementAudiences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Use the returned ID for the corresponding program_id or faculty_id. GLOBAL needs no ID. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        audience_type: "PROGRAM" | "FACULTY";
+                        id: components["schemas"]["Id"];
+                        code: string;
+                        name: string;
+                    }[];
+                };
+            };
+            /** @description Affairs staff only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAnnouncements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Markdown source. Sanitize before rendering. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"][];
+                };
+            };
+        };
+    };
+    publishAnnouncement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementContent"];
+            };
+        };
+        responses: {
+            /** @description Published */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
+                };
+            };
+            /** @description Invalid content or audience */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Affairs staff only */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
