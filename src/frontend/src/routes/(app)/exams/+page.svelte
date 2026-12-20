@@ -1,12 +1,21 @@
-<svelte:head>
-  <title>Exams | Portal67</title>
-</svelte:head>
+<script lang="ts">
+  import Resource from "#lib/academics/Resource.svelte";
+  import TermPicker from "#lib/academics/TermPicker.svelte";
+  import { terms, exams } from "#lib/academics/data";
+  import Agenda from "./Agenda.svelte";
+</script>
 
-<div class="mb-4">
-  <h1 class="text-2xl font-bold tracking-tight text-brand-950">Exams</h1>
-  <p class="mt-0.5 text-sm text-slate-600">Examination dates and slots, with conflicts highlighted.</p>
-</div>
-
-<section class="rounded-md border border-slate-300 bg-white p-6 text-sm text-slate-500 shadow-sm">
-  Exam schedule coming soon.
-</section>
+<svelte:head><title>Exams | Portal67</title></svelte:head>
+<Resource load={terms} label="semesters">
+  {#snippet children(list)}
+    <TermPicker terms={list} title="Exams" description="Exams by date · Vietnam time (UTC+7)">
+      {#snippet children(term)}
+        <Resource load={() => exams(term)} label="exams">
+          {#snippet children(entries)}
+            <Agenda {entries} />
+          {/snippet}
+        </Resource>
+      {/snippet}
+    </TermPicker>
+  {/snippet}
+</Resource>
