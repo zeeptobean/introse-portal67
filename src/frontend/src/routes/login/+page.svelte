@@ -4,15 +4,15 @@
 
   let identifier = $state("");
   let password = $state("");
-  let errorString = $state("");
+  let errorString: String | null = $state(null);
 
   async function login(e: SubmitEvent) {
     e.preventDefault();
     const { response, data, error } = await api.POST("/api/auth/login", {
       body: { identifier, password },
     });
-    if (!response.ok && error) {
-      errorString = error.error;
+    if (!response.ok) {
+      errorString = error?.error ?? "An unknown error occurred.";
       return;
     }
     if (data) {
@@ -20,8 +20,8 @@
       localStorage.setItem('access_token_expiry', new Date(Date.now() + data.expires_in * 1000).toISOString());
       localStorage.setItem('refresh_token', data.refresh_token);
       localStorage.setItem('refresh_token_expiry', new Date(Date.now() + data.refresh_expires_in * 1000).toISOString());
+      await goto("/profile", { refreshAll: true });
     }
-    await goto("/profile", { invalidateAll: true });
   }
 </script>
 

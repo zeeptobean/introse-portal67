@@ -12,9 +12,10 @@ export const load: LayoutLoad = async( {fetch} ) => {
     let user: User | undefined = undefined;
     
 	const { response, data } = await api.GET("/api/auth/me", {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
+        fetch,
+        headers: {
+            Authorization: `Bearer ${accessToken}`,
+        },
     });
 
     if (response.ok && data) {

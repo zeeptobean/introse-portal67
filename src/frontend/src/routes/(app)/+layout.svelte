@@ -12,6 +12,7 @@
   import type { LayoutProps } from './$types';
   import { goto } from "$app/navigation";
   import { api } from "#lib/api/client";
+  import { page } from '$app/state';
 
   let { children, data }: LayoutProps = $props();
   let user = $derived(data.user);
@@ -21,12 +22,21 @@
     { label: "Today", icon: ClockIcon, href: "/dashboard" },
     { label: "Registration", icon: ListBulletsIcon, href: "/reg-catalog" },
     { label: "Schedule", icon: CalendarBlankIcon, href: "/schedule" },
-    { label: "Exams", icon: NotebookIcon, href: "/exams-fianl" },
+    { label: "Exams", icon: NotebookIcon, href: "/exams-final" },
     { label: "Grades", icon: GraduationCapIcon, href: "/grades-summary" },
     { label: "Requests", icon: ClipboardTextIcon, href: "/requests" },
     { label: "Tuition", icon: CreditCardIcon, href: "/tuition" },
     { label: "My profile", icon: UserCircleIcon, href: "/profile" },
   ];
+
+  // Prefer route.id (pattern) so /schedule/123 still matches "Schedule";
+  // fall back to pathname for catch-all/unmatched routes.
+  let activeHref = $derived.by(() => {
+    const id = page.route.id?.replace(/\/\d+$/, ''); // strip trailing param, if any
+    const path = page.url.pathname;
+    const item = navItems.find((i) => id === i.href || path === i.href || path.startsWith(`${i.href}/`));
+    return item?.href ?? null;
+  });
 
   async function logout(e: SubmitEvent) {
     e.preventDefault();
@@ -40,7 +50,7 @@
       localStorage.removeItem("refresh_token");
       localStorage.removeItem("refresh_token_expiry");
       signingOut = true;
-      await goto("/login", { invalidateAll: true });
+      await goto("/login", { refreshAll: true });
     } else {
       console.error("Logout failed:", error);
     }
@@ -62,7 +72,7 @@
         {@const Icon = item.icon}
         <a
           href={item.href}
-          aria-current={item.label === "My profile" ? "page" : undefined}
+          aria-current={page.url.pathname === item.href ? "page" : undefined}
           class="flex shrink-0 items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-950 aria-[current=page]:bg-emerald-50 aria-[current=page]:text-emerald-900 lg:w-full"
         >
           <Icon size={18} weight="regular" />
