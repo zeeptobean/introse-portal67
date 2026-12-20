@@ -112,6 +112,7 @@
   ]);
 
   const affairsNavItems = $derived([
+    { label: "Manage Request", icon: ClipboardTextIcon, href: "/requests/manage" },
     { label: "Manage Tuition", icon: CreditCardIcon, href: "/tuition/manage" },
   ]);
 
