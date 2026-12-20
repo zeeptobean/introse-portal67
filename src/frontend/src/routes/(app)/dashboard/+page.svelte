@@ -1,12 +1,13 @@
-<svelte:head>
-  <title>Today | Portal67</title>
-</svelte:head>
+<script lang="ts">
+  import type { PageProps } from "./$types";
+  import StudentToday from "./StudentToday.svelte";
+  let { data }: PageProps = $props();
+</script>
 
-<div class="mb-4">
-  <h1 class="text-2xl font-bold tracking-tight text-brand-950">Today</h1>
-  <p class="mt-0.5 text-sm text-slate-600">Your classes, announcements and to-dos for today.</p>
-</div>
-
-<section class="rounded-md border border-slate-300 bg-white p-6 text-sm text-slate-500 shadow-sm">
-  Dashboard content coming soon.
-</section>
+<svelte:head><title>Today | Portal67</title></svelte:head>
+{#if data.user?.role === "STUDENT"}
+  {#key data.user.id}<StudentToday />{/key}
+{:else}
+  <h1 class="mb-3 text-2xl font-bold text-brand-950">Today</h1>
+  <a class="text-sm font-medium text-blue-800 hover:underline" href="/profile">My profile</a>
+{/if}

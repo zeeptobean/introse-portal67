@@ -18,7 +18,7 @@
     if (data) {
       localStorage.setItem("access_token", data.access_token);
       localStorage.setItem("refresh_token", data.refresh_token);
-      await goto("/profile", { refreshAll: true });
+      await goto(data.user.role === "STUDENT" ? "/dashboard" : "/profile", { refreshAll: true });
     }
   }
 </script>
