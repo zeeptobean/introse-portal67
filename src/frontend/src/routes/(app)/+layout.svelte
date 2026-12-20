@@ -18,16 +18,42 @@
   let user = $derived(data.user);
   let signingOut = $state(false);
 
-  const navItems = [
-    { label: "Today", icon: ClockIcon, href: "/dashboard" },
+  const roleMap = {
+    "STUDENT": "Student",
+    "LECTURER": "Lecturer",
+    "ACADEMIC_STAFF": "Academic Staff",
+    "AFFAIRS_STAFF": "Affairs Staff",
+    "SYSTEM_ADMIN": "System Administrator",
+    undefined: "Unknown role"
+  };
+  let role = $derived(user?.role ?? "UNKNOWN");
+
+  const studentNavItems = $derived([
     { label: "Registration", icon: ListBulletsIcon, href: "/reg-catalog" },
     { label: "Schedule", icon: CalendarBlankIcon, href: "/schedule" },
     { label: "Exams", icon: NotebookIcon, href: "/exams-final" },
     { label: "Grades", icon: GraduationCapIcon, href: "/grades-summary" },
     { label: "Requests", icon: ClipboardTextIcon, href: "/requests" },
     { label: "Tuition", icon: CreditCardIcon, href: "/tuition" },
-    { label: "My profile", icon: UserCircleIcon, href: "/profile" },
-  ];
+  ]);
+
+  const affairsNavItems = $derived([
+    { label: "Manage Tuition", icon: CreditCardIcon, href: "/tuition/manage" },
+  ]);
+
+  const navItems = $derived.by(() => {
+    let tempNavItems = [
+      { label: "Today", icon: ClockIcon, href: "/dashboard" },
+      { label: "My profile", icon: UserCircleIcon, href: "/profile" },
+    ];
+    if (role === "STUDENT") {
+      tempNavItems = [...tempNavItems, ...studentNavItems];
+    }
+    else if (role === "AFFAIRS_STAFF") {
+      tempNavItems = [...tempNavItems, ...affairsNavItems];
+    }
+    return tempNavItems;
+  });
 
   // Prefer route.id (pattern) so /schedule/123 still matches "Schedule";
   // fall back to pathname for catch-all/unmatched routes.
