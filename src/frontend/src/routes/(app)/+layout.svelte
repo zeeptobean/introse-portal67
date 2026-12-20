@@ -63,6 +63,31 @@
     return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   }
 
+  export function isRouteActive(
+    pathname: string,
+    href: string,
+    options: { exact?: boolean; includeRoot?: boolean } = {}
+  ): boolean {
+    const normalize = (path: string) => {
+      const clean = path.split(/[?#]/)[0] || "/";
+      return clean.length > 1 && clean.endsWith("/") ? clean.slice(0, -1) : clean;
+    };
+
+    const current = normalize(pathname);
+    const target = normalize(href);
+
+    if (options.exact) {
+      return current === target;
+    }
+
+    // Avoid matching every route when href is "/" unless explicitly desired
+    if (target === "/") {
+      return options.includeRoot ? current === "/" : false;
+    }
+
+    return current === target || current.startsWith(`${target}/`);
+  }
+
   let { children, data }: LayoutProps = $props();
   let user = $derived(data.user);
   let signingOut = $state(false);
@@ -145,7 +170,7 @@
         {@const Icon = item.icon}
         <a
           href={item.href}
-          aria-current={page.url.pathname === item.href ? "page" : undefined}
+          aria-current={isRouteActive(page.url.pathname, item.href) ? "page" : undefined}
           class="flex shrink-0 items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-950 aria-[current=page]:bg-emerald-50 aria-[current=page]:text-emerald-900 lg:w-full"
         >
           <Icon size={18} weight="regular" />
