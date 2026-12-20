@@ -93,7 +93,9 @@
 		if (!detailId) return;
 		detailLoading = true;
 		detailError = "";
-		const { data, error } = await api.GET(`/api/affairs/requests/${detailId}`);
+		const { data, error } = await api.GET("/api/affairs/requests/{id}", {
+			params: { path: { id: detailId } }
+		});
 		if (error || !data) {
 			detailError = apiErrorMessage(error, "Could not load the request.");
 		} else {
@@ -124,7 +126,8 @@
 		actionPending = true;
 		actionError = "";
 
-		const { data, error } = await api.PATCH(`/api/affairs/requests/${detail.id}`, {
+		const { data, error } = await api.PATCH("/api/affairs/requests/{id}", {
+			params: { path: { id: detail.id } },
 			body: {
 				status: nextStatus as RequestStatus,
 				version: detail.version,
