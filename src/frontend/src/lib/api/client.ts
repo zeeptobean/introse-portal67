@@ -1,6 +1,7 @@
 import createClient from "openapi-fetch";
 import { goto } from "$app/navigation";
 import type { paths } from "./schema";
+import { BACKEND_URL } from "$app/env/public";
 
 const AUTH_PATHS = ["/api/auth/login", "/api/auth/refresh"];
 
@@ -87,7 +88,7 @@ export function withAuth(baseFetch: typeof globalThis.fetch = globalThis.fetch) 
 }
 
 export const api = createClient<paths>({
-  baseUrl: "",
+  baseUrl: BACKEND_URL,
   credentials: "include",
   fetch: withAuth(), // defaults to global fetch
 });
