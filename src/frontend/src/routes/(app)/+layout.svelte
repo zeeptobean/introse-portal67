@@ -104,6 +104,7 @@
   let role = $derived(user?.role ?? "UNKNOWN");
 
   const studentNavItems = $derived([
+    { label: "Today", icon: ClockIcon, href: "/dashboard" },
     { label: "Registration", icon: ListBulletsIcon, href: "/register" },
     { label: "Schedule", icon: CalendarBlankIcon, href: "/schedule" },
     { label: "Exams", icon: NotebookIcon, href: "/exams" },
@@ -117,15 +118,20 @@
     { label: "Manage Tuition", icon: CreditCardIcon, href: "/tuition/manage" },
   ]);
 
+  const lecturerNavItems = $derived([
+    { label: "Lecture management", icon: GraduationCapIcon, href: "/lecturer" },
+  ]);
+
   const navItems = $derived.by(() => {
     let tempNavItems = [
-      { label: "Today", icon: ClockIcon, href: "/dashboard" },
       { label: "My profile", icon: UserCircleIcon, href: "/profile" },
     ];
     if (role === "STUDENT") {
       tempNavItems = [...tempNavItems, ...studentNavItems];
     } else if (role === "AFFAIRS_STAFF") {
       tempNavItems = [...tempNavItems, ...affairsNavItems];
+    } else if (role === "LECTURER") {
+      tempNavItems = [...tempNavItems, ...lecturerNavItems];
     }
     return tempNavItems;
   });

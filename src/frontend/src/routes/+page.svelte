@@ -6,6 +6,6 @@
   let { children } = $props();
 
   onMount(async () => {
-    await goto("/dashboard", { replace: true });
+    await goto("/profile", { replace: true });
   });
 </script>
