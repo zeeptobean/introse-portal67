@@ -95,6 +95,11 @@ paths:
                     version: { type: integer }
                     student_count: { type: integer }
         "403": { description: Academic Affairs only }
+  /api/affairs/request-types:
+    get:
+      summary: List active request templates, fields and attachment rules
+      responses:
+        "200": { description: Ordered templates with code, name, category and required_evidence. }
   /api/health:
     get:
       tags: [ops]
@@ -2829,6 +2834,9 @@ components:
       type: object
       required: [enrollment_id, course, section_code, score, letter_grade, grade_points]
       properties:
+        section_id: { $ref: "#/components/schemas/Id" }
+        publication_status: { enum: [UNPUBLISHED, LEGACY, FINALIZED] }
+        finalized_at: { type: [string, "null"], format: date-time }
         conversion_missing: { type: boolean, description: A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. }
         enrollment_id: { $ref: "#/components/schemas/Id" }
         course: { $ref: "#/components/schemas/Course" }
@@ -3281,6 +3289,7 @@ components:
       properties:
         id: { $ref: "#/components/schemas/Id" }
         student: { $ref: "#/components/schemas/StudentRef" }
+        pickup_date: { type: [string, "null"], format: date }
         request_type_code: { $ref: "#/components/schemas/RequestType" }
         purpose: { type: string, description: The latest revision's purpose. }
         public_id: { $ref: "#/components/schemas/PublicId" }
@@ -3325,6 +3334,7 @@ components:
       additionalProperties: false
       required: [status, version]
       properties:
+        pickup_date: { type: string, format: date, description: Optional on approval only. }
         status: { $ref: "#/components/schemas/RequestStatus" }
         version: { type: integer, minimum: 1, description: The version the staff member reviewed. }
         reason:

@@ -169,6 +169,7 @@ func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	r.protected("PATCH /api/affairs/staff/payments/{id}", fees.UpdatePayment, auth.RoleAffairsStaff)
 
 	docs := documents.NewHandler(documents.NewService(documents.NewStore(pool)))
+	r.protected("GET /api/affairs/request-types", docs.Types, auth.RoleStudent, auth.RoleAffairsStaff)
 	r.protected("POST /api/affairs/requests", docs.Submit, auth.RoleStudent)
 	r.protected("GET /api/affairs/requests", docs.List, auth.RoleAffairsStaff)
 	r.protected("GET /api/affairs/requests/mine", docs.Mine, auth.RoleStudent)

@@ -504,14 +504,17 @@ func (s *Store) exams(ctx context.Context, studentID int64, termID *int64) ([]Ex
 func (s *Store) results(ctx context.Context, studentID int64) ([]CourseResult, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT e.id, `+termColumns+`, c.id, c.code, c.name, c.credits, c.kind, s.section_code,
-			g.score::float8, b.letter_grade, b.grade_points::float8
+			g.score::float8, b.letter_grade, b.grade_points::float8, s.id,
+            CASE WHEN g.score IS NULL THEN 'UNPUBLISHED' WHEN sh.status='FINALIZED' THEN 'FINALIZED' ELSE 'LEGACY' END,
+            (SELECT max(ev.created_at) FROM grade_sheet_events ev WHERE ev.section_id=s.id AND ev.status='FINALIZED')
 		FROM enrollments e
 		JOIN sections s ON s.id = e.section_id
 		JOIN terms t ON t.id = s.term_id
 		JOIN courses c ON c.id = s.course_id
 		LEFT JOIN grades g ON g.enrollment_id = e.id AND g.enrollment_version = e.version
-		LEFT JOIN LATERAL (
-			SELECT gb.letter_grade, gb.grade_points
+		LEFT JOIN grade_sheets sh ON sh.section_id=s.id
+        LEFT JOIN LATERAL (
+            SELECT gb.letter_grade, gb.grade_points
 			FROM grade_bands gb
 			WHERE gb.grading_scale_id = t.grading_scale_id AND gb.lower_bound <= g.score
 			ORDER BY gb.lower_bound DESC
@@ -526,7 +529,7 @@ func (s *Store) results(ctx context.Context, studentID int64) ([]CourseResult, e
 		var r CourseResult
 		dest := append([]any{&r.EnrollmentID}, termDest(&r.Term)...)
 		dest = append(dest, &r.Course.ID, &r.Course.Code, &r.Course.Name, &r.Course.Credits, &r.Course.Kind,
-			&r.SectionCode, &r.Score, &r.LetterGrade, &r.GradePoints)
+			&r.SectionCode, &r.Score, &r.LetterGrade, &r.GradePoints, &r.SectionID, &r.PublicationStatus, &r.FinalizedAt)
 		err := row.Scan(dest...)
 		return r, err
 	})

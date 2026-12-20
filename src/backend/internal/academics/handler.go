@@ -148,6 +148,10 @@ func (h *Handler) Drop(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := auth.UserFromContext(r.Context())
 	e, err := h.service.DropWithKey(r.Context(), u.ID, id, r.Header.Get("Idempotency-Key"))
+	if errors.Is(err, ErrEnrollmentNotFound) {
+		httpx.PermissionDenied(w)
+		return
+	}
 	if errors.Is(err, ErrIdempotencyKey) {
 		httpx.BadRequest(w, "Idempotency-Key header is required and must be at most 100 characters")
 		return
@@ -411,5 +415,5 @@ func writeError(w http.ResponseWriter, status int, code string, err error) {
 		httpx.Error(w, status, err.Error())
 		return
 	}
-	httpx.WriteJSON(w, status, map[string]string{"error": err.Error(), "code": code})
+	httpx.WriteJSON(w, status, map[string]string{"error": err.Error(), "message": err.Error(), "code": code})
 }

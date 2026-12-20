@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -197,6 +198,11 @@ func (s *Service) Review(ctx context.Context, staff auth.User, id int64, in Revi
 	if staff.Role != auth.RoleAffairsStaff {
 		return Request{}, ErrForbidden
 	}
+	if in.PickupDate != nil {
+		if _, err := time.Parse(time.DateOnly, *in.PickupDate); err != nil || in.Status != StatusApproved || strings.HasPrefix(*in.PickupDate, "0000-") {
+			return Request{}, &ValidationError{Message: "pickup_date requires approval and a valid YYYY-MM-DD date"}
+		}
+	}
 	in.Reason = strings.TrimSpace(in.Reason)
 	if !in.Status.valid() {
 		return Request{}, &ValidationError{Message: "status must be a request status"}
@@ -226,7 +232,7 @@ func (s *Service) Review(ctx context.Context, staff auth.User, id int64, in Revi
 				Current: current.status, Version: current.version,
 			}
 		}
-		if err := s.store.updateStatus(ctx, tx, id, in.Status); err != nil {
+		if err := s.store.updateStatus(ctx, tx, id, in.Status, in.PickupDate); err != nil {
 			return err
 		}
 		return s.store.insertEvent(ctx, tx, id, staff.ID, &current.status, in.Status, reason)
