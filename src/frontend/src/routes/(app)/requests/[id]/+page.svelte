@@ -22,6 +22,11 @@
 	let loadError = $state("");
 
 	async function loadRequest() {
+		if (!id) {
+			notFound = true;
+			loading = false;
+			return;
+		}
 		loading = true;
 		notFound = false;
 		loadError = "";
