@@ -28,7 +28,8 @@ type CatalogClassroom struct {
 // CatalogCourse includes the course's lab requirement.
 type CatalogCourse struct {
 	Course
-	HasLab bool `json:"has_lab"`
+	DepartmentID *int64 `json:"department_id,string,omitempty"`
+	HasLab       bool   `json:"has_lab"`
 }
 
 func (s *Service) Programs(ctx context.Context) ([]Program, error) {
@@ -67,7 +68,7 @@ func (s *Store) listClassrooms(ctx context.Context) ([]CatalogClassroom, error) 
 
 func (s *Store) listCourses(ctx context.Context, query string) ([]CatalogCourse, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT id, code, name, credits, kind, has_lab
+		SELECT id, code, name, credits, kind, department_id, has_lab
 		FROM courses
 		WHERE code ILIKE $1 OR name ILIKE $1
 		ORDER BY code`, dbx.ContainsPattern(query))
@@ -76,3 +77,5 @@ func (s *Store) listCourses(ctx context.Context, query string) ([]CatalogCourse,
 	}
 	return pgx.AppendRows([]CatalogCourse{}, rows, pgx.RowToStructByPos[CatalogCourse])
 }
+
+func validCampus(campus string) bool { return campus == "CS1_NV_CU" || campus == "CS2_LINH_TRUNG" }

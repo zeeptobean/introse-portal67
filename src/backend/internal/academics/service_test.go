@@ -56,11 +56,26 @@ func TestCumulativeGPAUsesHighestRetake(t *testing.T) {
 		{Course: other, Term: second, Score: new(5.0), GradePoints: new(2.0)},
 		{Course: Course{ID: 3, Credits: 2}, Term: second},
 	})
-	if out.GradedCredits != 4 || out.CumulativeGPA == nil || *out.CumulativeGPA != 3.5 {
+	if out.EarnedCredits != 4 || out.GradedCredits != 4 || out.CumulativeGPA == nil || *out.CumulativeGPA != 3.5 {
 		t.Fatalf("cumulative retake result = %+v", out)
 	}
 	if len(out.Terms) != 2 || *out.Terms[0].GPA != 4.0 || *out.Terms[1].GPA != 2.75 {
 		t.Fatalf("semester GPAs must retain the two attempts: %+v", out.Terms)
+	}
+}
+
+func TestEarnedCreditsExcludeFailuresAndMissingScores(t *testing.T) {
+	first, second := Term{Term: term.Term{ID: 1}}, Term{Term: term.Term{ID: 2}}
+	course := Course{ID: 1, Credits: 3}
+	out := summarizeResults([]CourseResult{
+		{Course: course, Term: first, Score: new(3.9), GradePoints: new(0.0)},
+		{Course: Course{ID: 2, Credits: 1}, Term: first, Score: new(0.0), GradePoints: new(0.0)},
+		{Course: course, Term: second, Score: new(4.0), GradePoints: new(1.0)},
+		{Course: Course{ID: 3, Credits: 2}, Term: second},
+	})
+	if out.EarnedCredits != 3 || out.GradedCredits != 4 || *out.CumulativeGPA != 0.75 ||
+		out.Terms[0].EarnedCredits != 0 || out.Terms[0].GradedCredits != 4 || out.Terms[1].EarnedCredits != 3 {
+		t.Fatalf("earned, attempted and ungraded credits: %+v", out)
 	}
 }
 
@@ -320,4 +335,26 @@ func TestAcademicsHandlerValidationAndErrorMapping(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestMissingConversionWithholdsAffectedAverages(t *testing.T) {
+	var t1, t2 Term
+	t1.ID, t2.ID = 1, 2
+	course := Course{ID: 1, Credits: 3}
+	rows := []CourseResult{
+		{Course: course, Term: t1, Score: new(7.0), GradePoints: new(3.0)},
+		{Course: course, Term: t2, Score: new(9.0)},
+		{Course: Course{ID: 2, Credits: 3}, Term: t2, Score: new(8.0), GradePoints: new(3.5)},
+	}
+	r := summarizeResults(rows)
+	if r.CumulativeGPA != nil || !r.ConversionMissing || r.GradedCredits != 6 || r.EarnedCredits != 3 ||
+		r.Terms[0].GPA == nil || *r.Terms[0].GPA != 3 || r.Terms[1].GPA != nil || !r.Terms[1].ConversionMissing ||
+		!r.Terms[1].Courses[0].ConversionMissing || *r.Terms[1].Courses[0].Score != 9 {
+		t.Fatalf("missing best conversion: %+v", r)
+	}
+	rows[1].Score = new(5.0)
+	r = summarizeResults(rows)
+	if r.ConversionMissing || r.CumulativeGPA == nil || *r.CumulativeGPA != 3.25 || r.Terms[1].GPA != nil {
+		t.Fatalf("superseded conversion: %+v", r)
+	}
 }

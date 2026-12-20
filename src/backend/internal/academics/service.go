@@ -79,31 +79,8 @@ const maxSectionLecturers = 20
 // the primary lecturer also changes the section's lecturer. A former primary
 // lecturer who is not in the new list loses access to the section.
 func (s *Service) AssignLecturers(ctx context.Context, sectionID int64, staff []LecturerAssignment) ([]SectionLecturer, error) {
-	if len(staff) == 0 {
-		return nil, &AssignmentError{Message: "at least one lecturer is required"}
-	}
-	if len(staff) > maxSectionLecturers {
-		return nil, &AssignmentError{Message: fmt.Sprintf("a section has at most %d lecturers", maxSectionLecturers)}
-	}
-	primaries := 0
-	seen := make(map[int64]bool, len(staff))
-	for i, a := range staff {
-		if a.LecturerID <= 0 {
-			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer_id is required", i+1)}
-		}
-		if !a.Role.valid() {
-			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: role must be PRIMARY, CO_LECTURER or TA", i+1)}
-		}
-		if seen[a.LecturerID] {
-			return nil, &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer %d is listed twice", i+1, a.LecturerID)}
-		}
-		seen[a.LecturerID] = true
-		if a.Role == TeachingPrimary {
-			primaries++
-		}
-	}
-	if primaries != 1 {
-		return nil, &AssignmentError{Message: "exactly one lecturer must be PRIMARY"}
+	if err := validateLecturers(staff); err != nil {
+		return nil, err
 	}
 	if err := s.store.assignLecturers(ctx, sectionID, staff); err != nil {
 		return nil, err
@@ -209,18 +186,29 @@ func summarizeResults(rows []CourseResult) Results {
 			termPoints = append(termPoints, 0)
 		}
 		tr := &out.Terms[len(out.Terms)-1]
+		r.ConversionMissing = r.Score != nil && r.GradePoints == nil
 		tr.Courses = append(tr.Courses, r)
-		if r.GradePoints != nil && r.Score != nil {
+		if r.Score != nil {
 			tr.GradedCredits += int(r.Course.Credits)
+			if r.ConversionMissing {
+				tr.ConversionMissing = true
+				continue
+			}
+			if *r.GradePoints > 0 {
+				tr.EarnedCredits += int(r.Course.Credits)
+			}
 			points := *r.GradePoints * float64(r.Course.Credits)
 			termPoints[len(termPoints)-1] += points
 		}
 	}
 	for i := range out.Terms {
-		out.Terms[i].GPA = gpa(termPoints[i], out.Terms[i].GradedCredits)
+		if !out.Terms[i].ConversionMissing {
+			out.Terms[i].GPA = gpa(termPoints[i], out.Terms[i].GradedCredits)
+		}
 	}
 	for i, r := range rows {
-		if r.Score == nil || r.GradePoints == nil {
+		// Pick the best raw attempt before considering conversion availability (UC-09 E2).
+		if r.Score == nil {
 			continue
 		}
 		prior, ok := best[r.Course.ID]
@@ -232,10 +220,19 @@ func summarizeResults(rows []CourseResult) Results {
 	for i, r := range rows {
 		if selected, ok := best[r.Course.ID]; ok && i == selected {
 			out.GradedCredits += int(r.Course.Credits)
+			if r.GradePoints == nil {
+				out.ConversionMissing = true
+				continue
+			}
+			if *r.GradePoints > 0 {
+				out.EarnedCredits += int(r.Course.Credits)
+			}
 			totalPoints += *r.GradePoints * float64(r.Course.Credits)
 		}
 	}
-	out.CumulativeGPA = gpa(totalPoints, out.GradedCredits)
+	if !out.ConversionMissing {
+		out.CumulativeGPA = gpa(totalPoints, out.GradedCredits)
+	}
 	return out
 }
 
@@ -281,10 +278,8 @@ func (s *Service) checkLecturer(ctx context.Context, lecturerID, sectionID int64
 	return nil
 }
 
-// SaveGrades records scores for active enrollments of a section the lecturer
-// teaches as primary lecturer or co-lecturer, until the term's grading
-// deadline. Either all grades are saved or none are, and every changed score
-// is added to the grade history.
+// SaveGrades adapts the original total-score payload to a one-component
+// draft. Only a primary submission followed by staff review can publish it.
 func (s *Service) SaveGrades(ctx context.Context, lecturerID, sectionID int64, grades []GradeInput) ([]RosterEntry, error) {
 	if len(grades) == 0 {
 		return nil, &GradeInputError{Message: "at least one grade is required"}
@@ -304,40 +299,46 @@ func (s *Service) SaveGrades(ctx context.Context, lecturerID, sectionID int64, g
 	}
 
 	err := s.store.withTx(ctx, func(tx pgx.Tx) error {
-		role, gradingClosesAt, err := s.store.lockSectionShared(ctx, tx, sectionID, lecturerID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSectionNotFound
-		}
-		if err != nil {
+		if err := s.store.lockGradeSection(ctx, tx, sectionID); err != nil {
 			return err
 		}
-		if role == nil {
-			return ErrNotAssigned
-		}
-		if sheet, err := s.store.gradeSheet(ctx, tx, sectionID, false); err == nil {
-			if sheet.Status == sheetFinalized {
-				return ErrGradeSheetFinalized
-			}
-			return ErrGradeSheetManaged
-		} else if !errors.Is(err, ErrGradeSheetNotFound) {
+		if err := s.lockTeacherSection(ctx, tx, sectionID, lecturerID, false); err != nil {
 			return err
 		}
-		if !time.Now().Before(gradingClosesAt) {
-			return ErrGradingClosed
-		}
-		active, err := s.store.activeEnrollmentIDs(ctx, tx, sectionID, ids)
-		if err != nil {
-			return err
-		}
-		for _, g := range grades {
-			if !active[g.EnrollmentID] {
-				return &GradeInputError{Message: fmt.Sprintf("enrollment %d is not an active enrollment of this section", g.EnrollmentID)}
-			}
-			if err := s.store.saveGrade(ctx, tx, g.EnrollmentID, lecturerID, g.Score); err != nil {
+		sheet, err := s.store.gradeSheet(ctx, tx, sectionID, true)
+		switch {
+		case errors.Is(err, ErrGradeSheetNotFound):
+			// Existing published totals remain read-only until an approved
+			// conversion policy is available.
+			tag, err := tx.Exec(ctx, `
+				INSERT INTO grade_sheets (section_id, total_only)
+				SELECT $1, true WHERE NOT EXISTS (
+					SELECT 1 FROM grades g JOIN enrollments e ON e.id = g.enrollment_id WHERE e.section_id = $1)`, sectionID)
+			if err != nil {
 				return err
 			}
+			if tag.RowsAffected() == 0 {
+				return ErrGradeSheetFinalized
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO grade_components (section_id, name, weight_basis_points)
+				VALUES ($1, 'Total', 10000)`, sectionID); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		case sheet.Status == sheetFinalized:
+			return ErrGradeSheetFinalized
+		case !sheet.totalOnly:
+			return ErrGradeSheetManaged
+		case sheet.Status != sheetDraft:
+			return ErrGradeSheetConflict
 		}
-		return nil
+		scores := make([]ComponentScore, len(grades))
+		for i, grade := range grades {
+			scores[i] = ComponentScore{EnrollmentID: grade.EnrollmentID, Component: "Total", Score: grade.Score}
+		}
+		_, err = saveDraftScores(ctx, tx, sectionID, lecturerID, scores)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -364,6 +365,36 @@ func checkRegistrationWindow(sec lockedSection, now time.Time) error {
 	}
 	if !now.Before(sec.RegistrationClosesAt) {
 		return ErrRegistrationClosed
+	}
+	return nil
+}
+
+func validateLecturers(staff []LecturerAssignment) error {
+	if len(staff) == 0 {
+		return &AssignmentError{Message: "at least one lecturer is required"}
+	}
+	if len(staff) > maxSectionLecturers {
+		return &AssignmentError{Message: fmt.Sprintf("a section has at most %d lecturers", maxSectionLecturers)}
+	}
+	primaries := 0
+	seen := make(map[int64]bool, len(staff))
+	for i, a := range staff {
+		if a.LecturerID <= 0 {
+			return &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer_id is required", i+1)}
+		}
+		if !a.Role.valid() {
+			return &AssignmentError{Message: fmt.Sprintf("lecturer %d: role must be PRIMARY, CO_LECTURER or TA", i+1)}
+		}
+		if seen[a.LecturerID] {
+			return &AssignmentError{Message: fmt.Sprintf("lecturer %d: lecturer %d is listed twice", i+1, a.LecturerID)}
+		}
+		seen[a.LecturerID] = true
+		if a.Role == TeachingPrimary {
+			primaries++
+		}
+	}
+	if primaries != 1 {
+		return &AssignmentError{Message: "exactly one lecturer must be PRIMARY"}
 	}
 	return nil
 }

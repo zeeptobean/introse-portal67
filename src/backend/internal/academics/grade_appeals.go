@@ -50,7 +50,7 @@ func (s *Service) submitGradeAppeal(ctx context.Context, studentID, sectionID in
 			SELECT e.id, coalesce(w.status = 'OPEN' AND w.opens_at <= $4 AND $4 < w.closes_at, false)
 			FROM enrollments e JOIN sections sec ON sec.id = e.section_id
 			JOIN grade_sheets sh ON sh.section_id = sec.id AND sh.status = 'FINALIZED'
-			JOIN component_grades g ON g.enrollment_id = e.id AND g.component_name = $3
+			JOIN component_grades g ON g.enrollment_id = e.id AND g.enrollment_version = e.version AND g.component_name = $3
 			LEFT JOIN appeal_windows w ON w.term_id = sec.term_id
 			WHERE e.student_id = $1 AND e.section_id = $2 AND e.status = 'enrolled'`,
 			studentID, sectionID, component, s.now()).Scan(&enrollmentID, &open)

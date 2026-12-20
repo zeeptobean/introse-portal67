@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/dbx"
@@ -68,7 +69,7 @@ func sectionQuery(forLecturer bool) string {
 	return `
 	SELECT s.id, s.public_id::text, ` + termColumns + `,
 		c.id, c.code, c.name, c.credits, c.kind,
-		s.section_code, u.id, u.full_name, s.capacity, s.program_track, s.is_cross_enrollment_allowed, c.has_lab,
+		s.publication_status, c.department_id, s.cohort_year, s.section_code, u.id, u.full_name, s.capacity, s.program_track, s.is_cross_enrollment_allowed, c.has_lab,
 		(SELECT count(*) FROM enrollments e
 			WHERE e.section_id = s.id AND e.status = 'enrolled')::int,
 		(SELECT e.id FROM enrollments e
@@ -85,7 +86,7 @@ func scanSection(row pgx.CollectableRow) (Section, error) {
 	dest := append([]any{&sec.ID, &sec.PublicID}, termDest(&sec.Term)...)
 	dest = append(dest,
 		&sec.Course.ID, &sec.Course.Code, &sec.Course.Name, &sec.Course.Credits, &sec.Course.Kind,
-		&sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity, &sec.ProgramTrack, &sec.CrossEnrollmentAllowed, &sec.HasLab,
+		&sec.PublicationStatus, &sec.DepartmentID, &sec.CohortYear, &sec.SectionCode, &sec.Lecturer.ID, &sec.Lecturer.FullName, &sec.Capacity, &sec.ProgramTrack, &sec.CrossEnrollmentAllowed, &sec.HasLab,
 		&sec.EnrolledCount, &sec.EnrollmentID, &sec.TeachingRole)
 	if err := row.Scan(dest...); err != nil {
 		return Section{}, err
@@ -126,6 +127,7 @@ func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, le
 	trackFilter := ""
 	if studentID != 0 {
 		trackFilter = ` AND EXISTS (SELECT 1 FROM users student WHERE student.id = $1 AND student.is_active
+			AND (s.cohort_year IS NULL OR s.cohort_year=student.cohort_year)
 			AND (s.program_track = coalesce(student.program_track, 'STANDARD')
 				OR (student.program_track = 'PROJECT_BASED' AND s.program_track = 'STANDARD'
 					AND s.is_cross_enrollment_allowed)))`
@@ -134,9 +136,14 @@ func (s *Store) listSections(ctx context.Context, f SectionFilter, studentID, le
 		WHERE ($2::bigint IS NULL OR s.term_id = $2)
 			AND ($3::text IS NULL OR c.kind = $3)
 			AND (c.code ILIKE $4 OR c.name ILIKE $4)
+			AND ($9 OR s.publication_status='PUBLISHED')
+			AND ($6::bigint IS NULL OR c.department_id=$6)
+			AND ($7::smallint IS NULL OR s.cohort_year IS NULL OR s.cohort_year=$7)
+			AND ($8::text='' OR EXISTS (SELECT 1 FROM section_schedules m JOIN classrooms r ON r.id=m.classroom_id
+				WHERE m.section_id=s.id AND r.campus=$8))
 			AND `+lecturerFilter+trackFilter+`
 		ORDER BY t.starts_on DESC, c.code, s.section_code`,
-		studentID, f.TermID, kind, dbx.ContainsPattern(f.Query), lecturer)
+		studentID, f.TermID, kind, dbx.ContainsPattern(f.Query), lecturer, f.DepartmentID, f.CohortYear, f.Campus, f.IncludeUnpublished || lecturer != nil)
 	if err != nil {
 		return nil, fmt.Errorf("list sections: %w", err)
 	}
@@ -342,6 +349,9 @@ func (s *Store) scheduleConflicts(ctx context.Context, tx pgx.Tx, studentID, sec
 func (s *Store) insertEnrollment(ctx context.Context, tx pgx.Tx, studentID, sectionID int64) (enrollmentState, error) {
 	state, err := readEnrollmentState(tx.QueryRow(ctx, `
 		INSERT INTO enrollments (student_id, section_id) VALUES ($1, $2)
+		ON CONFLICT (student_id, section_id) WHERE NOT historical DO UPDATE SET
+			status = 'enrolled', registered_at = now(), cancelled_at = NULL, version = enrollments.version + 1
+		WHERE enrollments.status = 'cancelled'
 		RETURNING `+enrollmentStateColumns, studentID, sectionID))
 	if err != nil {
 		return enrollmentState{}, fmt.Errorf("insert enrollment: %w", err)
@@ -362,7 +372,9 @@ func (s *Store) enrollmentSection(ctx context.Context, tx pgx.Tx, enrollmentID, 
 
 func (s *Store) hasGrade(ctx context.Context, tx pgx.Tx, enrollmentID int64) (bool, error) {
 	var exists bool
-	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM grades WHERE enrollment_id = $1)", enrollmentID).Scan(&exists)
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM grades g JOIN enrollments e ON e.id = g.enrollment_id
+			WHERE e.id = $1 AND e.version = g.enrollment_version)`, enrollmentID).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("check grade for enrollment %d: %w", enrollmentID, err)
 	}
@@ -374,6 +386,10 @@ func (s *Store) cancelEnrollment(ctx context.Context, tx pgx.Tx, id int64) (enro
 		UPDATE enrollments SET status = 'cancelled', cancelled_at = now(), version = version + 1
 		WHERE id = $1 RETURNING `+enrollmentStateColumns, id))
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "P6701" {
+			return enrollmentState{}, ErrAlreadyGraded
+		}
 		return enrollmentState{}, fmt.Errorf("cancel enrollment %d: %w", id, err)
 	}
 	return state, nil
@@ -382,7 +398,7 @@ func (s *Store) cancelEnrollment(ctx context.Context, tx pgx.Tx, id int64) (enro
 const enrollmentQuery = `
 	SELECT e.id, e.public_id::text, e.status, e.registered_at, e.cancelled_at, s.id, s.public_id::text, s.section_code, ` + termColumns + `,
 		c.id, c.code, c.name, c.credits, c.kind, u.full_name,
-		EXISTS (SELECT 1 FROM grades g WHERE g.enrollment_id = e.id)
+		EXISTS (SELECT 1 FROM grades g WHERE g.enrollment_id = e.id AND g.enrollment_version = e.version)
 	FROM enrollments e
 	JOIN sections s ON s.id = e.section_id
 	JOIN terms t ON t.id = s.term_id
@@ -493,7 +509,7 @@ func (s *Store) results(ctx context.Context, studentID int64) ([]CourseResult, e
 		JOIN sections s ON s.id = e.section_id
 		JOIN terms t ON t.id = s.term_id
 		JOIN courses c ON c.id = s.course_id
-		LEFT JOIN grades g ON g.enrollment_id = e.id
+		LEFT JOIN grades g ON g.enrollment_id = e.id AND g.enrollment_version = e.version
 		LEFT JOIN LATERAL (
 			SELECT gb.letter_grade, gb.grade_points
 			FROM grade_bands gb
@@ -586,6 +602,10 @@ func (s *Store) sectionLecturers(ctx context.Context, sectionID int64) ([]Sectio
 // lecturer_id follows the PRIMARY entry, and a database trigger moves the
 // PRIMARY assignment with it. Every lecturer must be an active LECTURER.
 func (s *Store) assignLecturers(ctx context.Context, sectionID int64, staff []LecturerAssignment) error {
+	return s.withTx(ctx, func(tx pgx.Tx) error { return replaceLecturers(ctx, tx, sectionID, staff) })
+}
+
+func replaceLecturers(ctx context.Context, tx pgx.Tx, sectionID int64, staff []LecturerAssignment) error {
 	ids := make([]int64, len(staff))
 	roles := make([]string, len(staff))
 	var primary int64
@@ -595,50 +615,52 @@ func (s *Store) assignLecturers(ctx context.Context, sectionID int64, staff []Le
 			primary = a.LecturerID
 		}
 	}
-	return s.withTx(ctx, func(tx pgx.Tx) error {
-		var current int64
-		err := tx.QueryRow(ctx, "SELECT lecturer_id FROM sections WHERE id = $1 FOR UPDATE", sectionID).Scan(&current)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSectionNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("lock section %d: %w", sectionID, err)
-		}
-		var lecturers int
-		if err := tx.QueryRow(ctx, `
+	var current int64
+	err := tx.QueryRow(ctx, "SELECT lecturer_id FROM sections WHERE id = $1 FOR UPDATE", sectionID).Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSectionNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("lock section %d: %w", sectionID, err)
+	}
+	var lecturers int
+	if err := tx.QueryRow(ctx, `
 			SELECT count(*) FROM users WHERE id = ANY($1) AND role = 'LECTURER' AND is_active`, ids).Scan(&lecturers); err != nil {
-			return fmt.Errorf("check lecturers: %w", err)
+		return fmt.Errorf("check lecturers: %w", err)
+	}
+	if lecturers != len(ids) {
+		return &AssignmentError{Message: "every assigned user must be an active lecturer"}
+	}
+	if current != primary {
+		if _, err := tx.Exec(ctx, "UPDATE sections SET lecturer_id = $2 WHERE id = $1", sectionID, primary); err != nil {
+			return fmt.Errorf("change primary lecturer: %w", err)
 		}
-		if lecturers != len(ids) {
-			return &AssignmentError{Message: "every assigned user must be an active lecturer"}
-		}
-		if current != primary {
-			if _, err := tx.Exec(ctx, "UPDATE sections SET lecturer_id = $2 WHERE id = $1", sectionID, primary); err != nil {
-				return fmt.Errorf("change primary lecturer: %w", err)
-			}
-		}
-		if _, err := tx.Exec(ctx, `
+	}
+	if _, err := tx.Exec(ctx, `
 			DELETE FROM section_lecturers WHERE section_id = $1 AND lecturer_id <> ALL($2)`, sectionID, ids); err != nil {
-			return fmt.Errorf("remove section lecturers: %w", err)
-		}
-		_, err = tx.Exec(ctx, `
+		return fmt.Errorf("remove section lecturers: %w", err)
+	}
+	_, err = tx.Exec(ctx, `
 			INSERT INTO section_lecturers AS sl (section_id, lecturer_id, role)
 			SELECT $1, a.lecturer_id, a.role FROM unnest($2::bigint[], $3::text[]) AS a (lecturer_id, role)
 			ON CONFLICT (section_id, lecturer_id) DO UPDATE SET role = excluded.role
 			WHERE sl.role <> excluded.role`, sectionID, ids, roles)
-		if err != nil {
-			return fmt.Errorf("assign section lecturers: %w", err)
-		}
-		return nil
-	})
+	if err != nil {
+		return fmt.Errorf("assign section lecturers: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) roster(ctx context.Context, sectionID int64) ([]RosterEntry, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT e.id, e.public_id::text, u.id, u.public_id::text, u.institutional_id, u.full_name, u.email, g.score::float8, g.updated_at
+		SELECT e.id, e.public_id::text, u.id, u.public_id::text, u.institutional_id, u.full_name, u.email,
+			coalesce(d.score, g.score)::float8, coalesce(d.graded_at, g.updated_at)
 		FROM enrollments e
 		JOIN users u ON u.id = e.student_id
-		LEFT JOIN grades g ON g.enrollment_id = e.id
+		LEFT JOIN grades g ON g.enrollment_id = e.id AND g.enrollment_version = e.version
+		LEFT JOIN grade_sheets sh ON sh.section_id = e.section_id AND sh.total_only AND sh.status <> 'FINALIZED'
+		LEFT JOIN component_grades d ON d.section_id = sh.section_id AND d.enrollment_id = e.id
+			AND d.enrollment_version = e.version AND d.component_name = 'Total'
 		WHERE e.section_id = $1 AND e.status = 'enrolled'
 		ORDER BY u.full_name, u.id`, sectionID)
 	if err != nil {
@@ -656,43 +678,28 @@ func (s *Store) roster(ctx context.Context, sectionID int64) ([]RosterEntry, err
 	return roster, nil
 }
 
-// activeEnrollmentIDs returns which of the given enrollments are active in the section.
-func (s *Store) activeEnrollmentIDs(ctx context.Context, tx pgx.Tx, sectionID int64, ids []int64) (map[int64]bool, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT id FROM enrollments
-		WHERE section_id = $1 AND status = 'enrolled' AND id = ANY($2)
-		ORDER BY id FOR UPDATE`, sectionID, ids)
-	if err != nil {
-		return nil, fmt.Errorf("find section enrollments: %w", err)
-	}
-	found, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil {
-		return nil, fmt.Errorf("find section enrollments: %w", err)
-	}
-	active := make(map[int64]bool, len(found))
-	for _, id := range found {
-		active[id] = true
-	}
-	return active, nil
-}
-
 // saveGrade sets the enrollment's current score and appends it to the grade
 // history. Saving the score the enrollment already has changes nothing, so
 // resubmitting a whole roster does not rewrite graded_by or add revisions.
-func (s *Store) saveGrade(ctx context.Context, tx pgx.Tx, enrollmentID, lecturerID int64, score float64) error {
+func (s *Store) saveGrade(ctx context.Context, tx pgx.Tx, enrollmentID, lecturerID int64, score float64, source string) error {
 	_, err := tx.Exec(ctx, `
 		WITH saved AS (
-			INSERT INTO grades (enrollment_id, score, graded_by, updated_at)
-			VALUES ($1, $2, $3, now())
+			INSERT INTO grades (enrollment_id, enrollment_version, score, graded_by, updated_at,grade_source)
+			SELECT id, version, $2, $3, now(),$4 FROM enrollments WHERE id = $1 AND status = 'enrolled'
 			ON CONFLICT (enrollment_id) DO UPDATE
-			SET score = EXCLUDED.score, graded_by = EXCLUDED.graded_by, updated_at = EXCLUDED.updated_at
-			WHERE grades.score IS DISTINCT FROM EXCLUDED.score
+			SET grade_source=EXCLUDED.grade_source,score = EXCLUDED.score, graded_by = EXCLUDED.graded_by, updated_at = EXCLUDED.updated_at,
+				enrollment_version = EXCLUDED.enrollment_version
+			WHERE grades.score IS DISTINCT FROM EXCLUDED.score OR grades.enrollment_version <> EXCLUDED.enrollment_version
 			RETURNING enrollment_id, score, graded_by, updated_at
 		)
 		INSERT INTO grade_revisions (enrollment_id, score, graded_by, created_at)
 		SELECT enrollment_id, score, graded_by, updated_at FROM saved`,
-		enrollmentID, score, lecturerID)
+		enrollmentID, score, lecturerID, source)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "P6702" {
+			return ErrGradeSheetConflict
+		}
 		return fmt.Errorf("save grade for enrollment %d: %w", enrollmentID, err)
 	}
 	return nil
@@ -702,7 +709,7 @@ func (s *Store) saveGrade(ctx context.Context, tx pgx.Tx, enrollmentID, lecturer
 // including enrollments that are no longer active, oldest first.
 func (s *Store) gradeHistory(ctx context.Context, sectionID int64) ([]GradeRevision, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT r.id, e.id, st.id, st.full_name, r.score::float8, l.id, l.full_name, r.created_at
+		SELECT r.id, e.id, st.id, st.full_name, r.score::float8, l.id, l.full_name, r.created_at, r.component_name, r.previous_score::float8
 		FROM grade_revisions r
 		JOIN enrollments e ON e.id = r.enrollment_id
 		JOIN users st ON st.id = e.student_id
@@ -715,7 +722,7 @@ func (s *Store) gradeHistory(ctx context.Context, sectionID int64) ([]GradeRevis
 	revisions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (GradeRevision, error) {
 		var r GradeRevision
 		err := row.Scan(&r.ID, &r.EnrollmentID, &r.StudentID, &r.FullName, &r.Score,
-			&r.GradedBy.ID, &r.GradedBy.FullName, &r.CreatedAt)
+			&r.GradedBy.ID, &r.GradedBy.FullName, &r.CreatedAt, &r.Component, &r.PreviousScore)
 		return r, err
 	})
 	if err != nil {

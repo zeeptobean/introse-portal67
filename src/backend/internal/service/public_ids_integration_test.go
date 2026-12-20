@@ -12,14 +12,15 @@ import (
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/projections"
 )
 
-func TestPublicIDBackfillAndLegacyReplay(t *testing.T) {
+func databaseBefore(t *testing.T, legacy, service string) string {
+	t.Helper()
 	before := t.TempDir()
 	if err := os.CopyFS(before, os.DirFS("../../db")); err != nil {
 		t.Fatal(err)
 	}
 	for _, part := range []struct{ dir, firstNew string }{
-		{"migrations", "00022_request_integrity.sql"},
-		{"services", "00018_request_integrity.sql"},
+		{"migrations", legacy},
+		{"services", service},
 	} {
 		files, err := filepath.Glob(filepath.Join(before, part.dir, "*.sql"))
 		if err != nil {
@@ -33,6 +34,11 @@ func TestPublicIDBackfillAndLegacyReplay(t *testing.T) {
 			}
 		}
 	}
+	return before
+}
+
+func TestPublicIDBackfillAndLegacyReplay(t *testing.T) {
+	before := databaseBefore(t, "00022_request_integrity.sql", "00018_request_integrity.sql")
 	ctx, pool, dsn := serviceTestDBFrom(t, before)
 	if _, err := pool.Exec(ctx, `
 		UPDATE identity.users SET full_name = full_name || ' Updated' WHERE id = 1;
@@ -96,5 +102,43 @@ func TestPublicIDBackfillAndLegacyReplay(t *testing.T) {
 	}
 	if err := json.Unmarshal(fresh.Data, &value); err != nil || value.PublicID == "" {
 		t.Fatalf("snapshot public ID = %q, %v", value.PublicID, err)
+	}
+}
+
+func TestStableEnrollmentUpgrade(t *testing.T) {
+	before := databaseBefore(t, "00030_stable_enrollment.sql", "00027_stable_enrollment.sql")
+	ctx, pool, dsn := serviceTestDBFrom(t, before)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO registration.enrollments (student_id, section_id, status, registered_at, cancelled_at)
+		SELECT 1, 9, 'cancelled', now() - n * interval '1 day', now() FROM generate_series(1,2) n;
+		INSERT INTO registration.registration_windows
+		SELECT id, 'STANDARD', 2024, registration_opens_at, registration_closes_at, registration_closes_at, 'SUSPENDED'
+		FROM registration.terms WHERE code = '2026-2';
+		INSERT INTO grades.grade_sheets (section_id) VALUES (9);
+		INSERT INTO grades.grade_components VALUES (9, 'Quiz', 10000);
+		INSERT INTO grades.enrollments (id, student_id, section_id, status, registered_at, version)
+		OVERRIDING SYSTEM VALUE VALUES (9000, 1, 9, 'enrolled', now(), 1);
+		INSERT INTO grades.component_grades (section_id, enrollment_id, component_name, score, graded_by)
+		SELECT 9, 9000, 'Quiz', 8.2, lecturer_id FROM grades.sections WHERE id = 9;`); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	if err := pool.QueryRow(ctx, `SELECT array_agg(public_id::text ORDER BY registered_at DESC)
+		FROM registration.enrollments WHERE student_id = 1 AND section_id = 9`).Scan(&ids); err != nil || len(ids) != 2 {
+		t.Fatalf("attempts before upgrade: %v, %v", ids, err)
+	}
+	for range 2 {
+		if err := Migrate(ctx, dsn, "../../db", true, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var preserved bool
+	err := pool.QueryRow(ctx, `
+		SELECT count(*) = 2 AND bool_and(CASE WHEN historical THEN public_id::text = $2 ELSE public_id::text = $1 END)
+			AND (SELECT status FROM registration.registration_windows) = 'SUSPENDED'
+			AND EXISTS (SELECT FROM grades.component_grades WHERE enrollment_id = 9000 AND score = 8.2 AND enrollment_version = 1)
+		FROM registration.enrollments WHERE student_id = 1 AND section_id = 9`, ids[0], ids[1]).Scan(&preserved)
+	if err != nil || !preserved {
+		t.Fatalf("upgrade changed enrollment identities, window or draft: %v, %v", preserved, err)
 	}
 }

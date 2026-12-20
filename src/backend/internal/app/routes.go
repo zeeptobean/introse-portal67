@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/academics"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/announcement"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/documents"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
@@ -89,6 +90,14 @@ func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 }
 
 func (r serviceRoutes) mountAcademic(h *academics.Handler) {
+	r.protected("GET /api/academic/departments", h.Departments, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
+	r.protected("POST /api/academic/courses", h.SaveCourse, auth.RoleAcademicStaff)
+	r.protected("PUT /api/academic/courses/{id}", h.SaveCourse, auth.RoleAcademicStaff)
+	r.protected("POST /api/academic/classrooms", h.SaveClassroom, auth.RoleAcademicStaff)
+	r.protected("PUT /api/academic/classrooms/{id}", h.SaveClassroom, auth.RoleAcademicStaff)
+	r.protected("POST /api/academic/sections", h.SaveSection, auth.RoleAcademicStaff)
+	r.protected("PUT /api/academic/sections/{id}", h.SaveSection, auth.RoleAcademicStaff)
+
 	r.protected("GET /api/academic/programs", h.Programs, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
 	r.protected("GET /api/academic/classrooms", h.Classrooms, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
 	r.protected("GET /api/academic/courses", h.Courses, auth.RoleStudent, auth.RoleLecturer, auth.RoleAcademicStaff)
@@ -99,6 +108,7 @@ func (r serviceRoutes) mountAcademic(h *academics.Handler) {
 }
 
 func (r serviceRoutes) mountGrades(h *academics.Handler) {
+	r.protected("GET /api/grades/sheets/submitted", h.SubmittedSheets, auth.RoleAcademicStaff)
 	r.protected("PUT /api/grades/sections/{id}", h.SaveComponentScores, auth.RoleLecturer)
 	r.protected("POST /api/grades/sections/{id}/finalize", h.FinalizeGradeSheet, auth.RoleAcademicStaff)
 	r.protected("POST /api/grades/sections/{id}/return", h.ReturnGradeSheet, auth.RoleAcademicStaff)
@@ -134,6 +144,7 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 	r.protected("GET /api/registration/me/timetable", h.Timetable, auth.RoleStudent)
 	r.protected("GET /api/registration/me/exams", h.Exams, auth.RoleStudent)
 	r.protected("GET /api/registration/sections/{id}/eligibility", h.PreviewRegistration, auth.RoleStudent)
+	r.protected("GET /api/registration/windows", h.RegistrationWindows, auth.RoleAcademicStaff, auth.RoleStudent)
 	r.protected("PUT /api/registration/windows", h.SetRegistrationWindow, auth.RoleAcademicStaff)
 	r.protected("POST /api/registration/sections/{id}/petition", h.SubmitPetition, auth.RoleStudent)
 	r.protected("GET /api/registration/petitions/mine", h.ListPetitions, auth.RoleStudent)
@@ -144,6 +155,10 @@ func (r serviceRoutes) mountRegistration(h *academics.Handler) {
 }
 
 func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
+	board := announcement.Handler{Pool: pool}
+	r.protected("GET /api/affairs/announcements/audiences", board.Audiences, auth.RoleAffairsStaff)
+	r.protected("GET /api/affairs/announcements", board.Feed)
+	r.protected("POST /api/affairs/announcements", board.Publish, auth.RoleAffairsStaff)
 	fees := tuition.NewHandler(tuition.NewService(tuition.NewStore(pool)))
 	r.protected("GET /api/affairs/me/tuition", fees.Summary, auth.RoleStudent)
 	r.protected("GET /api/affairs/tuition/mine", fees.Summary, auth.RoleStudent)

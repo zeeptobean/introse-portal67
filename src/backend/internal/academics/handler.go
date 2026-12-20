@@ -48,15 +48,29 @@ func (h *Handler) ListTerms(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, terms)
 }
 
-// ListSections accepts the optional query parameters term_id, kind
-// (course or specialized_topic), and q (course code or name).
+// ListSections applies search filters within the authenticated student’s scope.
 func (h *Handler) ListSections(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFromContext(r.Context())
 	termID, ok := httpx.QueryID(w, r, "term_id")
 	if !ok {
 		return
 	}
-	f := SectionFilter{TermID: termID, Query: r.URL.Query().Get("q")}
+	f := SectionFilter{IncludeUnpublished: u.Role == auth.RoleAcademicStaff, TermID: termID, Query: r.URL.Query().Get("q")}
+	if f.DepartmentID, ok = httpx.QueryID(w, r, "department_id"); !ok {
+		return
+	}
+	if f.CohortYear, ok = httpx.QueryID(w, r, "cohort_year"); !ok {
+		return
+	}
+	if f.CohortYear != nil && (*f.CohortYear < 2000 || *f.CohortYear > 2100) {
+		httpx.BadRequest(w, "invalid cohort_year")
+		return
+	}
+	f.Campus = r.URL.Query().Get("campus")
+	if f.Campus != "" && !validCampus(f.Campus) {
+		httpx.BadRequest(w, "invalid campus")
+		return
+	}
 	if k := CourseKind(r.URL.Query().Get("kind")); k != "" {
 		if k != KindCourse && k != KindSpecializedTopic {
 			httpx.BadRequest(w, "kind must be course or specialized_topic")
@@ -133,7 +147,11 @@ func (h *Handler) Drop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.UserFromContext(r.Context())
-	e, err := h.service.Drop(r.Context(), u.ID, id)
+	e, err := h.service.DropWithKey(r.Context(), u.ID, id, r.Header.Get("Idempotency-Key"))
+	if errors.Is(err, ErrIdempotencyKey) {
+		httpx.BadRequest(w, "Idempotency-Key header is required and must be at most 100 characters")
+		return
+	}
 	if err != nil {
 		h.fail(w, r, "drop section", err)
 		return
@@ -370,7 +388,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, action string, er
 		writeError(w, http.StatusNotFound, code, err)
 	case errors.Is(err, ErrNotStudent), errors.Is(err, ErrNotAssigned),
 		errors.Is(err, ErrRegistrationNotOpen), errors.Is(err, ErrRegistrationClosed),
-		errors.Is(err, ErrTrackRestricted), errors.Is(err, ErrPetitionRequired),
+		errors.Is(err, ErrCohortRestricted), errors.Is(err, ErrTrackRestricted), errors.Is(err, ErrPetitionRequired),
 		errors.Is(err, ErrPrimaryOnly), errors.Is(err, ErrGradeSheetFinalized), errors.Is(err, ErrAppealClosed):
 		// TC-12: outside the registration window the student may not act.
 		writeError(w, http.StatusForbidden, code, err)

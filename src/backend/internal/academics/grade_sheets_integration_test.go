@@ -65,6 +65,13 @@ func TestGradeSheetLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if same, err := svc.SaveComponentScores(ctx, primary, sectionID, version, []ComponentScore{score}); err != nil || same != version {
+		t.Fatalf("unchanged score advanced version %d to %d: %v", version, same, err)
+	}
+	if history, err := svc.GradeHistory(ctx, primary, sectionID); err != nil || len(history) != 1 ||
+		history[0].Component == nil || *history[0].Component != "Lab" || history[0].GradedBy.ID != ta || history[0].PreviousScore != nil {
+		t.Fatalf("draft audit after rollback and identical retry = %+v, %v", history, err)
+	}
 	if _, err := svc.SubmitGradeSheet(ctx, primary, sectionID, version); !errors.As(err, &validation) {
 		t.Fatalf("submitted with a missing score: %v", err)
 	}
@@ -130,13 +137,58 @@ func TestGradeSheetLifecycle(t *testing.T) {
 	if appeals, err := svc.store.listGradeAppeals(ctx, students[0]); err != nil || len(appeals) != 1 || appeals[0].Status != "COMPLETED" {
 		t.Fatalf("appeal was not completed by its correction: %+v, %v", appeals, err)
 	}
-	if history, err := svc.GradeHistory(ctx, primary, sectionID); err != nil || len(history) != 2 ||
-		history[0].Score != 9.4 || history[1].Score != 9.9 {
+	if history, err := svc.GradeHistory(ctx, primary, sectionID); err != nil || len(history) != 5 ||
+		history[2].Component != nil || history[2].Score != 9.4 || history[4].Component != nil || history[4].Score != 9.9 ||
+		history[3].PreviousScore == nil || *history[3].PreviousScore != 8.2 || history[3].Score != 10 {
 		t.Fatalf("official grade history = %+v, %v", history, err)
 	}
 	var old, corrected float64
 	if err := pool.QueryRow(ctx, "SELECT old_score::float8, new_score::float8 FROM grade_corrections").
 		Scan(&old, &corrected); err != nil || old != 8.2 || corrected != 10 {
 		t.Fatalf("correction history = %v -> %v, %v", old, corrected, err)
+	}
+}
+
+func TestReenrollmentStartsWithEmptyDraft(t *testing.T) {
+	ctx, pool := registrationTestDB(t)
+	sectionID, students := seedRegistrationSection(t, ctx, pool, 1)
+	svc := NewService(NewStore(pool))
+	var teacher int64
+	if err := pool.QueryRow(ctx, "SELECT lecturer_id FROM sections WHERE id = $1", sectionID).Scan(&teacher); err != nil {
+		t.Fatal(err)
+	}
+	first, err := svc.Register(ctx, students[0], sectionID, "initial")
+	if err != nil || first.Enrollment == nil {
+		t.Fatalf("register = %+v, %v", first, err)
+	}
+	grades := []GradeInput{{EnrollmentID: first.Enrollment.ID, Score: 8.5}}
+	if _, err := svc.SaveGrades(ctx, teacher, sectionID, grades); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Drop(ctx, students[0], sectionID); err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.Register(ctx, students[0], sectionID, "second")
+	if err != nil || second.Enrollment == nil || second.Enrollment.ID != first.Enrollment.ID {
+		t.Fatalf("re-register = %+v, %v", second, err)
+	}
+	sheet, err := svc.GradeSheet(ctx, teacher, sectionID, false)
+	if err != nil || len(sheet.Scores) != 0 {
+		t.Fatalf("old draft leaked into new attempt: %+v, %v", sheet, err)
+	}
+	roster, err := svc.Roster(ctx, teacher, sectionID)
+	if err != nil || len(roster) != 1 || roster[0].Score != nil {
+		t.Fatalf("old total leaked into roster: %+v, %v", roster, err)
+	}
+	var invalid *GradeInputError
+	if _, err := svc.SubmitGradeSheet(ctx, teacher, sectionID, sheet.Version); !errors.As(err, &invalid) {
+		t.Fatalf("submitted an old draft: %v", err)
+	}
+	if _, err := svc.SaveGrades(ctx, teacher, sectionID, grades); err != nil {
+		t.Fatal(err)
+	}
+	history, err := svc.GradeHistory(ctx, teacher, sectionID)
+	if err != nil || len(history) != 2 || history[1].PreviousScore != nil {
+		t.Fatalf("expected independent audit for each attempt: %+v, %v", history, err)
 	}
 }

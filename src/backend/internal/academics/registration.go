@@ -98,11 +98,11 @@ func (s *Service) checkClaim(ctx context.Context, tx pgx.Tx, c Claim) (lockedSec
 	if err != nil {
 		return lockedSection{}, err
 	}
-	return sec, s.checkAddRules(ctx, tx, sec, c)
+	return sec, s.checkAddRules(ctx, tx, sec, c, "")
 }
 
-func (s *Service) checkAddRules(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim) error {
-	if err := s.checkRegistrationPolicy(ctx, tx, sec, c, false); err != nil {
+func (s *Service) checkAddRules(ctx context.Context, tx pgx.Tx, sec lockedSection, c Claim, action string) error {
+	if err := s.checkRegistrationPolicy(ctx, tx, sec, c, action); err != nil {
 		return err
 	}
 	if enrolled, err := s.store.activelyEnrolled(ctx, tx, c.StudentID, c.SectionID); err != nil {
@@ -246,7 +246,7 @@ func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) 
 		if err != nil {
 			return err
 		}
-		if err := s.checkAddRules(ctx, tx, sec, c); err != nil {
+		if err := s.checkAddRules(ctx, tx, sec, c, ActionAdd); err != nil {
 			return err
 		}
 		// PostgreSQL stays the last guard against over-allocation (NFR-04)
@@ -256,8 +256,8 @@ func (s *Service) persistClaim(ctx context.Context, c Claim) (Operation, error) 
 		} else if seatsTaken >= sec.Capacity {
 			return ErrSectionFull
 		}
-		// A re-registration after a drop gets a new row; the dropped one
-		// stays as history.
+		// Reuse the enrollment identity. Operation receipts and versioned events
+		// preserve each add and drop independently.
 		state, err := s.store.insertEnrollment(ctx, tx, c.StudentID, c.SectionID)
 		if err != nil {
 			return err
@@ -425,6 +425,17 @@ func (s *Service) withEnrollment(ctx context.Context, op Operation) (Operation, 
 // dropped. The seat returns to the engine only after the drop commits
 // (BR-08).
 func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollment, error) {
+	return s.DropWithKey(ctx, studentID, sectionID, uuid.NewString())
+}
+
+// DropWithKey returns the original cancellation even after the student
+// reactivates the same enrollment. Serialize retries under the student lock.
+func (s *Service) DropWithKey(ctx context.Context, studentID, sectionID int64, key string) (Enrollment, error) {
+	key = strings.TrimSpace(key)
+	if key == "" || utf8.RuneCountInString(key) > maxIdempotencyKeyLength {
+		return Enrollment{}, ErrIdempotencyKey
+	}
+	var snapshot Enrollment
 	claim := Claim{OperationID: uuid.NewString(), StudentID: studentID, SectionID: sectionID,
 		IdempotencyKey: "drop:" + uuid.NewString(), AcceptedAt: s.now()}
 	var enrollmentID int64
@@ -439,6 +450,17 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 		if role != "STUDENT" || !active {
 			return ErrNotStudent
 		}
+		var priorSection int64
+		err = tx.QueryRow(ctx, "SELECT id::text, section_id, drop_response FROM operations WHERE student_id=$1 AND drop_key=$2", studentID, key).Scan(&claim.OperationID, &priorSection, &snapshot)
+		if err == nil {
+			if priorSection != sectionID {
+				return ErrIdempotencyReuse
+			}
+			return nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		sec, err := s.store.lockSection(ctx, tx, sectionID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrSectionNotFound
@@ -446,7 +468,7 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 		if err != nil {
 			return err
 		}
-		if err := s.checkRegistrationPolicy(ctx, tx, sec, claim, true); err != nil {
+		if err := s.checkRegistrationPolicy(ctx, tx, sec, claim, ActionDrop); err != nil {
 			return err
 		}
 		enrollmentID, err = s.store.activeEnrollmentIn(ctx, tx, studentID, sectionID)
@@ -477,7 +499,19 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 		if err := state.appendEvent(ctx, tx, "registration.enrollment.cancelled", *state.CancelledAt); err != nil {
 			return err
 		}
-		return s.store.insertOperation(ctx, tx, claim, ActionDrop, OperationCommitted, nil, &enrollmentID, s.seats != nil)
+		if err := s.store.insertOperation(ctx, tx, claim, ActionDrop, OperationCommitted, nil, &enrollmentID, s.seats != nil); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, enrollmentQuery+" WHERE e.id=$1", enrollmentID)
+		if err != nil {
+			return err
+		}
+		snapshot, err = pgx.CollectExactlyOneRow(rows, scanEnrollment)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE operations SET drop_key=$2,drop_response=$3 WHERE id=$1", claim.OperationID, key, snapshot)
+		return err
 	})
 	if err != nil {
 		return Enrollment{}, err
@@ -487,7 +521,7 @@ func (s *Service) Drop(ctx context.Context, studentID, sectionID int64) (Enrollm
 			slog.ErrorContext(ctx, "release dropped seat", "section_id", sectionID, "error", err)
 		}
 	}
-	return s.store.enrollmentByID(ctx, enrollmentID)
+	return snapshot, nil
 }
 
 // releaseDroppedSeat leaves the durable marker set on any failure. A

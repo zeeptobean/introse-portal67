@@ -59,10 +59,16 @@ func TestScopedRegistrationPolicy(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM operations").Scan(&operations); err != nil || operations != 0 {
 		t.Fatalf("planner created %d operations, %v", operations, err)
 	}
+	if _, err := pool.Exec(ctx, "DELETE FROM registration_windows"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Register(ctx, students[0], standardSection, "missing-window"); !errors.Is(err, ErrRegistrationClosed) {
+		t.Fatalf("unconfigured term allowed registration: %v", err)
+	}
 	now := time.Now().Add(time.Minute)
 	svc.now = func() time.Time { return now }
 	for _, track := range []string{"STANDARD", "PROJECT_BASED"} {
-		if err := store.setRegistrationWindow(ctx, RegistrationWindow{
+		if err := store.setRegistrationWindow(ctx, reviewer, RegistrationWindow{
 			TermID: termID, Track: track, Cohort: 2024, OpensAt: now.Add(-time.Hour),
 			ClosesAt: now.Add(time.Hour), DropDeadline: now.Add(30 * time.Minute), Status: "OPEN",
 		}); err != nil {
@@ -114,6 +120,15 @@ func TestScopedRegistrationPolicy(t *testing.T) {
 	}
 	if timetable, err := svc.Timetable(ctx, students[1], &termID); err != nil || len(timetable) != 2 {
 		t.Fatalf("bundled timetable = %+v, %v", timetable, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE registration_windows SET status = 'SUSPENDED'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Drop(ctx, students[1], standardSection); !errors.Is(err, ErrRegistrationClosed) {
+		t.Fatalf("suspended window allowed drop: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE registration_windows SET status = 'OPEN'"); err != nil {
+		t.Fatal(err)
 	}
 	svc.now = func() time.Time { return now.Add(30 * time.Minute) }
 	if _, err := svc.Drop(ctx, students[1], standardSection); !errors.Is(err, ErrRegistrationClosed) {

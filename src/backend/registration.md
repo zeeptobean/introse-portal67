@@ -4,6 +4,11 @@ An add returns HTTP 202 with an `operation_id` and a `Location` header.
 Poll that URL for the committed enrollment or rejection. Reuse the same
 idempotency key for retries of the same student and section.
 
+Send `Idempotency-Key` on `DELETE /api/registration/sections/{id}`.
+Use one nonblank key of at most 100 characters per drop. A retry with
+the same key returns the original cancellation, even after re-enrollment.
+Reusing that key for another section returns HTTP 409.
+
 A drop commits the cancellation, its event and a pending seat-release
 marker in PostgreSQL. The API tries the release once after commit. The
 registration worker retries remaining markers. Each retry holds the same
@@ -17,11 +22,24 @@ sections every 30 seconds to repair stale Redis counts and holders.
 
 ## Academic Affairs settings
 
-Use `PUT /api/registration/windows` to configure a term, track and cohort.
-Once a term has scoped windows, a student needs a matching window in
-`OPEN` state. Add uses the window close and drop uses the separate drop
-deadline. Both limits are exclusive. Terms without scoped windows use the
-existing term dates so seeded deployments can continue to register.
+Read `GET /api/registration/windows` before editing a term, track and cohort.
+Pass the current `version` to `PUT /api/registration/windows`. Omit it or use
+zero on creation. A stale version or illegal transition returns HTTP 409.
+Only open windows can be suspended. Close a window before rescheduling it.
+An explicit transition to `OPEN` queues a notification for the matching group.
+Add and drop require an `OPEN` window matching the student's track and
+cohort. The close time for adds and the separate drop deadline are
+exclusive. Configure windows before enabling registration after upgrade.
+The seeded demo has a Standard 2024 window for term 2026-2.
+
+After a drop, register again with a new idempotency key. The enrollment
+keeps its ID and UUID. Each add and drop has its own operation receipt.
+Earlier draft scores and delayed grade events stay with the earlier attempt.
+
+A section can be restricted to a single cohort. The optional `department_id`,
+`campus` and `cohort_year` catalog filters narrow the student's authorized
+list. Sections without a cohort restriction apply to all years. Only
+`PUBLISHED` sections can be added to a plan or registered.
 
 The catalog defaults existing offerings to Standard. Academic owns
 `sections.program_track`, `sections.is_cross_enrollment_allowed` and
@@ -37,8 +55,11 @@ rules and returns any advisory timetable overlap. Preview never claims a seat.
 
 ## Upgrade and recover
 
-- Stop old registration writers before switching to this version. Keep the
-  Redis volume. On startup the service indexes unprocessed legacy stream
+- Stop old registration and grade writers before applying the migrations.
+  Both services use a private database guard keyed by enrollment and attempt.
+  It blocks a drop after publication even when the grade event is delayed.
+  Deploy the matching gateway, services and notification worker together.
+  Keep the Redis volume. On startup the service indexes unprocessed legacy stream
   commands and refreshes committed seats before accepting requests.
 - An accepted operation with neither a claim hash nor a PostgreSQL receipt
   remains in the consumer group's pending list. Investigate the message and

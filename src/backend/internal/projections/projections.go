@@ -99,7 +99,7 @@ func roster(ctx context.Context, tx pgx.Tx, event events.Event) (int64, error) {
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO enrollments (id, student_id, section_id, status, registered_at, cancelled_at, version, public_id)
 		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::uuid)
-		ON CONFLICT (id) DO UPDATE SET status = excluded.status,
+		ON CONFLICT (id) DO UPDATE SET status = excluded.status, registered_at = excluded.registered_at,
 			cancelled_at = excluded.cancelled_at, version = excluded.version
 		WHERE enrollments.version < excluded.version`, row.ID, row.StudentID, row.SectionID,
 		row.Status, row.RegisteredAt, row.CancelledAt, row.Version, row.PublicID)
@@ -156,10 +156,19 @@ func registrationGrade(ctx context.Context, tx pgx.Tx, event events.Event) error
 	if err != nil {
 		return err
 	}
+	// Older producers allocated a separate ID for each attempt, so their
+	// grades always refer to the first active version of that ID.
+	var data struct {
+		EnrollmentVersion int64 `json:"enrollment_version"`
+	}
+	data.EnrollmentVersion = 1
+	if err := json.Unmarshal(event.Data, &data); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO grades (enrollment_id, version) VALUES ($1, $2)
-		ON CONFLICT (enrollment_id) DO UPDATE SET version = excluded.version
-		WHERE grades.version < excluded.version`, id, event.Aggregate.Version)
+		INSERT INTO grades (enrollment_id, version, enrollment_version) VALUES ($1, $2, $3)
+		ON CONFLICT (enrollment_id) DO UPDATE SET version = excluded.version, enrollment_version = excluded.enrollment_version
+		WHERE grades.version < excluded.version`, id, event.Aggregate.Version, data.EnrollmentVersion)
 	return err
 }
 
@@ -224,7 +233,9 @@ func registrationCatalog(ctx context.Context, tx pgx.Tx, event events.Event) err
 		return err
 	}
 	if entity == "course" {
-		_, err = tx.Exec(ctx, "UPDATE courses SET has_lab = coalesce(($2::jsonb->>'has_lab')::boolean, has_lab) WHERE id = $1",
+		_, err = tx.Exec(ctx, `UPDATE courses SET
+			department_id=CASE WHEN $2::jsonb ? 'department_id' THEN ($2->>'department_id')::bigint ELSE department_id END,
+			has_lab = coalesce(($2::jsonb->>'has_lab')::boolean, has_lab) WHERE id = $1`,
 			id, event.Data)
 	}
 	return err
@@ -255,7 +266,10 @@ func projectSection(ctx context.Context, tx pgx.Tx, row catalogRow, id int64, da
 		return err
 	}
 	_, err = tx.Exec(ctx, `
-		UPDATE sections SET capacity = $2, program_track = coalesce($3::jsonb->>'program_track', program_track),
+		UPDATE sections SET capacity = $2,
+			publication_status=coalesce($3::jsonb->>'publication_status',publication_status),
+			cohort_year=CASE WHEN $3::jsonb ? 'cohort_year' THEN ($3->>'cohort_year')::smallint ELSE cohort_year END,
+			program_track = coalesce($3::jsonb->>'program_track', program_track),
 			is_cross_enrollment_allowed = coalesce(($3::jsonb->>'is_cross_enrollment_allowed')::boolean, is_cross_enrollment_allowed)
 		WHERE id = $1`, id, effective, data)
 	return err
