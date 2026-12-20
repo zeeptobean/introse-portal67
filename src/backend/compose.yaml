@@ -46,6 +46,9 @@ services:
       <<: *prototype-environment
       DATABASE_URL: ${ACADEMIC_DATABASE_URL:-postgres://portal67_academic:academic_dev@db:5432/${POSTGRES_DB:-portal67}?sslmode=disable}
       SERVICE_ADDR: 0.0.0.0:8082
+      REGISTRATION_URL: http://registration-service:8085
+      GRADES_URL: http://grades-service:8086
+      AFFAIRS_URL: http://affairs-service:8083
 
   affairs-service:
     <<: *prototype-service

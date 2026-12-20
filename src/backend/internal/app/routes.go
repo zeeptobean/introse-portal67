@@ -50,6 +50,7 @@ func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifi
 	routes := serviceRoutes{mux, auth.RequireAccessToken(verifier)}
 	switch service {
 	case routing.Academic:
+		routes.protected("GET /api/academic/dashboard", dashboard, auth.RoleStudent)
 		routes.mountAcademic(academics.NewHandler(academics.NewService(academics.NewStore(pool))))
 	case routing.Grades:
 		routes.mountGrades(academics.NewHandler(academics.NewService(academics.NewStore(pool))))

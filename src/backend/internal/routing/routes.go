@@ -15,6 +15,7 @@ var Routes = map[string][]string{
 		"POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/staff/students",
 	},
 	Academic: {
+		"GET /api/academic/dashboard",
 		"GET /api/academic/departments",
 		"POST /api/academic/courses",
 		"PUT /api/academic/courses/{id}",

@@ -100,6 +100,11 @@ paths:
       summary: List active request templates, fields and attachment rules
       responses:
         "200": { description: Ordered templates with code, name, category and required_evidence. }
+  /api/academic/dashboard:
+    get:
+      summary: Student overview for today in campus time
+      responses:
+        "200": { description: "date, today, grades (cumulative_gpa and earned_credits), pending requests, announcements and windows. Unavailable blocks are null and listed in unavailable." }
   /api/health:
     get:
       tags: [ops]
