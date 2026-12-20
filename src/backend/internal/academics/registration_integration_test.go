@@ -26,13 +26,29 @@ import (
 )
 
 func TestParallelRegistrationDoesNotOverfill(t *testing.T) {
+	for _, students := range []int{1, 2, 16, 50} {
+		for _, remaining := range []int{0, 1} {
+			name := strconv.Itoa(students) + "_requests_" + strconv.Itoa(remaining) + "_free"
+			t.Run(name, func(t *testing.T) {
+				checkSeatContention(t, students, remaining)
+			})
+		}
+	}
+}
+
+func checkSeatContention(t *testing.T, students, remaining int) {
+	t.Helper()
 	ctx, pool := registrationTestDB(t)
-	const students = 16
-	sectionID, studentIDs := seedRegistrationSection(t, ctx, pool, students)
+	sectionID, studentIDs := seedRegistrationSection(t, ctx, pool, students+1)
 	service := NewService(NewStore(pool))
+	if remaining == 0 {
+		if _, err := service.Register(ctx, studentIDs[students], sectionID, uuid.NewString()); err != nil {
+			t.Fatalf("occupy the last seat: %v", err)
+		}
+	}
 	start := make(chan struct{})
 	results := make(chan error, students)
-	for _, studentID := range studentIDs {
+	for _, studentID := range studentIDs[:students] {
 		go func() {
 			<-start
 			_, err := service.Register(ctx, studentID, sectionID, uuid.NewString())
@@ -53,7 +69,7 @@ func TestParallelRegistrationDoesNotOverfill(t *testing.T) {
 			t.Errorf("unexpected registration error: %v", err)
 		}
 	}
-	if successes != 1 || full != students-1 {
+	if successes != remaining || full != students-remaining {
 		t.Fatalf("registrations succeeded = %d, section full = %d", successes, full)
 	}
 	var active int
