@@ -19,12 +19,12 @@
   let step = $state<"pick" | "review">("pick");
   let theoryPick = $state(String((firstOpen(group.theory) ?? group.theory[0])?.id ?? ""));
   let practicePick = $state(
-    group.practice.length ? String((firstOpen(group.practice) ?? group.practice[0])?.id ?? "") : ""
+    group.practice.length ? String((firstOpen(group.practice) ?? group.practice[0])?.id ?? "") : "",
   );
 
   const theory = $derived(group.theory.find((s) => String(s.id) === theoryPick));
   const practice = $derived(
-    group.practice.length ? group.practice.find((s) => String(s.id) === practicePick) : undefined
+    group.practice.length ? group.practice.find((s) => String(s.id) === practicePick) : undefined,
   );
   const picked = $derived([theory, practice].filter((s): s is Section => Boolean(s)));
 
@@ -37,7 +37,9 @@
           const key = `${t.section_id}-${t.day_of_week}-${t.start_period}`;
           if (!seen.has(key) && overlaps(sc, t)) {
             seen.add(key);
-            out.push(`Overlaps ${t.course_code} on ${DAY_NAMES[t.day_of_week]} (P${t.start_period}–P${t.end_period}).`);
+            out.push(
+              `Overlaps ${t.course_code} on ${DAY_NAMES[t.day_of_week]} (P${t.start_period}–P${t.end_period}).`,
+            );
           }
         }
       }
@@ -51,9 +53,13 @@
   ]);
 </script>
 
-<div class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" onclick={onCancel}>
+<div
+  class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4"
+  onclick={onCancel}
+>
   <div
-    role="dialog" aria-modal="true"
+    role="dialog"
+    aria-modal="true"
     class="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-md border border-slate-300 bg-white shadow-xl"
     onclick={(e) => e.stopPropagation()}
   >
@@ -61,10 +67,18 @@
       <div>
         <h2 class="text-lg font-bold text-brand-950">{group.code} {group.name}</h2>
         <p class="mt-0.5 text-sm text-slate-600">
-          {group.credits} credits. {group.practice.length ? "Theory and one practice group register together." : "Theory only."}
+          {group.credits} credits. {group.practice.length
+            ? "Theory and one practice group register together."
+            : "Theory only."}
         </p>
       </div>
-      <button onclick={onCancel} class="rounded p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">✕</button>
+      <button
+        onclick={onCancel}
+        class="rounded p-1 text-slate-500 hover:bg-slate-100"
+        aria-label="Close"
+      >
+        ✕
+      </button>
     </div>
 
     {#if step === "pick"}
@@ -75,9 +89,12 @@
             <table class="w-full text-left text-sm">
               <thead>
                 <tr class="text-xs text-slate-500">
-                  <th class="w-10 px-2 py-1.5"></th><th class="px-2 py-1">Class</th>
-                  <th class="px-2 py-">Day and time</th><th class="px-2 py-">Room</th>
-                  <th class="px-2 py-">Lecturer</th><th class="px-2 py-">Seats</th>
+                  <th class="w-10 px-2 py-1.5"></th>
+                  <th class="px-2 py-1">Class</th>
+                  <th class="px-2 py-">Day and time</th>
+                  <th class="px-2 py-">Room</th>
+                  <th class="px-2 py-">Lecturer</th>
+                  <th class="px-2 py-">Seats</th>
                 </tr>
               </thead>
               <tbody>
@@ -87,21 +104,33 @@
                   <tr class="border-t border-slate-200">
                     <td class="px-2 py-2.5">
                       <input
-                        type="radio" name={heading} value={String(section.id)} disabled={full}
+                        type="radio"
+                        name={heading}
+                        value={String(section.id)}
+                        disabled={full}
                         checked={(isPractice ? practicePick : theoryPick) === String(section.id)}
                         onchange={(e) => {
                           const value = (e.currentTarget as HTMLInputElement).value;
-                          if (isPractice) practicePick = value; else theoryPick = value;
+                          if (isPractice) practicePick = value;
+                          else theoryPick = value;
                         }}
                       />
                     </td>
                     <td class="px-2 py-2.5 font-medium">{section.section_code}</td>
-                    <td class="px-2 py-">{sc ? `${DAY_NAMES[sc.day_of_week]}, P${sc.start_period}–P${sc.end_period}` : "—"}</td>
+                    <td class="px-2 py-">
+                      {sc
+                        ? `${DAY_NAMES[sc.day_of_week]}, P${sc.start_period}–P${sc.end_period}`
+                        : "—"}
+                    </td>
                     <td class="px-2 py-">{sc?.classroom.room_code ?? "—"}</td>
                     <td class="px-2 py-2.5">{section.lecturer.full_name}</td>
                     <td class="px-2 py-">
                       {#if full}
-                        <span class="rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Full</span>
+                        <span
+                          class="rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700"
+                        >
+                          Full
+                        </span>
                       {:else}
                         {section.seats_available} of {section.capacity}
                       {/if}
@@ -122,11 +151,19 @@
       </div>
 
       <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
-        <button onclick={onCancel} class="rounded border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50">Cancel</button>
         <button
-          onclick={() => (step = "review")} disabled={!picked.length}
+          onclick={onCancel}
+          class="rounded border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50"
+        >
+          Cancel
+        </button>
+        <button
+          onclick={() => (step = "review")}
+          disabled={!picked.length}
           class="rounded bg-brand-950 px-4 py-5 text-sm font-medium text-white hover:bg-brand-900 disabled:opacity-50"
-        >Review registration</button>
+        >
+          Review registration
+        </button>
       </div>
     {:else}
       <div class="space-y-4 px-5 py-4">
@@ -140,14 +177,27 @@
         </ul>
         {#if conflicts.length}
           <div class="rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            <p class="font-semibold">Advisory warnings</p><p>{conflicts.join(" ")}</p>
+            <p class="font-semibold">Advisory warnings</p>
+            <p>{conflicts.join(" ")}</p>
           </div>
         {/if}
-        <p class="text-sm text-slate-600">Registering now claims {picked.length} section(s). Seats are confirmed asynchronously.</p>
+        <p class="text-sm text-slate-600">
+          Registering now claims {picked.length} section(s). Seats are confirmed asynchronously.
+        </p>
       </div>
       <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
-        <button onclick={() => (step = "pick")} class="rounded border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50">Back</button>
-        <button onclick={() => onConfirm(picked)} class="rounded bg-brand-950 px-4 py-y text-sm font-medium text-white hover:bg-brand-900">Register now</button>
+        <button
+          onclick={() => (step = "pick")}
+          class="rounded border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50"
+        >
+          Back
+        </button>
+        <button
+          onclick={() => onConfirm(picked)}
+          class="rounded bg-brand-950 px-4 py-y text-sm font-medium text-white hover:bg-brand-900"
+        >
+          Register now
+        </button>
       </div>
     {/if}
   </div>

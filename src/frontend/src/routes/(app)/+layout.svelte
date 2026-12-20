@@ -9,13 +9,14 @@
   import ListBulletsIcon from "phosphor-svelte/lib/ListBulletsIcon";
   import NotebookIcon from "phosphor-svelte/lib/NotebookIcon";
   import UserCircleIcon from "phosphor-svelte/lib/UserCircleIcon";
-  import type { LayoutProps } from './$types';
+  import type { LayoutProps } from "./$types";
   import { goto } from "$app/navigation";
   import { api, withAuth } from "#lib/api/client";
-  import { page } from '$app/state';
+  import { page } from "$app/state";
   import type { paths } from "#lib/api";
 
-  type Notification = paths["/api/notifications/mine"]["get"]["responses"][200]["content"]["application/json"][number];
+  type Notification =
+    paths["/api/notifications/mine"]["get"]["responses"][200]["content"]["application/json"][number];
 
   let notifications = $state<Notification[]>([]);
   let notifLoading = $state(false);
@@ -66,7 +67,7 @@
   export function isRouteActive(
     pathname: string,
     href: string,
-    options: { exact?: boolean; includeRoot?: boolean } = {}
+    options: { exact?: boolean; includeRoot?: boolean } = {},
   ): boolean {
     const normalize = (path: string) => {
       const clean = path.split(/[?#]/)[0] || "/";
@@ -93,12 +94,12 @@
   let signingOut = $state(false);
 
   const roleMap = {
-    "STUDENT": "Student",
-    "LECTURER": "Lecturer",
-    "ACADEMIC_STAFF": "Academic Staff",
-    "AFFAIRS_STAFF": "Affairs Staff",
-    "SYSTEM_ADMIN": "System Administrator",
-    undefined: "Unknown role"
+    STUDENT: "Student",
+    LECTURER: "Lecturer",
+    ACADEMIC_STAFF: "Academic Staff",
+    AFFAIRS_STAFF: "Affairs Staff",
+    SYSTEM_ADMIN: "System Administrator",
+    undefined: "Unknown role",
   };
   let role = $derived(user?.role ?? "UNKNOWN");
 
@@ -122,8 +123,7 @@
     ];
     if (role === "STUDENT") {
       tempNavItems = [...tempNavItems, ...studentNavItems];
-    }
-    else if (role === "AFFAIRS_STAFF") {
+    } else if (role === "AFFAIRS_STAFF") {
       tempNavItems = [...tempNavItems, ...affairsNavItems];
     }
     return tempNavItems;
@@ -133,7 +133,7 @@
     e.preventDefault();
     const { response, data, error } = await api.POST("/api/auth/logout", {
       headers: { Authorization: `Bearer ${localStorage.getItem("access_token")}` },
-      body: {refresh_token: localStorage.getItem("refresh_token") ?? ""},
+      body: { refresh_token: localStorage.getItem("refresh_token") ?? "" },
     });
     if (response.ok) {
       notifications = [];
@@ -160,12 +160,17 @@
 />
 
 <div class="min-h-screen bg-slate-100 text-slate-900 lg:flex">
-  <aside class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[195px] lg:flex-col lg:border-r lg:border-b-0">
+  <aside
+    class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[195px] lg:flex-col lg:border-r lg:border-b-0"
+  >
     <a href="/" class="block border-b border-slate-200 px-4 py-3 lg:py-4">
       <span class="block text-xl font-bold tracking-tight text-brand-950">Portal67</span>
       <span class="mt-0.5 block text-xs text-slate-500">Student portal</span>
     </a>
-    <nav aria-label="Main navigation" class="flex gap-1 overflow-x-auto p-2 lg:block lg:space-y-0.5 lg:overflow-visible lg:px-2 lg:py-4">
+    <nav
+      aria-label="Main navigation"
+      class="flex gap-1 overflow-x-auto p-2 lg:block lg:space-y-0.5 lg:overflow-visible lg:px-2 lg:py-4"
+    >
       {#each navItems as item}
         {@const Icon = item.icon}
         <a
@@ -181,38 +186,52 @@
   </aside>
 
   <div class="min-w-0 flex-1 lg:ml-[195px]">
-    <header class="flex h-[54px] items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7">
-      <p class="truncate text-xs text-slate-600 sm:text-sm">HCMUS, Faculty of Information Technology</p>
+    <header
+      class="flex h-[54px] items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7"
+    >
+      <p class="truncate text-xs text-slate-600 sm:text-sm">
+        HCMUS, Faculty of Information Technology
+      </p>
       <div class="ml-4 flex shrink-0 items-center gap-3 sm:gap-5">
         <div class="relative select-none" data-notifications>
           <details bind:open={notifOpen}>
             <summary
               class="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100"
-              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+              aria-label={unreadCount > 0
+                ? `Notifications (${unreadCount} unread)`
+                : "Notifications"}
             >
               <BellIcon size={20} weight="regular" />
               {#if unreadCount > 0}
-                <span class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-bold text-white">
+                <span
+                  class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-bold text-white"
+                >
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
               {/if}
             </summary>
 
-            <div class="absolute right-0 z-30 mt-2 w-80 rounded border border-slate-200 bg-white shadow-lg">
+            <div
+              class="absolute right-0 z-30 mt-2 w-80 rounded border border-slate-200 bg-white shadow-lg"
+            >
               <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                 <h2 class="text-sm font-semibold text-brand-950">Notifications</h2>
                 {#if unreadCount > 0}
                   <button
                     onclick={markAllRead}
                     class="text-xs font-medium text-emerald-800 hover:underline"
-                  >Mark all as read</button>
+                  >
+                    Mark all as read
+                  </button>
                 {/if}
               </div>
 
               {#if notifLoading && notifications.length === 0}
                 <p class="px-4 py-6 text-center text-xs text-slate-500">Loading…</p>
               {:else if notifications.length === 0}
-                <p class="px-4 py-6 text-centext-xs text-slate-5text-slate-500">You have no notifications.</p>
+                <p class="px-4 py-6 text-centext-xs text-slate-5text-slate-500">
+                  You have no notifications.
+                </p>
               {:else}
                 <ul class="max-h-80 divide-y divide-slate-100 overflow-y-auto">
                   {#each notifications as n (n.event_id)}
@@ -222,13 +241,22 @@
                         class="flex w-full items-start gap-2 px-4 py-3 text-left text-xs hover:bg-slate-50"
                       >
                         <span
-                          class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full {n.read_at ? "bg-transparent" : "bg-red-700"}"
-                          aria-hidden="true"></span>
+                          class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full {n.read_at
+                            ? 'bg-transparent'
+                            : 'bg-red-700'}"
+                          aria-hidden="true"
+                        ></span>
                         <span class="min-w-0 flex-1">
-                          <span class={n.read_at ? "block text-slate-500" : "block font-medium text-slate-800"}>
+                          <span
+                            class={n.read_at
+                              ? "block text-slate-500"
+                              : "block font-medium text-slate-800"}
+                          >
                             {n.message}
                           </span>
-                          <span class="mt-0.5 block text-[11px] text-slate-400">{relativeTime(n.occurred_at)}</span>
+                          <span class="mt-0.5 block text-[11px] text-slate-400">
+                            {relativeTime(n.occurred_at)}
+                          </span>
                         </span>
                       </button>
                     </li>
@@ -239,19 +267,39 @@
           </details>
         </div>
         <details class="relative select-none">
-          <summary class="flex cursor-pointer list-none items-center gap-2 rounded py-1 text-left hover:bg-slate-50">
-            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-950 text-[11px] font-semibold text-white">{user?.full_name.split(" ").map((part: string) => part[0]).slice(-2).join("").toUpperCase() ?? "?"}</span>
+          <summary
+            class="flex cursor-pointer list-none items-center gap-2 rounded py-1 text-left hover:bg-slate-50"
+          >
+            <span
+              class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-950 text-[11px] font-semibold text-white"
+            >
+              {user?.full_name
+                .split(" ")
+                .map((part: string) => part[0])
+                .slice(-2)
+                .join("")
+                .toUpperCase() ?? "?"}
+            </span>
             <span class="hidden min-w-0 sm:block">
-              <span class="block max-w-36 truncate text-xs font-semibold">{user?.full_name ?? "Portal user"}</span>
-              <span class="block text-[11px] text-slate-500">{user?.institutional_id ?? user?.email ?? "No ID or email"}</span>
+              <span class="block max-w-36 truncate text-xs font-semibold">
+                {user?.full_name ?? "Portal user"}
+              </span>
+              <span class="block text-[11px] text-slate-500">
+                {user?.institutional_id ?? user?.email ?? "No ID or email"}
+              </span>
             </span>
             <CaretDownIcon size={14} class="text-slate-500" />
           </summary>
-          <div class="absolute right-0 z-30 mt-2 w-52 rounded border border-slate-200 bg-white p-1 shadow-lg">
-            <a href="/profile" class="block rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">My profile</a>
-            <form
-              onsubmit={logout}
+          <div
+            class="absolute right-0 z-30 mt-2 w-52 rounded border border-slate-200 bg-white p-1 shadow-lg"
+          >
+            <a
+              href="/profile"
+              class="block rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
             >
+              My profile
+            </a>
+            <form onsubmit={logout}>
               <button
                 type="submit"
                 disabled={signingOut}
