@@ -103,7 +103,6 @@
   let role = $derived(user?.role ?? "UNKNOWN");
 
   const studentNavItems = $derived([
-    
     { label: "Registration", icon: ListBulletsIcon, href: "/register" },
     { label: "Schedule", icon: CalendarBlankIcon, href: "/schedule" },
     { label: "Exams", icon: NotebookIcon, href: "/exams" },
@@ -127,9 +126,7 @@
   ]);
 
   const navItems = $derived.by(() => {
-    let tempNavItems = [
-      { label: "My profile", icon: UserCircleIcon, href: "/profile" },
-    ];
+    let tempNavItems = [{ label: "My profile", icon: UserCircleIcon, href: "/profile" }];
     if (role === "STUDENT") {
       tempNavItems = [...tempNavItems, ...studentNavItems];
     } else if (role === "AFFAIRS_STAFF") {
@@ -139,7 +136,12 @@
     } else if (role === "LECTURER") {
       tempNavItems = [...tempNavItems, ...lecturerNavItems];
     } else if (role === "SYSTEM_ADMIN") {
-      tempNavItems = [...tempNavItems, ...affairsNavItems, ...academicNavItems, ...lecturerNavItems];
+      tempNavItems = [
+        ...tempNavItems,
+        ...affairsNavItems,
+        ...academicNavItems,
+        ...lecturerNavItems,
+      ];
     }
     return tempNavItems;
   });

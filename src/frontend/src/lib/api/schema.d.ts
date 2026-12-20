@@ -1434,7 +1434,7 @@ export interface components {
      */
     PublicId: string;
     /** @description The public UUID or the compatible decimal ID of the resource. */
-    ResourceId: components["schemas"]["PublicId"] | components["schemas"]["Id"];
+    ResourceId: components["schemas"]["PublicId"];
     Error: {
       /** @description Human-readable message. Safe to show to the user. */
       error: string;
@@ -2270,7 +2270,7 @@ export interface components {
     };
   };
   parameters: {
-    RequestIdPath: components["schemas"]["ResourceId"] | components["schemas"]["TrackingCode"];
+    RequestIdPath: components["schemas"]["ResourceId"];
     PublicIdPath: components["schemas"]["PublicId"];
     ResourceIdPath: components["schemas"]["ResourceId"];
     /** @description Positive integer record ID. */

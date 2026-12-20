@@ -4,7 +4,7 @@
 
   let identifier = $state("");
   let password = $state("");
-  let errorString: String | null = $state(null);
+  let errorString: string | null = $state(null);
 
   async function login(e: SubmitEvent) {
     e.preventDefault();

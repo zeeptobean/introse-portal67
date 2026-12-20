@@ -3,7 +3,13 @@
   import { api } from "#lib/api/client";
   import { apiErrorMessage, formatDateTime } from "#lib/util";
   import { parseScore, TEACHING_ROLE_LABELS } from "../../lecturer";
-  import type { GradeRevision, GradeSheet, RosterEntry, Section, TeachingRole } from "../../lecturer";
+  import type {
+    GradeRevision,
+    GradeSheet,
+    RosterEntry,
+    Section,
+    TeachingRole,
+  } from "../../lecturer";
 
   let { params } = $props();
 
@@ -69,7 +75,9 @@
     loading = true;
     loadError = "";
     const [rosterRes, sheetRes, sectionsRes] = await Promise.all([
-      api.GET("/api/grades/sections/:id/grades".replace(":id", "{id}"), { params: { path: { id: params.id } } }),
+      api.GET("/api/grades/sections/:id/grades".replace(":id", "{id}"), {
+        params: { path: { id: params.id } },
+      }),
       api.GET("/api/grades/sections/{id}/sheet", { params: { path: { id: params.id } } }),
       api.GET("/api/academic/lecturer/sections"),
     ]);
@@ -92,8 +100,8 @@
 
   /** All non-empty draft cells, parsed; empty list plus an error on bad input. */
   function collectCells() {
-    const cells: Array<{ enrollment_id: String; component: String | null; score: number }> = [];
-    const invalid: String[] = [];
+    const cells: Array<{ enrollment_id: string; component: string | null; score: number }> = [];
+    const invalid: string[] = [];
     for (const entry of roster) {
       const values = draft[entry.enrollment_id] ?? {};
       for (const [component, raw] of Object.entries(values)) {
@@ -133,7 +141,10 @@
       error = res.error;
       if (!error && res.data) sheet.version = res.data.version;
     } else {
-      const grades = cells.map(({ enrollment_id, score }) => ({ enrollment_id, score })) as GradeInput[];
+      const grades = cells.map(({ enrollment_id, score }) => ({
+        enrollment_id,
+        score,
+      })) as GradeInput[];
       const res = await api.PUT("/api/grades/sections/{id}/grades", {
         params: { path: { id: params.id } },
         body: { grades },
@@ -157,7 +168,10 @@
       params: { path: { id: params.id } },
       body: { version: sheet.version },
     });
-    setMessage(error ? "err" : "ok", error ? apiErrorMessage(error) : "Grade sheet submitted for review.");
+    setMessage(
+      error ? "err" : "ok",
+      error ? apiErrorMessage(error) : "Grade sheet submitted for review.",
+    );
     saving = false;
     if (!error) await load();
   }
@@ -196,7 +210,9 @@
           {section ? `${section.course.code} — ${section.section_code}` : `Section ${params.id}`}
         </h1>
         {#if role}
-          <span class="rounded-full bg-emerald-100 px-3 py-0.5 text-sm font-medium text-emerald-800">
+          <span
+            class="rounded-full bg-emerald-100 px-3 py-0.5 text-sm font-medium text-emerald-800"
+          >
             {TEACHING_ROLE_LABELS[role]}
           </span>
         {/if}
@@ -205,7 +221,11 @@
       {#if sheet}
         <p class="mt-2 text-slate-600">
           Sheet status:
-          <span class="ml-1 rounded-full px-2.5 py-0.5 text-sm font-semibold {statusBadge(sheet.status)}">
+          <span
+            class="ml-1 rounded-full px-2.5 py-0.5 text-sm font-semibold {statusBadge(
+              sheet.status,
+            )}"
+          >
             {sheet.status}
           </span>
           <span class="ml-2 text-sm text-slate-500">· version {sheet.version}</span>
@@ -233,9 +253,15 @@
             <table class="w-full text-left text-sm">
               <thead>
                 <tr class="border-b border-slate-200">
-                  <th class="px-5 py-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">Student</th>
+                  <th
+                    class="px-5 py-3 text-xs font-semibold tracking-wide text-slate-500 uppercase"
+                  >
+                    Student
+                  </th>
                   {#each sheet?.components as component (component.name)}
-                    <th class="px-5 py-3 text-center text-xs font-semibold tracking-wide uppercase">{component.name}</th>
+                    <th class="px-5 py-3 text-center text-xs font-semibold tracking-wide uppercase">
+                      {component.name}
+                    </th>
                   {/each}
                 </tr>
               </thead>
@@ -244,12 +270,17 @@
                   <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                     <td class="px-5 py-3 font-medium">
                       {entry.full_name}
-                      <span class="ml-1 text-xs text-slate-400">({entry.institutional_id ?? "—"})</span>
+                      <span class="ml-1 text-xs text-slate-400">
+                        ({entry.institutional_id ?? "—"})
+                      </span>
                     </td>
                     {#each sheet?.components as component (component.name)}
                       <td class="px-5 py-3 text-center">
                         <input
-                          type="number" min="0" max="10" step="0.1"
+                          type="number"
+                          min="0"
+                          max="10"
+                          step="0.1"
                           aria-label={`Score for ${entry.full_name}, ${component.name}`}
                           bind:value={draft[entry.enrollment_id][component.name]}
                           class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none"
@@ -266,8 +297,14 @@
             <table class="w-full text-left text-sm">
               <thead>
                 <tr class="border-b border-slate-200">
-                  <th class="px-5 py-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">Student</th>
-                  <th class="px-5 py-3 text-center text-xs font-semibold tracking-wide uppercase">Total score (0–10)</th>
+                  <th
+                    class="px-5 py-3 text-xs font-semibold tracking-wide text-slate-500 uppercase"
+                  >
+                    Student
+                  </th>
+                  <th class="px-5 py-3 text-center text-xs font-semibold tracking-wide uppercase">
+                    Total score (0–10)
+                  </th>
                   <th class="px-5 py-3 uppercase">Last graded</th>
                 </tr>
               </thead>
@@ -276,11 +313,16 @@
                   <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                     <td class="px-5 py-3 font-medium">
                       {entry.full_name}
-                      <span class="ml-1 text-xs text-slate-400">({entry.institutional_id ?? "—"})</span>
+                      <span class="ml-1 text-xs text-slate-400">
+                        ({entry.institutional_id ?? "—"})
+                      </span>
                     </td>
                     <td class="px-5 py-3 text-center">
                       <input
-                        type="number" min="0" max="10" step="0.1"
+                        type="number"
+                        min="0"
+                        max="10"
+                        step="0.1"
                         aria-label={`Total score for ${entry.full_name}`}
                         bind:value={draft[entry.enrollment_id].TOTAL}
                         class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none"
@@ -328,7 +370,11 @@
               <table class="w-full text-left text-sm">
                 <thead>
                   <tr class="border-b border-slate-200">
-                    <th class="px-5 py-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">When</th>
+                    <th
+                      class="px-5 py-3 text-xs font-semibold tracking-wide text-slate-500 uppercase"
+                    >
+                      When
+                    </th>
                     <th class="px-5 py-3 uppercase">Student</th>
                     <th class="px-5 py-3 uppercase">Component</th>
                     <th class="px-5 py-3 text-center uppercase">Score</th>
@@ -338,11 +384,15 @@
                 <tbody>
                   {#each history as revision (revision.id)}
                     <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
-                      <td class="px-5 py-3 whitespace-nowrap text-slate-600">{formatDateTime(revision.created_at)}</td>
+                      <td class="px-5 py-3 whitespace-nowrap text-slate-600">
+                        {formatDateTime(revision.created_at)}
+                      </td>
                       <td class="px-5 py-3 font-medium">{revision.full_name}</td>
                       <td class="px-5 py-3 text-slate-600">{revision.component ?? "Total"}</td>
                       <td class="px-5 py-3">
-                        <span class="inline-block rounded-full bg-blue-100 px-2.5 py-0.5 font-semibold text-blue-800">
+                        <span
+                          class="inline-block rounded-full bg-blue-100 px-2.5 py-0.5 font-semibold text-blue-800"
+                        >
                           {revision.score}
                         </span>
                       </td>
