@@ -27,6 +27,7 @@ func NewStore(db *pgxpool.Pool) *Store {
 type credentials struct {
 	User
 	PasswordHash string
+	Version      int64
 }
 
 // userByID returns pgx.ErrNoRows (wrapped) when no user has the given ID.
@@ -43,9 +44,9 @@ func (s *Store) userByID(ctx context.Context, id int64) (User, error) {
 }
 
 // credentialsByIdentifier returns pgx.ErrNoRows (wrapped) when no user has the
-// given institutional identifier (MSSV or MSCB).
+// given institutional identifier or registered email.
 func (s *Store) credentialsByIdentifier(ctx context.Context, identifier string) (credentials, error) {
-	rows, err := s.db.Query(ctx, "SELECT "+userColumns+", password_hash FROM users WHERE institutional_id = $1", identifier)
+	rows, err := s.db.Query(ctx, "SELECT "+userColumns+", password_hash, coalesce((to_jsonb(users)->>'version')::bigint,0) AS version FROM users WHERE institutional_id = $1 OR email = lower($1)", identifier)
 	if err != nil {
 		return credentials{}, fmt.Errorf("find credentials by identifier: %w", err)
 	}
@@ -98,8 +99,8 @@ func (s *Store) listStudents(ctx context.Context, query string) ([]User, error) 
 	return users, nil
 }
 
-func (s *Store) updatePasswordHash(ctx context.Context, id int64, hash string) error {
-	if _, err := s.db.Exec(ctx, "UPDATE users SET password_hash = $2 WHERE id = $1", id, hash); err != nil {
+func (s *Store) updatePasswordHash(ctx context.Context, id int64, hash, prior string) error {
+	if _, err := s.db.Exec(ctx, "UPDATE users SET password_hash = $2 WHERE id = $1 AND password_hash=$3", id, hash, prior); err != nil {
 		return fmt.Errorf("update password hash of user %d: %w", id, err)
 	}
 	return nil

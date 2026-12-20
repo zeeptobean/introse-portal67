@@ -47,7 +47,7 @@ func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifi
 	checks ...func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	server.HealthRoutes(mux, append([]func(context.Context) error{pool.Ping}, checks...)...)
-	routes := serviceRoutes{mux, auth.RequireAccessToken(verifier)}
+	routes := serviceRoutes{mux, auth.Enforce(pool, service, auth.RequireAccessToken(verifier))}
 	switch service {
 	case routing.Academic:
 		routes.protected("GET /api/academic/dashboard", dashboard, auth.RoleStudent)

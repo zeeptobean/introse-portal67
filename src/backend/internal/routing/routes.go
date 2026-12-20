@@ -12,6 +12,16 @@ const (
 // Routes declares the public API ownership used by the gateway.
 var Routes = map[string][]string{
 	Identity: {
+		"GET /api/admin/accounts",
+		"POST /api/admin/accounts",
+		"PUT /api/admin/accounts/{id}",
+		"PUT /api/admin/accounts/{id}/password",
+		"DELETE /api/admin/accounts/{id}/sessions",
+		"GET /api/admin/audit",
+		"GET /api/admin/policies",
+		"PUT /api/admin/policies",
+		"GET /api/admin/security",
+		"PUT /api/admin/security",
 		"POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/staff/students",
 	},
 	Academic: {

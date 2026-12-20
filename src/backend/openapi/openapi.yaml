@@ -105,6 +105,121 @@ paths:
       summary: Student overview for today in campus time
       responses:
         "200": { description: "date, today, grades (cumulative_gpa and earned_credits), pending requests, announcements and windows. Unavailable blocks are null and listed in unavailable." }
+  /api/admin/accounts:
+    get:
+      tags: [admin]
+      operationId: listAccounts
+      summary: Find accounts (SYSTEM_ADMIN)
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: before, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: 'Up to 100 records in descending ID order' }
+        '403': { description: Administrator permission required }
+    post:
+      tags: [admin]
+      operationId: createAccount
+      summary: Create an active account (SYSTEM_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewAccount' }
+      responses:
+        '201': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/accounts/{id}:
+    put:
+      tags: [admin]
+      operationId: replaceAccount
+      summary: Replace profile and revoke all sessions (SYSTEM_ADMIN)
+      parameters:
+        - { in: path, required: true, name: id, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplaceAccount' }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/accounts/{id}/password:
+    put:
+      tags: [admin]
+      operationId: resetPassword
+      summary: Reset password and revoke all sessions (SYSTEM_ADMIN)
+      parameters:
+        - { in: path, required: true, name: id, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPassword' }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/accounts/{id}/sessions:
+    delete:
+      tags: [admin]
+      operationId: revokeSessions
+      summary: Revoke all sessions (SYSTEM_ADMIN)
+      parameters:
+        - { in: path, required: true, name: id, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/audit:
+    get:
+      tags: [admin]
+      operationId: reviewAudit
+      summary: Review security events (SYSTEM_ADMIN)
+      parameters:
+        - { in: query, name: actor_id, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: action, schema: { type: string } }
+        - { in: query, name: before, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: 'Up to 100 records in descending ID order' }
+        '403': { description: Administrator permission required }
+  /api/admin/policies:
+    get:
+      tags: [admin]
+      operationId: listRestrictions
+      summary: List active role restrictions (SYSTEM_ADMIN)
+      responses:
+        '200': { description: 'List active role restrictions' }
+        '403': { description: Administrator permission required }
+    put:
+      tags: [admin]
+      operationId: setRestriction
+      summary: Restrict or restore a baseline permission (SYSTEM_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleRestriction' }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/security:
+    get:
+      tags: [admin]
+      operationId: getSecurity
+      summary: Read security settings (SYSTEM_ADMIN)
+      responses:
+        '200': { description: 'Read security settings' }
+        '403': { description: Administrator permission required }
+    put:
+      tags: [admin]
+      operationId: setSecurity
+      summary: Replace security settings (SYSTEM_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySettings' }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
   /api/health:
     get:
       tags: [ops]
@@ -156,13 +271,13 @@ paths:
       tags: [identity]
       x-service: identity
       operationId: login
-      summary: Log in with student or staff ID and password
+      summary: Log in with ID or registered email and password
       description: |
-        Users sign in with their institutional identifier: the student ID
-        (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
-        outer whitespace and converting it to upper case.
+        Users sign in with a student ID (MSSV), staff ID (MSCB) or registered
+        email. Matching ignores case and outer whitespace. Both aliases
+        share a single failure counter.
         On success, returns a new access and refresh token and the user.
-        Limits: 30 attempts per client IP and 5 failed attempts per identifier
+        Default limits: 30 attempts per client IP and 5 failed attempts per identifier
         in a 15-minute window. A successful login clears the identifier counter.
       security: []
       requestBody:
@@ -2337,6 +2452,55 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    AdminProfile:
+      type: object
+      required: [full_name, email, role]
+      description: Students require both program_track and cohort. Omit both for other roles.
+      properties:
+        full_name: { type: string, maxLength: 200 }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        program_track: { enum: [STANDARD, PROJECT_BASED] }
+        cohort: { type: integer, minimum: 2000, maximum: 2100 }
+    NewAccount:
+      allOf:
+        - $ref: '#/components/schemas/AdminProfile'
+        - type: object
+          required: [institutional_id, date_of_birth, password]
+          properties:
+            institutional_id: { type: string, maxLength: 30 }
+            date_of_birth: { type: string, format: date }
+            password: { type: string, format: password, writeOnly: true }
+    ReplaceAccount:
+      allOf:
+        - $ref: '#/components/schemas/AdminProfile'
+        - type: object
+          required: [is_active, version]
+          properties:
+            is_active: { type: boolean }
+            version: { type: integer, minimum: 1 }
+    ResetPassword:
+      type: object
+      required: [password, version]
+      properties:
+        password: { type: string, format: password, writeOnly: true }
+        version: { type: integer, minimum: 1 }
+    RoleRestriction:
+      type: object
+      required: [role, service, operation, restricted]
+      properties:
+        role: { enum: [STUDENT, LECTURER, ACADEMIC_STAFF, AFFAIRS_STAFF] }
+        service: { enum: [identity, academic, registration, grades, affairs, notification] }
+        operation: { enum: [read, write], description: Identity supports staff directory reads only. }
+        restricted: { type: boolean }
+    SecuritySettings:
+      type: object
+      required: [min_password_length, require_digit, identifier_limit, ip_limit]
+      properties:
+        min_password_length: { type: integer, minimum: 12, maximum: 128 }
+        require_digit: { type: boolean }
+        identifier_limit: { type: integer, minimum: 1, maximum: 5 }
+        ip_limit: { type: integer, minimum: 1, maximum: 30 }
     CourseSetup:
       type: object
       required: [code, name, credits, kind, department_id]
@@ -2495,7 +2659,7 @@ components:
         identifier:
           type: string
           minLength: 1
-          description: Student ID (MSSV) or staff ID (MSCB).
+          description: Student ID (MSSV), staff ID (MSCB) or registered email.
           examples: ["24120001", "GV0001"]
         password: { type: string, minLength: 1 }
 

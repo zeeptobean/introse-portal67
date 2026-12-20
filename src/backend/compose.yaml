@@ -4,6 +4,7 @@ include:
   - ./compose.infra.yaml
 
 x-prototype-environment: &prototype-environment
+  TRUSTED_PROXY_CIDRS: 172.30.67.10/32
   REDIS_URL: ${PORTAL67_REDIS_URL:-redis://redis-v2:6379/0}
   REDIS_KEY_PREFIX: ${PORTAL67_REDIS_KEY_PREFIX:-p67:v2}
   JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}

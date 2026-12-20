@@ -30,7 +30,8 @@ func newLimiter(limit int, period time.Duration) *limiter {
 
 // allow counts a hit for key. When the key is over its limit it returns false
 // and how long until the window resets; rejected hits are not counted.
-func (l *limiter) allow(key string) (bool, time.Duration) {
+func (l *limiter) allow(key string) (bool, time.Duration) { return l.allowLimit(key, l.limit) }
+func (l *limiter) allowLimit(key string, limit int) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -39,7 +40,7 @@ func (l *limiter) allow(key string) (bool, time.Duration) {
 	if !ok || !now.Before(w.resetAt) {
 		w = window{resetAt: now.Add(l.window)}
 	}
-	if w.count >= l.limit {
+	if w.count >= limit {
 		return false, w.resetAt.Sub(now)
 	}
 	w.count++

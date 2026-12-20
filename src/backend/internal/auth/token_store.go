@@ -32,13 +32,16 @@ func (s *Store) versionedUser(ctx context.Context, id int64) (versionedUser, err
 
 // startRefreshFamily stores the first refresh token of a login and returns
 // its expiry. Expired tokens of the user are removed at the same time.
-func (s *Store) startRefreshFamily(ctx context.Context, userID int64, hash []byte, family uuid.UUID) (time.Time, error) {
+func (s *Store) startRefreshFamily(ctx context.Context, userID int64, hash []byte, family uuid.UUID, version int64) (time.Time, error) {
 	var expires time.Time
 	err := s.db.QueryRow(ctx, `
 		WITH purged AS (DELETE FROM refresh_tokens WHERE user_id = $1 AND expires_at <= now())
 		INSERT INTO refresh_tokens (token_hash, user_id, family_id, expires_at)
-		VALUES ($2, $1, $3, now() + make_interval(secs => $4))
-		RETURNING expires_at`, userID, hash, family, RefreshTTL.Seconds()).Scan(&expires)
+		SELECT $2,id,$3,now()+make_interval(secs=>$4) FROM users WHERE id=$1 AND is_active AND coalesce((to_jsonb(users)->>'version')::bigint,0)=$5 FOR SHARE
+		RETURNING expires_at`, userID, hash, family, RefreshTTL.Seconds(), version).Scan(&expires)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, ErrInvalidRefreshToken
+	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("store refresh token of user %d: %w", userID, err)
 	}
@@ -54,6 +57,10 @@ func (s *Store) rotateRefreshToken(ctx context.Context, hash, nextHash []byte) (
 		return 0, time.Time{}, fmt.Errorf("rotate refresh token: %w", err)
 	}
 	defer tx.Rollback(ctx)
+	// Match account-reset lock order before taking the refresh row lock.
+	if _, err := tx.Exec(ctx, "SELECT u.id FROM users u JOIN refresh_tokens t ON t.user_id=u.id WHERE t.token_hash=$1 FOR SHARE OF u", hash); err != nil {
+		return 0, time.Time{}, err
+	}
 	var (
 		id, userID              int64
 		family                  uuid.UUID

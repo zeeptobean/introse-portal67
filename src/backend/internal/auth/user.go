@@ -24,8 +24,9 @@ func (r Role) Valid() bool {
 }
 
 type User struct {
-	ID       int64  `json:"id,string"`
-	PublicID string `json:"public_id,omitempty"`
+	tokenVersion int64
+	ID           int64  `json:"id,string"`
+	PublicID     string `json:"public_id,omitempty"`
 	// InstitutionalID is the MSSV of a student or the MSCB of a lecturer or
 	// staff member. Users sign in with it, and it never changes (BR-18).
 	InstitutionalID string    `json:"institutional_id"`
