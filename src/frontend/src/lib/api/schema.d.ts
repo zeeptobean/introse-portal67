@@ -4,4431 +4,5216 @@
  */
 
 export interface paths {
-    "/api/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Liveness check */
-        get: operations["health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/ready": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Readiness check
-         * @description Ready when every upstream service reports ready and Redis answers within 3 seconds.
-         */
-        get: operations["ready"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Log in with student or staff ID and password
-         * @description Users sign in with their institutional identifier: the student ID
-         *     (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
-         *     outer whitespace and converting it to upper case.
-         *     On success, returns a new access and refresh token and the user.
-         *     Limits: 30 attempts per client IP and 5 failed attempts per identifier
-         *     in a 15-minute window. A successful login clears the identifier counter.
-         */
-        post: operations["login"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Exchange a refresh token for new tokens
-         * @description Each refresh token works once and is replaced by the one returned.
-         *     The new refresh token expires with the first one of the login, 7 days
-         *     after it. A used refresh token presented again more than 30 seconds
-         *     later revokes every token of the login.
-         */
-        post: operations["refreshTokens"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Log out
-         * @description Revokes the refresh token in the body, or every refresh token of the
-         *     user when the body is empty. The gateway refuses the access token from
-         *     now on.
-         */
-        post: operations["logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Current user */
-        get: operations["getMe"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/staff/students": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Search students
-         * @description Matches `q` against email, full name and institutional ID (case-insensitive substring). Returns at most 50 students.
-         */
-        get: operations["listStudents"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/programs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List degree programs and tracks */
-        get: operations["listPrograms"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/classrooms": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List classrooms and their capacities */
-        get: operations["listClassrooms"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/courses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search courses by code or name */
-        get: operations["listCourses"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/terms": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List terms with their registration and grading windows */
-        get: operations["listTerms"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/lecturer/sections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Sections taught by the current lecturer
-         * @description Every section the lecturer is assigned to as primary lecturer,
-         *     co-lecturer or teaching assistant, with `teaching_role` set.
-         */
-        get: operations["listLecturerSections"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/sections/{id}/lecturers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Teaching staff of a section
-         * @description The primary lecturer first, then co-lecturers and teaching assistants.
-         */
-        get: operations["listSectionLecturers"];
-        put?: never;
-        /**
-         * Assign the primary lecturer, co-lecturers and teaching assistants
-         * @description Replaces the section's teaching staff with the given list, which must
-         *     name exactly one `PRIMARY` lecturer and only active lecturers, each
-         *     once. The primary lecturer becomes the section's `lecturer`. Anyone
-         *     left out of the list, including a former primary lecturer, loses
-         *     access to the section's gradebook.
-         */
-        post: operations["assignSectionLecturers"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/sections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Browse the registration catalog */
-        get: operations["listSectionsFromAcademicPath"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/timetable/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the student's timetable */
-        get: operations["getMyAcademicTimetable"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/academic/exams/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the student's exam schedule */
-        get: operations["getMyAcademicExams"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/sections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Browse the section catalog
-         * @description For a student, each section the student is actively enrolled in carries `enrollment_id`.
-         *     `enrolled_count` counts committed enrollments. `seats_available` also reflects pending Redis claims.
-         */
-        get: operations["listSections"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/sections/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask for a seat in a section
-         * @description The registration rules are checked, then a Redis Lua script claims the seat atomically and
-         *     records a PENDING operation (ADR-007). The write-behind worker commits the enrollment and
-         *     settles the operation as COMMITTED, or as REJECTED with the rule that refused it, giving the
-         *     seat back. Poll `GET /api/registration/operations/{id}` until it settles. A repeated
-         *     `idempotency_key` for the same section returns the operation it started. Reusing it for
-         *     a different section returns `IDEMPOTENCY_KEY_REUSED`. Without a seat engine (the single-process
-         *     build) the operation is already COMMITTED in the response.
-         */
-        post: operations["register"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/operations/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A registration operation and its outcome */
-        get: operations["getRegistrationOperation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/sections/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Drop the student's enrollment in a section
-         * @description Active students can drop ungraded enrollments while the registration window is open.
-         *     The drop and seat release marker commit together (BR-08). The worker retries a release
-         *     if the seat engine is unavailable after the drop. A second drop returns `ALREADY_DROPPED` (TC-17).
-         */
-        delete: operations["dropSection"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/sections/{id}/eligibility": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preview registration eligibility and advisory timetable conflicts */
-        get: operations["previewRegistration"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/windows": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Set the registration and drop window for a term, track and cohort */
-        put: operations["setRegistrationWindow"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/sections/{id}/petition": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Petition for a Standard section marked open to cross-registration
-         * @description For Project-Based students. A repeat returns the existing petition. A petition does not reserve a seat.
-         */
-        post: operations["submitCrossRegistrationPetition"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/petitions/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List the student's cross-registration petitions */
-        get: operations["listOwnCrossRegistrationPetitions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/petitions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List cross-registration petitions for Academic Affairs */
-        get: operations["listCrossRegistrationPetitions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/sections/{id}/petitions/{student_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Approve or reject a submitted cross-registration petition */
-        patch: operations["reviewCrossRegistrationPetition"];
-        trace?: never;
-    };
-    "/api/registration/planner/save": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Save or replace a personal trial timetable by term and name */
-        post: operations["savePlannerDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/planner/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List the student's saved trial timetables */
-        get: operations["listPlannerDrafts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/me/enrollments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Current student's enrollments, active and cancelled */
-        get: operations["listMyEnrollments"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/me/timetable": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Weekly schedules of the current student's active enrollments */
-        get: operations["getMyTimetable"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/registration/me/exams": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Exam schedule of the current student's active enrollments */
-        get: operations["getMyExams"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/me/results": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Current student's grades and GPA by term */
-        get: operations["getMyResults"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Current student's grades and GPA by term */
-        get: operations["getMyResultsFromPAPath"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/grades": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        /** Roster and current scores of a section the lecturer teaches */
-        get: operations["getSectionRoster"];
-        /**
-         * Record or change scores
-         * @description Open to assigned lecturers and teaching assistants for sections using legacy total scores.
-         *     Sections with a grade sheet use the component scores endpoint.
-         *     Saves all scores in one transaction. Each `enrollment_id` must be an
-         *     active enrollment of this section and may appear once. Every changed
-         *     score is added to the grade history. Refused after the term's
-         *     `grading_closes_at`.
-         */
-        put: operations["saveSectionGrades"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/grade-history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Every saved score in the section, oldest first */
-        get: operations["getSectionGradeHistory"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/sheet": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read a component grade sheet */
-        get: operations["getGradeSheet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/rubric": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Create or update an editable component rubric */
-        put: operations["setGradeRubric"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Enter draft component scores */
-        put: operations["enterSectionScores"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/components": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Save scores for a draft grade sheet */
-        put: operations["saveComponentScores"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Submit a complete draft as the primary lecturer */
-        post: operations["submitGradeSheet"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/finalize": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Publish a submitted grade sheet */
-        post: operations["finalizeGradeSheet"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/return": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Return a submitted grade sheet for correction */
-        post: operations["returnGradeSheet"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Finalize a submitted grade sheet or return it to draft */
-        patch: operations["reviewGradeSheet"];
-        trace?: never;
-    };
-    "/api/grades/corrections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Correct a finalized grade by section ID */
-        post: operations["correctGradeBySection"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/sections/{id}/corrections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Record an authorized correction and update the official total */
-        post: operations["correctFinalizedGrade"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/me/sections/{id}/components": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the student's finalized component scores */
-        get: operations["getFinalizedComponents"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/appeal-windows": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Configure a term's grade appeal window */
-        put: operations["setAppealWindow"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/me/sections/{id}/appeals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Appeal one finalized component during the active window */
-        post: operations["submitGradeAppeal"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/me/appeals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List the student's grade appeals */
-        get: operations["listOwnGradeAppeals"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/appeals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List grade appeals for Academic Affairs */
-        get: operations["listGradeAppeals"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/grades/appeals/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Review a grade appeal at its current version */
-        patch: operations["reviewGradeAppeal"];
-        trace?: never;
-    };
-    "/api/affairs/me/tuition": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Current student's charges, payments and balance */
-        get: operations["getMyTuition"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/tuition/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Current student's charges, payments and balance */
-        get: operations["getMyTuitionFromPAPath"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/staff/students/{id}/tuition": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A student's charges, payments and balance */
-        get: operations["getStudentTuition"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/staff/charges": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Add a tuition charge */
-        post: operations["addCharge"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/staff/payments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Record a simulated payment */
-        post: operations["recordPayment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/staff/payments/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Positive integer record ID. */
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        /** A payment with its change history */
-        get: operations["getPayment"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Correct or void a payment
-         * @description Changes only the fields present. Setting `status` to `voided` removes the payment from the paid total. A voided payment cannot be changed again.
-         */
-        patch: operations["updatePayment"];
-        trace?: never;
-    };
-    "/api/affairs/requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List every student request
-         * @description Newest first, optionally in one status. `history` and `revisions` are not included.
-         */
-        get: operations["listRequests"];
-        put?: never;
-        /**
-         * Submit a request
-         * @description Purpose, evidence fields and attachments form revision 1. The request type must be active
-         *     and its configured evidence must be present. Reuse an optional idempotency key with the
-         *     same content to return the original request.
-         */
-        post: operations["submitRequest"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/requests/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The caller's own requests
-         * @description Newest first. `history` and `revisions` are not included.
-         */
-        get: operations["listMyRequests"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/requests/queue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Requests waiting for staff
-         * @description `SUBMITTED` and `UNDER_REVIEW` requests, oldest first.
-         */
-        get: operations["listRequestQueue"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/requests/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["RequestIdPath"];
-            };
-            cookie?: never;
-        };
-        /**
-         * A request with its history and revisions
-         * @description A student asking for another student's request gets 403.
-         */
-        get: operations["getRequest"];
-        /**
-         * Send the information staff asked for
-         * @description Only the request's owner, and only while it is `REQUIRES_INFORMATION`. The purpose becomes the next revision, earlier revisions are kept, and the request returns to `SUBMITTED` (BR-16).
-         */
-        put: operations["reviseRequest"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Move a request through review
-         * @description Allowed changes (SM-03): `SUBMITTED` to `UNDER_REVIEW`; `UNDER_REVIEW` to `REQUIRES_INFORMATION`, `APPROVED` or `REJECTED`; `APPROVED` to `COMPLETED`. `REJECTED` and `COMPLETED` are final. Each change increments `version`.
-         */
-        patch: operations["reviewRequest"];
-        trace?: never;
-    };
-    "/api/affairs/requests/{id}/attachments/{attachment}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Download evidence from a request revision */
-        get: operations["downloadRequestAttachment"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/notifications/{id}/read": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Mark the current recipient's notification as read
-         * @description Repeating the request preserves the original read timestamp.
-         */
-        patch: operations["markNotificationRead"];
-        trace?: never;
-    };
-    "/api/notifications/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Latest 50 notifications for the current user, newest first */
-        get: operations["listMyNotifications"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/affairs/notifications/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Latest 50 notifications for the current user, newest first */
-        get: operations["listMyNotificationsFromPAPath"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
+  "/api/grades/sheets/submitted": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List grade sheets awaiting review, oldest first */
+    get: operations["submittedSheets"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Liveness check */
+    get: operations["health"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/ready": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Readiness check
+     * @description Ready when every upstream service reports ready and Redis answers within 3 seconds.
+     */
+    get: operations["ready"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Log in with student or staff ID and password
+     * @description Users sign in with their institutional identifier: the student ID
+     *     (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
+     *     outer whitespace and converting it to upper case.
+     *     On success, returns a new access and refresh token and the user.
+     *     Limits: 30 attempts per client IP and 5 failed attempts per identifier
+     *     in a 15-minute window. A successful login clears the identifier counter.
+     */
+    post: operations["login"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Exchange a refresh token for new tokens
+     * @description Each refresh token works once and is replaced by the one returned.
+     *     The new refresh token expires with the first one of the login, 7 days
+     *     after it. A used refresh token presented again more than 30 seconds
+     *     later revokes every token of the login.
+     */
+    post: operations["refreshTokens"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/logout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Log out
+     * @description Revokes the refresh token in the body, or every refresh token of the
+     *     user when the body is empty. The gateway refuses the access token from
+     *     now on.
+     */
+    post: operations["logout"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Current user */
+    get: operations["getMe"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/staff/students": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Search students
+     * @description Matches `q` against email, full name and institutional ID (case-insensitive substring). Returns at most 50 students.
+     */
+    get: operations["listStudents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/departments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List departments for course setup and filtering */
+    get: operations["listDepartments"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/programs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List degree programs and tracks */
+    get: operations["listPrograms"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/classrooms/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace a classroom and validate its configuration */
+    put: operations["replaceClassroom"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/classrooms": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List classrooms and their capacities */
+    get: operations["listClassrooms"];
+    put?: never;
+    /** Create a classroom and validate its configuration */
+    post: operations["createClassroom"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/courses/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace a course and validate its configuration */
+    put: operations["replaceCourse"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/courses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search courses by code or name */
+    get: operations["listCourses"];
+    put?: never;
+    /** Create a course and validate its configuration */
+    post: operations["createCourse"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/terms": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List terms with their registration and grading windows */
+    get: operations["listTerms"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/lecturer/sections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Sections taught by the current lecturer
+     * @description Every section the lecturer is assigned to as primary lecturer,
+     *     co-lecturer or teaching assistant, with `teaching_role` set.
+     */
+    get: operations["listLecturerSections"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/sections/{id}/lecturers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Teaching staff of a section
+     * @description The primary lecturer first, then co-lecturers and teaching assistants.
+     */
+    get: operations["listSectionLecturers"];
+    put?: never;
+    /**
+     * Assign the primary lecturer, co-lecturers and teaching assistants
+     * @description Replaces the section's teaching staff with the given list, which must
+     *     name exactly one `PRIMARY` lecturer and only active lecturers, each
+     *     once. The primary lecturer becomes the section's `lecturer`. Anyone
+     *     left out of the list, including a former primary lecturer, loses
+     *     access to the section's gradebook.
+     */
+    post: operations["assignSectionLecturers"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/sections/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace a section and validate its configuration */
+    put: operations["replaceSection"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/sections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Browse the registration catalog */
+    get: operations["listSectionsFromAcademicPath"];
+    put?: never;
+    /** Create a section and validate its configuration */
+    post: operations["createSection"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/timetable/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the student's timetable */
+    get: operations["getMyAcademicTimetable"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/exams/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the student's exam schedule */
+    get: operations["getMyAcademicExams"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/sections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Browse the section catalog
+     * @description For a student, each section the student is actively enrolled in carries `enrollment_id`.
+     *     `enrolled_count` counts committed enrollments. `seats_available` also reflects pending Redis claims.
+     */
+    get: operations["listSections"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/sections/register": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask for a seat in a section
+     * @description The registration rules are checked, then a Redis Lua script claims the seat atomically and
+     *     records a PENDING operation (ADR-007). The write-behind worker commits the enrollment and
+     *     settles the operation as COMMITTED, or as REJECTED with the rule that refused it, giving the
+     *     seat back. Poll `GET /api/registration/operations/{id}` until it settles. A repeated
+     *     `idempotency_key` for the same section returns the operation it started. Reusing it for
+     *     a different section returns `IDEMPOTENCY_KEY_REUSED`. Without a seat engine (the single-process
+     *     build) the operation is already COMMITTED in the response.
+     */
+    post: operations["register"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/operations/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A registration operation and its outcome */
+    get: operations["getRegistrationOperation"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/sections/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Drop the student's enrollment in a section
+     * @description Active students can drop ungraded enrollments before the drop deadline of their open track and cohort window.
+     *     Re-registering reactivates the same enrollment and preserves its public ID.
+     *     The drop and seat release marker commit together (BR-08). The worker retries a release
+     *     if the seat engine is unavailable after the drop. A retry with the same key replays the original cancellation.
+     *     A new command on a cancelled enrollment returns ALREADY_DROPPED (TC-17).
+     */
+    delete: operations["dropSection"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/sections/{id}/eligibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Preview registration eligibility and advisory timetable conflicts */
+    get: operations["previewRegistration"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/windows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List windows, restricted to the signed-in student's track and cohort for students */
+    get: operations["listRegistrationWindows"];
+    /**
+     * Set the registration and drop window for a term, track and cohort
+     * @description Create with version zero or omitted. Updates require the current version. Only open windows can be suspended. Close before rescheduling. Reopen with OPEN.
+     */
+    put: operations["setRegistrationWindow"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/sections/{id}/petition": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Petition for a Standard section marked open to cross-registration
+     * @description For Project-Based students. A repeat returns the existing petition. A petition does not reserve a seat.
+     */
+    post: operations["submitCrossRegistrationPetition"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/petitions/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the student's cross-registration petitions */
+    get: operations["listOwnCrossRegistrationPetitions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/petitions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List cross-registration petitions for Academic Affairs */
+    get: operations["listCrossRegistrationPetitions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/sections/{id}/petitions/{student_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Approve or reject a submitted cross-registration petition */
+    patch: operations["reviewCrossRegistrationPetition"];
+    trace?: never;
+  };
+  "/api/registration/planner/save": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Save or replace a personal trial timetable by term and name */
+    post: operations["savePlannerDraft"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/planner/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the student's saved trial timetables */
+    get: operations["listPlannerDrafts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/me/enrollments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Current student's enrollments, active and cancelled */
+    get: operations["listMyEnrollments"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/me/timetable": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Weekly schedules of the current student's active enrollments */
+    get: operations["getMyTimetable"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/registration/me/exams": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Exam schedule of the current student's active enrollments */
+    get: operations["getMyExams"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/me/results": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Current student's grades and GPA by term */
+    get: operations["getMyResults"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Current student's grades and GPA by term */
+    get: operations["getMyResultsFromPAPath"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/grades": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    /** Roster and current scores of a section the lecturer teaches */
+    get: operations["getSectionRoster"];
+    /**
+     * Save a draft of total scores
+     * @description Assigned lecturers and teaching assistants can save a single Total component
+     *     for sections without an existing rubric or published grades. Submission by
+     *     the primary lecturer and finalization by Academic Affairs are required
+     *     before scores appear in results. Staff-defined rubrics use the components endpoint.
+     *     Saves all scores in one transaction. Each `enrollment_id` must be an
+     *     active enrollment of this section and may appear once. Every changed
+     *     score is added to the grade history. Refused after the term's
+     *     `grading_closes_at`.
+     */
+    put: operations["saveSectionGrades"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/grade-history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Every saved score in the section, oldest first */
+    get: operations["getSectionGradeHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/sheet": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a component grade sheet */
+    get: operations["getGradeSheet"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/rubric": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Create or update an editable component rubric */
+    put: operations["setGradeRubric"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Enter draft component scores */
+    put: operations["enterSectionScores"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/components": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Save scores for a draft grade sheet */
+    put: operations["saveComponentScores"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Submit a complete draft as the primary lecturer */
+    post: operations["submitGradeSheet"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/finalize": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Publish a submitted grade sheet */
+    post: operations["finalizeGradeSheet"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/return": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Return a submitted grade sheet for correction */
+    post: operations["returnGradeSheet"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Finalize a submitted grade sheet or return it to draft */
+    patch: operations["reviewGradeSheet"];
+    trace?: never;
+  };
+  "/api/grades/corrections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Correct a finalized grade by section ID */
+    post: operations["correctGradeBySection"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/sections/{id}/corrections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record an authorized correction and update the official total */
+    post: operations["correctFinalizedGrade"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/me/sections/{id}/components": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the student's finalized component scores */
+    get: operations["getFinalizedComponents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/appeal-windows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Configure a term's grade appeal window */
+    put: operations["setAppealWindow"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/me/sections/{id}/appeals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Appeal one finalized component during the active window */
+    post: operations["submitGradeAppeal"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/me/appeals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the student's grade appeals */
+    get: operations["listOwnGradeAppeals"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/appeals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List grade appeals for Academic Affairs */
+    get: operations["listGradeAppeals"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/grades/appeals/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Review a grade appeal at its current version */
+    patch: operations["reviewGradeAppeal"];
+    trace?: never;
+  };
+  "/api/affairs/announcements/audiences": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List available faculty and program targets without member details */
+    get: operations["announcementAudiences"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/announcements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Global, current membership and own announcements, newest first */
+    get: operations["listAnnouncements"];
+    put?: never;
+    /** Publish a confirmed announcement (AFFAIRS_STAFF) */
+    post: operations["publishAnnouncement"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/me/tuition": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Current student's charges, payments and balance */
+    get: operations["getMyTuition"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/tuition/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Current student's charges, payments and balance */
+    get: operations["getMyTuitionFromPAPath"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/staff/students/{id}/tuition": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A student's charges, payments and balance */
+    get: operations["getStudentTuition"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/staff/charges": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add a tuition charge */
+    post: operations["addCharge"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/staff/payments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record a simulated payment */
+    post: operations["recordPayment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/staff/payments/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Positive integer record ID. */
+        id: components["parameters"]["IdPath"];
+      };
+      cookie?: never;
+    };
+    /** A payment with its change history */
+    get: operations["getPayment"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Correct or void a payment
+     * @description Changes only the fields present. Setting `status` to `voided` removes the payment from the paid total. A voided payment cannot be changed again.
+     */
+    patch: operations["updatePayment"];
+    trace?: never;
+  };
+  "/api/affairs/requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List every student request
+     * @description Newest first, optionally in one status. `history` and `revisions` are not included.
+     */
+    get: operations["listRequests"];
+    put?: never;
+    /**
+     * Submit a request
+     * @description Purpose, evidence fields and attachments form revision 1. The request type must be active
+     *     and its configured evidence must be present. Reuse an optional idempotency key with the
+     *     same content to return the original request.
+     */
+    post: operations["submitRequest"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/requests/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The caller's own requests
+     * @description Newest first. `history` and `revisions` are not included.
+     */
+    get: operations["listMyRequests"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/requests/queue": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Requests waiting for staff
+     * @description `SUBMITTED` and `UNDER_REVIEW` requests, oldest first.
+     */
+    get: operations["listRequestQueue"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/requests/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["RequestIdPath"];
+      };
+      cookie?: never;
+    };
+    /**
+     * A request with its history and revisions
+     * @description A student asking for another student's request gets 403.
+     */
+    get: operations["getRequest"];
+    /**
+     * Send the information staff asked for
+     * @description Only the request's owner, and only while it is `REQUIRES_INFORMATION`. The purpose becomes the next revision, earlier revisions are kept, and the request returns to `SUBMITTED` (BR-16).
+     */
+    put: operations["reviseRequest"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Move a request through review
+     * @description Allowed changes (SM-03): `SUBMITTED` to `UNDER_REVIEW`; `UNDER_REVIEW` to `REQUIRES_INFORMATION`, `APPROVED` or `REJECTED`; `APPROVED` to `COMPLETED`. `REJECTED` and `COMPLETED` are final. Each change increments `version`.
+     */
+    patch: operations["reviewRequest"];
+    trace?: never;
+  };
+  "/api/affairs/requests/{id}/attachments/{attachment}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download evidence from a request revision */
+    get: operations["downloadRequestAttachment"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/notifications/{id}/read": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Mark the current recipient's notification as read
+     * @description Repeating the request preserves the original read timestamp.
+     */
+    patch: operations["markNotificationRead"];
+    trace?: never;
+  };
+  "/api/notifications/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Latest 50 notifications for the current user, newest first */
+    get: operations["listMyNotifications"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/affairs/notifications/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Latest 50 notifications for the current user, newest first */
+    get: operations["listMyNotificationsFromPAPath"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: {
-        /**
-         * @description 64-bit record ID serialized as a decimal string.
-         * @example 42
-         */
-        Id: string;
-        /**
-         * Format: uuid
-         * @description Stable public UUID issued by the resource owner.
-         */
-        PublicId: string;
-        /** @description The public UUID or the compatible decimal ID of the resource. */
-        ResourceId: components["schemas"]["PublicId"] | components["schemas"]["Id"];
-        Error: {
-            /** @description Human-readable message. Safe to show to the user. */
-            error: string;
-            /** @description Optional machine-readable code, including INVALID_SCORE_PRECISION for excessive score precision. */
-            code?: string;
-        };
-        CodedError: {
-            /** @description Human-readable message. Safe to show to the user. */
-            error: string;
-            /**
-             * @description Stable code of the refused rule (PA4).
-             * @enum {string}
-             */
-            code?: "INVALID_SCORE_PRECISION" | "ValidationError" | "SECTION_CAPACITY_EXCEEDED" | "DUPLICATE_ENROLLMENT" | "DUPLICATE_COURSE_ENROLLMENT" | "REGISTRATION_WINDOW_CLOSED" | "NOT_ELIGIBLE" | "SECTION_NOT_FOUND";
-        };
-        /**
-         * @description Account role (PA3 `auth.roles`). `ACADEMIC_STAFF` is the academic affairs
-         *     office, `AFFAIRS_STAFF` handles student requests and tuition, and
-         *     `SYSTEM_ADMIN` manages accounts without access to business records.
-         * @enum {string}
-         */
-        Role: "STUDENT" | "LECTURER" | "ACADEMIC_STAFF" | "AFFAIRS_STAFF" | "SYSTEM_ADMIN";
-        /**
-         * Format: date
-         * @description `YYYY-MM-DD`, campus local time.
-         */
-        Date: string;
-        Person: {
-            id: components["schemas"]["Id"];
-            full_name: string;
-        };
-        StudentRef: {
-            id: components["schemas"]["Id"];
-            institutional_id: string | null;
-            full_name: string;
-            /** Format: email */
-            email: string;
-        };
-        LoginRequest: {
-            /**
-             * @description Student ID (MSSV) or staff ID (MSCB).
-             * @example 24120001
-             * @example GV0001
-             */
-            identifier: string;
-            password: string;
-        };
-        RefreshRequest: {
-            refresh_token: string;
-        };
-        TokenPair: {
-            /** @description RS256 JWT. */
-            access_token: string;
-            /** @constant */
-            token_type: "Bearer";
-            /**
-             * @description Seconds until the access token expires.
-             * @example 900
-             */
-            expires_in: number;
-            /** @description Opaque token for `POST /api/auth/refresh`. */
-            refresh_token: string;
-            /** @description Seconds until the refresh token expires. */
-            refresh_expires_in: number;
-            user: components["schemas"]["User"];
-        };
-        User: {
-            id: components["schemas"]["Id"];
-            public_id?: components["schemas"]["PublicId"];
-            /** @description Student ID (MSSV) or staff ID (MSCB). Users sign in with it, and it never changes. */
-            institutional_id: string;
-            /** Format: email */
-            email: string;
-            full_name: string;
-            /** Format: date-time */
-            date_of_birth: string;
-            role: components["schemas"]["Role"];
-            /**
-             * @description Study track of a student. Absent for other roles.
-             * @enum {string}
-             */
-            program_track?: "STANDARD" | "PROJECT_BASED";
-            /**
-             * @description Intake year of a student. Absent for other roles.
-             * @example 2024
-             */
-            cohort?: number;
-            is_active: boolean;
-            /** Format: date-time */
-            created_at: string;
-        };
-        TermSummary: {
-            id: components["schemas"]["Id"];
-            /** @example 2026-1 */
-            code: string;
-            name: string;
-            starts_on: components["schemas"]["Date"];
-            ends_on: components["schemas"]["Date"];
-        };
-        /** @description A term with its registration and grading deadlines. Registration is open while `registration_opens_at <= now < registration_closes_at`. */
-        Term: components["schemas"]["TermSummary"] & {
-            /** Format: date-time */
-            registration_opens_at: string;
-            /** Format: date-time */
-            registration_closes_at: string;
-            /** Format: date-time */
-            grading_closes_at: string;
-        };
-        /** @enum {string} */
-        CourseKind: "course" | "specialized_topic";
-        Program: {
-            id: components["schemas"]["Id"];
-            program_code: string;
-            program_name: string;
-            /** @enum {unknown} */
-            program_type: "STANDARD" | "PROJECT_BASED";
-            faculty_id: components["schemas"]["Id"];
-        };
-        CatalogCourse: components["schemas"]["Course"] & {
-            has_lab: boolean;
-        };
-        CatalogClassroom: components["schemas"]["Classroom"] & {
-            room_capacity: number;
-            room_type: string;
-        };
-        Course: {
-            id: components["schemas"]["Id"];
-            code: string;
-            name: string;
-            credits: number;
-            kind: components["schemas"]["CourseKind"];
-        };
-        /** @description 2 = Monday … 8 = Sunday, as in PA3. */
-        DayOfWeek: number;
-        /** @description One of the twelve daily class periods. */
-        Period: number;
-        Classroom: {
-            id: components["schemas"]["Id"];
-            room_code: string;
-            building: string;
-            /** @enum {string} */
-            campus: "CS1_NV_CU" | "CS2_LINH_TRUNG";
-        };
-        /** @description One weekly session of a section, from `start_period` to `end_period` inclusive (PA3 section_schedules). */
-        Schedule: {
-            id: components["schemas"]["Id"];
-            /** @enum {string} */
-            session_type: "THEORY" | "PRACTICE";
-            day_of_week: components["schemas"]["DayOfWeek"];
-            start_period: components["schemas"]["Period"];
-            end_period: components["schemas"]["Period"];
-            classroom: components["schemas"]["Classroom"];
-        };
-        Section: {
-            id: components["schemas"]["Id"];
-            public_id?: components["schemas"]["PublicId"];
-            term: components["schemas"]["Term"];
-            course: components["schemas"]["Course"];
-            section_code: string;
-            lecturer: components["schemas"]["Person"];
-            capacity: number;
-            enrolled_count: number;
-            seats_available: number;
-            /** @enum {unknown} */
-            program_track?: "STANDARD" | "PROJECT_BASED";
-            is_cross_enrollment_allowed?: boolean;
-            has_lab?: boolean;
-            schedules: components["schemas"]["Schedule"][];
-            /** @description Present only for a student with an active enrollment in this section. */
-            enrollment_id?: components["schemas"]["Id"];
-            /** @description Present only in the lecturer's own section list. */
-            teaching_role?: components["schemas"]["TeachingRole"];
-        };
-        /**
-         * @description A lecturer's assignment on a section (PA3 `academic.section_lecturers`).
-         *     All assigned roles may enter draft grades. The primary lecturer submits the grade sheet.
-         * @enum {string}
-         */
-        TeachingRole: "PRIMARY" | "CO_LECTURER" | "TA";
-        SectionLecturer: {
-            id: components["schemas"]["Id"];
-            full_name: string;
-            role: components["schemas"]["TeachingRole"];
-            /** Format: date-time */
-            assigned_at: string;
-        };
-        LecturerAssignment: {
-            lecturer_id: components["schemas"]["Id"];
-            role: components["schemas"]["TeachingRole"];
-        };
-        /** @enum {string} */
-        EnrollmentStatus: "enrolled" | "cancelled";
-        Enrollment: {
-            id: components["schemas"]["Id"];
-            public_id?: components["schemas"]["PublicId"];
-            status: components["schemas"]["EnrollmentStatus"];
-            /** Format: date-time */
-            registered_at: string;
-            /** Format: date-time */
-            cancelled_at: string | null;
-            section_id: components["schemas"]["Id"];
-            section_public_id?: components["schemas"]["PublicId"];
-            section_code: string;
-            term: components["schemas"]["Term"];
-            course: components["schemas"]["Course"];
-            lecturer_name: string;
-            graded: boolean;
-        };
-        /** @description An existing schedule that shares a day and a period with the section. */
-        Conflict: {
-            course_code: string;
-            section_code: string;
-            day_of_week: components["schemas"]["DayOfWeek"];
-            start_period: components["schemas"]["Period"];
-            end_period: components["schemas"]["Period"];
-            room_code: string;
-        };
-        PlannerDraft: {
-            public_id: components["schemas"]["PublicId"];
-            term_id: components["schemas"]["Id"];
-            name: string;
-            section_ids: components["schemas"]["Id"][];
-            /** Format: date-time */
-            updated_at: string;
-        };
-        RegistrationWindow: {
-            term_id: components["schemas"]["Id"];
-            /** @enum {unknown} */
-            program_track: "STANDARD" | "PROJECT_BASED";
-            cohort_year: number;
-            /** Format: date-time */
-            opens_at: string;
-            /** Format: date-time */
-            closes_at: string;
-            /** Format: date-time */
-            drop_deadline: string;
-            /** @enum {unknown} */
-            status: "SCHEDULED" | "OPEN" | "SUSPENDED" | "CLOSED";
-        };
-        CrossRegistrationPetition: {
-            student_id: components["schemas"]["Id"];
-            section_id: components["schemas"]["Id"];
-            purpose: string;
-            /** @enum {unknown} */
-            status: "SUBMITTED" | "APPROVED" | "REJECTED";
-            /** Format: date-time */
-            submitted_at: string;
-            reviewed_by?: components["schemas"]["Id"];
-            /** Format: date-time */
-            reviewed_at?: string;
-            warning?: string;
-        };
-        /** @description A registration command and its outcome (SM-01). */
-        RegistrationOperation: {
-            /** Format: uuid */
-            operation_id: string;
-            /**
-             * Format: uuid
-             * @description Same UUID as operation_id.
-             */
-            operationId: string;
-            /** @enum {string} */
-            action: "ADD" | "DROP";
-            /**
-             * @description PENDING until the write-behind worker settles the claim.
-             * @enum {string}
-             */
-            status: "PENDING" | "COMMITTED" | "REJECTED";
-            section_id: components["schemas"]["Id"];
-            /** @description For REJECTED, the rule that refused the claim, as in the 403 and 409 codes. */
-            error_code: string | null;
-            /** Format: date-time */
-            accepted_at: string;
-            /** Format: date-time */
-            settled_at: string | null;
-            /** @description Present once an ADD operation is COMMITTED. */
-            enrollment?: components["schemas"]["Enrollment"];
-            /**
-             * @description Present only when `conflicts` is not empty. It never blocks registration.
-             * @constant
-             */
-            warning?: "CONFLICT_DETECTED";
-            conflicts?: components["schemas"]["Conflict"][];
-        };
-        /** @description One weekly schedule of an active enrollment. `conflicts_with` lists the `id`s of other entries that overlap it. */
-        TimetableEntry: components["schemas"]["Schedule"] & {
-            enrollment_id: components["schemas"]["Id"];
-            section_id: components["schemas"]["Id"];
-            section_code: string;
-            term: components["schemas"]["Term"];
-            course_code: string;
-            course_name: string;
-            lecturer_name: string;
-            conflicts_with: components["schemas"]["Id"][];
-        };
-        /** @description `conflicts_with` lists the `id`s of other exams that overlap this one. */
-        ExamEntry: {
-            id: components["schemas"]["Id"];
-            label: string;
-            /** Format: date-time */
-            starts_at: string;
-            /** Format: date-time */
-            ends_at: string;
-            room: string | null;
-            section_id: components["schemas"]["Id"];
-            section_code: string;
-            term: components["schemas"]["Term"];
-            course_code: string;
-            course_name: string;
-            conflicts_with: components["schemas"]["Id"][];
-        };
-        CourseResult: {
-            enrollment_id: components["schemas"]["Id"];
-            course: components["schemas"]["Course"];
-            section_code: string;
-            score: number | null;
-            letter_grade: string | null;
-            grade_points: number | null;
-        };
-        TermResults: {
-            term: components["schemas"]["Term"];
-            courses: components["schemas"]["CourseResult"][];
-            graded_credits: number;
-            /** @description Null when no course in the term is graded. */
-            gpa: number | null;
-        };
-        Results: {
-            terms: components["schemas"]["TermResults"][];
-            graded_credits: number;
-            /** @description Weighted GPA using the highest graded attempt per course. */
-            cumulative_gpa: number | null;
-        };
-        RosterEntry: {
-            enrollment_id: components["schemas"]["Id"];
-            enrollment_public_id?: components["schemas"]["PublicId"];
-            student_id: components["schemas"]["Id"];
-            student_public_id?: components["schemas"]["PublicId"];
-            institutional_id: string | null;
-            full_name: string;
-            /** Format: email */
-            email: string;
-            score: number | null;
-            /** Format: date-time */
-            graded_at: string | null;
-        };
-        GradeInput: {
-            enrollment_id: components["schemas"]["ResourceId"];
-            /** @description Required non-null score in increments of 0.1 (BR-09). Values such as `8.20000001` are rejected. */
-            score: number;
-        };
-        GradeSheetVersion: {
-            version: number;
-        };
-        GradeSheetState: {
-            /** @enum {unknown} */
-            status: "DRAFT" | "SUBMITTED" | "FINALIZED";
-            version: number;
-        };
-        GradeComponent: {
-            name: string;
-            weight_basis_points: number;
-        };
-        ComponentScore: {
-            enrollment_id: components["schemas"]["ResourceId"];
-            component: string;
-            score: number;
-        };
-        ComponentResult: components["schemas"]["GradeComponent"] & {
-            score: number;
-        };
-        GradeSheet: components["schemas"]["GradeSheetState"] & {
-            section_id: components["schemas"]["Id"];
-            components: components["schemas"]["GradeComponent"][];
-            scores: components["schemas"]["ComponentScore"][];
-        };
-        GradeRubricInput: {
-            /** @description Use zero to create the sheet. */
-            version: number;
-            components: components["schemas"]["GradeComponent"][];
-        };
-        ComponentScoresInput: components["schemas"]["GradeSheetVersion"] & {
-            scores: components["schemas"]["ComponentScore"][];
-        };
-        GradeSheetReturn: components["schemas"]["GradeSheetVersion"] & {
-            reason: string;
-        };
-        SectionGradeCorrection: components["schemas"]["GradeCorrectionInput"] & {
-            section_id: components["schemas"]["ResourceId"];
-        };
-        GradeSheetReview: components["schemas"]["GradeSheetVersion"] & {
-            /** @enum {unknown} */
-            status: "DRAFT" | "FINALIZED";
-            /** @description Required when returning to DRAFT. */
-            reason?: string;
-        };
-        GradeCorrectionInput: components["schemas"]["GradeSheetVersion"] & components["schemas"]["ComponentScore"] & {
-            reason: string;
-            appeal_id?: components["schemas"]["PublicId"];
-        };
-        AppealWindow: {
-            term_id: components["schemas"]["Id"];
-            /** Format: date-time */
-            opens_at: string;
-            /** Format: date-time */
-            closes_at: string;
-            /** @enum {unknown} */
-            status: "OPEN" | "CLOSED";
-        };
-        GradeAppealInput: {
-            component: string;
-            reason: string;
-        };
-        GradeAppealReview: {
-            /** @enum {unknown} */
-            status: "UNDER_REVIEW" | "APPROVED" | "REJECTED";
-            version: number;
-            reason: string;
-        };
-        GradeAppealState: {
-            /** @enum {unknown} */
-            status: "SUBMITTED" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "COMPLETED";
-            version: number;
-        };
-        GradeAppeal: components["schemas"]["GradeAppealState"] & components["schemas"]["GradeAppealInput"] & {
-            public_id: components["schemas"]["PublicId"];
-            enrollment_id: components["schemas"]["Id"];
-            /** Format: date-time */
-            submitted_at: string;
-        };
-        GradeRevision: {
-            id: components["schemas"]["Id"];
-            enrollment_id: components["schemas"]["Id"];
-            student_id: components["schemas"]["Id"];
-            full_name: string;
-            score: number;
-            graded_by: components["schemas"]["Person"];
-            /** Format: date-time */
-            created_at: string;
-        };
-        /**
-         * Format: int64
-         * @description Whole Vietnamese dong.
-         */
-        AmountVnd: number;
-        /**
-         * @description Derived from the totals; never stored.
-         * @enum {string}
-         */
-        BalanceStatus: "no_charges" | "unpaid" | "partial" | "paid" | "credit";
-        Totals: {
-            /** Format: int64 */
-            charged_vnd: number;
-            /**
-             * Format: int64
-             * @description Sum of `recorded` payments; voided ones are excluded.
-             */
-            paid_vnd: number;
-            /**
-             * Format: int64
-             * @description `charged_vnd - paid_vnd`. Negative is a credit in the student's favour.
-             */
-            balance_vnd: number;
-            status: components["schemas"]["BalanceStatus"];
-        };
-        Charge: {
-            id: components["schemas"]["Id"];
-            student_id: components["schemas"]["Id"];
-            term: components["schemas"]["TermSummary"];
-            description: string;
-            amount_vnd: components["schemas"]["AmountVnd"];
-            created_by: components["schemas"]["Person"];
-            /** Format: date-time */
-            created_at: string;
-        };
-        /** @enum {string} */
-        PaymentStatus: "recorded" | "voided";
-        /**
-         * @description `snapshot` is the payment's state when history tracking began.
-         * @enum {string}
-         */
-        PaymentAction: "snapshot" | "recorded" | "updated" | "voided";
-        /** @description The payment as it was right after one change. */
-        PaymentEvent: {
-            id: components["schemas"]["Id"];
-            actor: components["schemas"]["Person"];
-            action: components["schemas"]["PaymentAction"];
-            amount_vnd: components["schemas"]["AmountVnd"];
-            status: components["schemas"]["PaymentStatus"];
-            /** Format: date-time */
-            paid_at: string;
-            note: string | null;
-            /** Format: date-time */
-            created_at: string;
-        };
-        Payment: {
-            id: components["schemas"]["Id"];
-            student_id: components["schemas"]["Id"];
-            term: components["schemas"]["TermSummary"];
-            amount_vnd: components["schemas"]["AmountVnd"];
-            status: components["schemas"]["PaymentStatus"];
-            /** Format: date-time */
-            paid_at: string;
-            note: string | null;
-            recorded_by: components["schemas"]["Person"];
-            updated_by: components["schemas"]["Person"];
-            /** Format: date-time */
-            updated_at: string;
-            /** @description Present only from `GET /api/staff/payments/{id}`, oldest first. */
-            history?: components["schemas"]["PaymentEvent"][];
-        };
-        TermTuition: {
-            term: components["schemas"]["TermSummary"];
-            charges: components["schemas"]["Charge"][];
-            payments: components["schemas"]["Payment"][];
-        } & components["schemas"]["Totals"];
-        /** @description All-term totals at the top level, plus one entry per term that has charges or payments. */
-        TuitionSummary: {
-            student: components["schemas"]["StudentRef"];
-            terms: components["schemas"]["TermTuition"][];
-        } & components["schemas"]["Totals"];
-        ChargeInput: {
-            student_id: components["schemas"]["Id"];
-            term_id: components["schemas"]["Id"];
-            /** @description Trimmed before saving. */
-            description: string;
-            amount_vnd: components["schemas"]["AmountVnd"];
-        };
-        PaymentInput: {
-            student_id: components["schemas"]["Id"];
-            term_id: components["schemas"]["Id"];
-            amount_vnd: components["schemas"]["AmountVnd"];
-            /**
-             * Format: date-time
-             * @description Defaults to now. Must not be in the future.
-             */
-            paid_at?: string | null;
-            /** @description Trimmed; blank becomes null. */
-            note?: string | null;
-        };
-        /** @description At least one field is required (`no fields to update`). */
-        PaymentUpdate: {
-            amount_vnd?: components["schemas"]["AmountVnd"];
-            /**
-             * Format: date-time
-             * @description Must not be in the future.
-             */
-            paid_at?: string;
-            /** @description Send an empty string to clear the note. */
-            note?: string;
-            status?: components["schemas"]["PaymentStatus"];
-        };
-        /**
-         * @description A code from `affairs.request_types`, the 14 request types of PA3 UI-07.
-         * @enum {string}
-         */
-        RequestType: "ENROLLMENT_VERIFICATION" | "MILITARY_POSTPONEMENT" | "BANK_LOAN_CONFIRMATION" | "VISA_SUPPORT_LETTER" | "INTRODUCTION_LETTER" | "ACHIEVEMENT_CONFIRMATION" | "TRAINING_POINT_CONFIRMATION" | "HEALTH_INSURANCE_CONFIRMATION" | "OFFICIAL_TRANSCRIPT" | "ENGLISH_CERTIFICATE" | "IT_CERTIFICATE" | "TUITION_EXTENSION" | "EXAM_POSTPONEMENT" | "OTHER";
-        /**
-         * @description A state of the request lifecycle SM-03.
-         * @enum {string}
-         */
-        RequestStatus: "SUBMITTED" | "UNDER_REVIEW" | "REQUIRES_INFORMATION" | "APPROVED" | "REJECTED" | "COMPLETED";
-        RequestEvent: {
-            id: components["schemas"]["Id"];
-            actor: {
-                id: components["schemas"]["Id"];
-                full_name: string;
-                role: components["schemas"]["Role"];
-            };
-            /** @description Null for the submission event. */
-            from_status: components["schemas"]["RequestStatus"] | null;
-            to_status: components["schemas"]["RequestStatus"];
-            reason: string | null;
-            /** Format: date-time */
-            created_at: string;
-        };
-        RequestRevision: {
-            revision_number: number;
-            purpose: string;
-            /** Format: date-time */
-            submitted_at: string;
-            fields?: components["schemas"]["RequestFields"];
-            attachments?: components["schemas"]["RequestAttachment"][];
-        };
-        TrackingCode: string;
-        /** @description Text keyed by the request template. issue_date and expiry_date use YYYY-MM-DD. */
-        RequestFields: {
-            [key: string]: string;
-        };
-        RequestAttachment: {
-            public_id: components["schemas"]["PublicId"];
-            original_name: string;
-            /** @enum {unknown} */
-            mime_type: "application/pdf" | "image/jpeg" | "image/png";
-            size_bytes: number;
-            /** Format: date-time */
-            uploaded_at: string;
-        };
-        RequestAttachmentInput: {
-            original_name: string;
-            /** @enum {unknown} */
-            mime_type: "application/pdf" | "image/jpeg" | "image/png";
-            /** @description Up to 5 MiB per file and 15 MiB across files. */
-            content_base64: string;
-        };
-        StudentRequest: {
-            id: components["schemas"]["Id"];
-            student: components["schemas"]["StudentRef"];
-            request_type_code: components["schemas"]["RequestType"];
-            /** @description The latest revision's purpose. */
-            purpose: string;
-            public_id?: components["schemas"]["PublicId"];
-            tracking_code?: components["schemas"]["TrackingCode"];
-            status: components["schemas"]["RequestStatus"];
-            /** @description Counts the request's status changes. */
-            version: number;
-            /** Format: date-time */
-            submitted_at: string;
-            /**
-             * Format: date-time
-             * @description Time of the latest status change.
-             */
-            updated_at: string;
-            /** @description The latest reason or question from staff. */
-            staff_reason: string | null;
-            /** @description Present only when a single request is returned, oldest first. */
-            history?: components["schemas"]["RequestEvent"][];
-            /** @description Present only when a single request is returned, oldest first. */
-            revisions?: components["schemas"]["RequestRevision"][];
-        };
-        RequestInput: {
-            request_type_code: components["schemas"]["RequestType"];
-            /** @description Trimmed before saving. */
-            purpose: string;
-            idempotency_key?: string;
-            fields?: components["schemas"]["RequestFields"];
-            attachments?: components["schemas"]["RequestAttachmentInput"][];
-        };
-        RequestRevisionInput: {
-            /** @description Trimmed before saving. */
-            purpose: string;
-            /** @description The version the student read. */
-            version: number;
-            fields?: components["schemas"]["RequestFields"];
-            attachments?: components["schemas"]["RequestAttachmentInput"][];
-        };
-        RequestReview: {
-            status: components["schemas"]["RequestStatus"];
-            /** @description The version the staff member reviewed. */
-            version: number;
-            /** @description Required for `REQUIRES_INFORMATION`, `APPROVED` and `REJECTED`. Trimmed before saving. */
-            reason?: string;
-        };
-        RequestConflict: {
-            error: string;
-            status: components["schemas"]["RequestStatus"];
-            version: number;
-        };
-        Notification: {
-            /** Format: uuid */
-            event_id: string;
-            /**
-             * @description Domain event type that produced the notification.
-             * @example registration.enrollment.created
-             * @example registration.enrollment.cancelled
-             * @example grades.grade.recorded
-             * @example grades.grade.orphaned
-             * @example affairs.document_request.submitted
-             * @example affairs.document_request.decided
-             * @example affairs.document_request.status_changed
-             * @example affairs.tuition.charge.added
-             * @example affairs.tuition.payment.recorded
-             * @example affairs.tuition.payment.updated
-             * @example affairs.tuition.payment.voided
-             */
-            kind: string;
-            /** @description ID of the record the event is about (enrollment, grade, request, charge or payment). */
-            subject_id: string;
-            message: string;
-            /** Format: date-time */
-            occurred_at: string;
-            /** Format: date-time */
-            read_at?: string | null;
-        };
+  schemas: {
+    CourseSetup: {
+      code: string;
+      name: string;
+      credits: number;
+      /** @enum {unknown} */
+      kind: "course" | "specialized_topic";
+      department_id: components["schemas"]["Id"];
+      /**
+       * @description Fixed once sections exist.
+       * @default false
+       */
+      has_lab: boolean;
     };
-    responses: {
-        /**
-         * @description Invalid input. Common messages: `invalid JSON body`, `invalid id`,
-         *     `invalid term_id`, or a field-specific validation message.
-         */
-        BadRequest: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description `not logged in` */
-        Unauthorized: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description `permission denied` */
-        Forbidden: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description `permission denied` (not a lecturer) or `you do not teach this section`. */
-        NotAssigned: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description `section not found` */
-        SectionNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description One of `student not found`, `term not found`, `payment not found`. */
-        TuitionNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description `request not found` */
-        RequestNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description The request changed since the caller read it, or its state does not allow the change. */
-        RequestConflict: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["RequestConflict"];
-            };
-        };
-        /** @description `internal server error` */
-        InternalError: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description `backend unavailable` or `identity unavailable` (from the gateway). */
-        BadGateway: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
+    ClassroomSetup: {
+      room_code: string;
+      building: string;
+      /** @enum {unknown} */
+      campus: "CS1_NV_CU" | "CS2_LINH_TRUNG";
+      room_capacity: number;
+      /** @enum {unknown} */
+      room_type: "THEORY" | "COMPUTER_LAB" | "HALL";
     };
-    parameters: {
-        RequestIdPath: components["schemas"]["ResourceId"] | components["schemas"]["TrackingCode"];
-        PublicIdPath: components["schemas"]["PublicId"];
-        ResourceIdPath: components["schemas"]["ResourceId"];
-        /** @description Positive integer record ID. */
-        IdPath: number;
-        /** @description Limit results to one term. Omit for all terms. */
-        TermIdQuery: number;
+    /**
+     * @description Save the complete section in one transaction. The term and course cannot change.
+     *     Include theory and, for lab courses only, practice in a computer lab. Each room
+     *     must fit the section. Exactly one lecturer must be PRIMARY. Only PUBLISHED
+     *     sections are selectable. Reductions below active enrollment take effect as seats free up.
+     */
+    SectionSetup: {
+      term_id: components["schemas"]["Id"];
+      course_id: components["schemas"]["Id"];
+      section_code: string;
+      capacity: number;
+      /** @enum {unknown} */
+      program_track: "STANDARD" | "PROJECT_BASED";
+      cohort_year?: number | null;
+      /** @default false */
+      is_cross_enrollment_allowed: boolean;
+      /**
+       * @default PUBLISHED
+       * @enum {unknown}
+       */
+      publication_status: "DRAFT" | "PUBLISHED" | "CLOSED";
+      lecturers: components["schemas"]["LecturerAssignment"][];
+      schedules: {
+        classroom_id: components["schemas"]["Id"];
+        /** @enum {unknown} */
+        session_type: "THEORY" | "PRACTICE";
+        day_of_week: number;
+        start_period: number;
+        end_period: number;
+      }[];
     };
-    requestBodies: never;
-    headers: never;
-    pathItems: never;
+    /** @description GLOBAL has no target. PROGRAM requires only program_id and FACULTY only faculty_id. */
+    AnnouncementContent: {
+      title: string;
+      body_markdown: string;
+      /** @enum {unknown} */
+      audience_type: "GLOBAL" | "PROGRAM" | "FACULTY";
+      program_id?: components["schemas"]["Id"];
+      faculty_id?: components["schemas"]["Id"];
+    };
+    Announcement: components["schemas"]["AnnouncementContent"] & {
+      /** Format: uuid */
+      id: string;
+      author_id: components["schemas"]["Id"];
+      /** Format: date-time */
+      published_at: string;
+    };
+    /**
+     * @description 64-bit record ID serialized as a decimal string.
+     * @example 42
+     */
+    Id: string;
+    /**
+     * Format: uuid
+     * @description Stable public UUID issued by the resource owner.
+     */
+    PublicId: string;
+    /** @description The public UUID or the compatible decimal ID of the resource. */
+    ResourceId: components["schemas"]["PublicId"] | components["schemas"]["Id"];
+    Error: {
+      /** @description Human-readable message. Safe to show to the user. */
+      error: string;
+      /** @description Optional machine-readable code, including INVALID_SCORE_PRECISION for excessive score precision. */
+      code?: string;
+    };
+    CodedError: {
+      /** @description Human-readable message. Safe to show to the user. */
+      error: string;
+      /**
+       * @description Stable code of the refused rule (PA4).
+       * @enum {string}
+       */
+      code?:
+        | "INVALID_SCORE_PRECISION"
+        | "ValidationError"
+        | "SECTION_CAPACITY_EXCEEDED"
+        | "DUPLICATE_ENROLLMENT"
+        | "DUPLICATE_COURSE_ENROLLMENT"
+        | "REGISTRATION_WINDOW_CLOSED"
+        | "NOT_ELIGIBLE"
+        | "SECTION_NOT_FOUND";
+    };
+    /**
+     * @description Account role (PA3 `auth.roles`). `ACADEMIC_STAFF` is the academic affairs
+     *     office, `AFFAIRS_STAFF` handles student requests and tuition, and
+     *     `SYSTEM_ADMIN` manages accounts without access to business records.
+     * @enum {string}
+     */
+    Role: "STUDENT" | "LECTURER" | "ACADEMIC_STAFF" | "AFFAIRS_STAFF" | "SYSTEM_ADMIN";
+    /**
+     * Format: date
+     * @description `YYYY-MM-DD`, campus local time.
+     */
+    Date: string;
+    Person: {
+      id: components["schemas"]["Id"];
+      full_name: string;
+    };
+    StudentRef: {
+      id: components["schemas"]["Id"];
+      institutional_id: string | null;
+      full_name: string;
+      /** Format: email */
+      email: string;
+    };
+    LoginRequest: {
+      /**
+       * @description Student ID (MSSV) or staff ID (MSCB).
+       * @example 24120001
+       * @example GV0001
+       */
+      identifier: string;
+      password: string;
+    };
+    RefreshRequest: {
+      refresh_token: string;
+    };
+    TokenPair: {
+      /** @description RS256 JWT. */
+      access_token: string;
+      /** @constant */
+      token_type: "Bearer";
+      /**
+       * @description Seconds until the access token expires.
+       * @example 900
+       */
+      expires_in: number;
+      /** @description Opaque token for `POST /api/auth/refresh`. */
+      refresh_token: string;
+      /** @description Seconds until the refresh token expires. */
+      refresh_expires_in: number;
+      user: components["schemas"]["User"];
+    };
+    User: {
+      id: components["schemas"]["Id"];
+      public_id?: components["schemas"]["PublicId"];
+      /** @description Student ID (MSSV) or staff ID (MSCB). Users sign in with it, and it never changes. */
+      institutional_id: string;
+      /** Format: email */
+      email: string;
+      full_name: string;
+      /** Format: date-time */
+      date_of_birth: string;
+      role: components["schemas"]["Role"];
+      /**
+       * @description Study track of a student. Absent for other roles.
+       * @enum {string}
+       */
+      program_track?: "STANDARD" | "PROJECT_BASED";
+      /**
+       * @description Intake year of a student. Absent for other roles.
+       * @example 2024
+       */
+      cohort?: number;
+      is_active: boolean;
+      /** Format: date-time */
+      created_at: string;
+    };
+    TermSummary: {
+      id: components["schemas"]["Id"];
+      /** @example 2026-1 */
+      code: string;
+      name: string;
+      starts_on: components["schemas"]["Date"];
+      ends_on: components["schemas"]["Date"];
+    };
+    /** @description A term with its registration and grading deadlines. Registration is open while `registration_opens_at <= now < registration_closes_at`. */
+    Term: components["schemas"]["TermSummary"] & {
+      /** Format: date-time */
+      registration_opens_at: string;
+      /** Format: date-time */
+      registration_closes_at: string;
+      /** Format: date-time */
+      grading_closes_at: string;
+    };
+    /** @enum {string} */
+    CourseKind: "course" | "specialized_topic";
+    Program: {
+      id: components["schemas"]["Id"];
+      program_code: string;
+      program_name: string;
+      /** @enum {unknown} */
+      program_type: "STANDARD" | "PROJECT_BASED";
+      faculty_id: components["schemas"]["Id"];
+    };
+    CatalogCourse: components["schemas"]["Course"] & {
+      department_id?: components["schemas"]["Id"];
+      has_lab: boolean;
+    };
+    CatalogClassroom: components["schemas"]["Classroom"] & {
+      room_capacity: number;
+      room_type: string;
+    };
+    Course: {
+      id: components["schemas"]["Id"];
+      code: string;
+      name: string;
+      credits: number;
+      kind: components["schemas"]["CourseKind"];
+    };
+    /** @description 2 = Monday … 8 = Sunday, as in PA3. */
+    DayOfWeek: number;
+    /** @description One of the twelve daily class periods. */
+    Period: number;
+    Classroom: {
+      id: components["schemas"]["Id"];
+      room_code: string;
+      building: string;
+      /** @enum {string} */
+      campus: "CS1_NV_CU" | "CS2_LINH_TRUNG";
+    };
+    /** @description One weekly session of a section, from `start_period` to `end_period` inclusive (PA3 section_schedules). */
+    Schedule: {
+      id: components["schemas"]["Id"];
+      /** @enum {string} */
+      session_type: "THEORY" | "PRACTICE";
+      day_of_week: components["schemas"]["DayOfWeek"];
+      start_period: components["schemas"]["Period"];
+      end_period: components["schemas"]["Period"];
+      classroom: components["schemas"]["Classroom"];
+    };
+    Section: {
+      id: components["schemas"]["Id"];
+      public_id?: components["schemas"]["PublicId"];
+      term: components["schemas"]["Term"];
+      course: components["schemas"]["Course"];
+      section_code: string;
+      lecturer: components["schemas"]["Person"];
+      capacity: number;
+      enrolled_count: number;
+      seats_available: number;
+      /** @enum {unknown} */
+      publication_status?: "DRAFT" | "PUBLISHED" | "CLOSED";
+      department_id?: components["schemas"]["Id"];
+      cohort_year?: number;
+      /** @enum {unknown} */
+      program_track?: "STANDARD" | "PROJECT_BASED";
+      is_cross_enrollment_allowed?: boolean;
+      has_lab?: boolean;
+      schedules: components["schemas"]["Schedule"][];
+      /** @description Present only for a student with an active enrollment in this section. */
+      enrollment_id?: components["schemas"]["Id"];
+      /** @description Present only in the lecturer's own section list. */
+      teaching_role?: components["schemas"]["TeachingRole"];
+    };
+    /**
+     * @description A lecturer's assignment on a section (PA3 `academic.section_lecturers`).
+     *     All assigned roles may enter draft grades. The primary lecturer submits the grade sheet.
+     * @enum {string}
+     */
+    TeachingRole: "PRIMARY" | "CO_LECTURER" | "TA";
+    SectionLecturer: {
+      id: components["schemas"]["Id"];
+      full_name: string;
+      role: components["schemas"]["TeachingRole"];
+      /** Format: date-time */
+      assigned_at: string;
+    };
+    LecturerAssignment: {
+      lecturer_id: components["schemas"]["Id"];
+      role: components["schemas"]["TeachingRole"];
+    };
+    /** @enum {string} */
+    EnrollmentStatus: "enrolled" | "cancelled";
+    Enrollment: {
+      id: components["schemas"]["Id"];
+      public_id?: components["schemas"]["PublicId"];
+      status: components["schemas"]["EnrollmentStatus"];
+      /** Format: date-time */
+      registered_at: string;
+      /** Format: date-time */
+      cancelled_at: string | null;
+      section_id: components["schemas"]["Id"];
+      section_public_id?: components["schemas"]["PublicId"];
+      section_code: string;
+      term: components["schemas"]["Term"];
+      course: components["schemas"]["Course"];
+      lecturer_name: string;
+      graded: boolean;
+    };
+    /** @description An existing schedule that shares a day and a period with the section. */
+    Conflict: {
+      course_code: string;
+      section_code: string;
+      day_of_week: components["schemas"]["DayOfWeek"];
+      start_period: components["schemas"]["Period"];
+      end_period: components["schemas"]["Period"];
+      room_code: string;
+    };
+    PlannerDraft: {
+      public_id: components["schemas"]["PublicId"];
+      term_id: components["schemas"]["Id"];
+      name: string;
+      section_ids: components["schemas"]["Id"][];
+      /** Format: date-time */
+      updated_at: string;
+    };
+    RegistrationWindow: {
+      version?: number;
+      term_id: components["schemas"]["Id"];
+      /** @enum {unknown} */
+      program_track: "STANDARD" | "PROJECT_BASED";
+      cohort_year: number;
+      /** Format: date-time */
+      opens_at: string;
+      /** Format: date-time */
+      closes_at: string;
+      /** Format: date-time */
+      drop_deadline: string;
+      /** @enum {unknown} */
+      status: "SCHEDULED" | "OPEN" | "SUSPENDED" | "CLOSED";
+    };
+    CrossRegistrationPetition: {
+      student_id: components["schemas"]["Id"];
+      section_id: components["schemas"]["Id"];
+      purpose: string;
+      /** @enum {unknown} */
+      status: "SUBMITTED" | "APPROVED" | "REJECTED";
+      /** Format: date-time */
+      submitted_at: string;
+      reviewed_by?: components["schemas"]["Id"];
+      /** Format: date-time */
+      reviewed_at?: string;
+      warning?: string;
+    };
+    /** @description A registration command and its outcome (SM-01). */
+    RegistrationOperation: {
+      /** Format: uuid */
+      operation_id: string;
+      /**
+       * Format: uuid
+       * @description Same UUID as operation_id.
+       */
+      operationId: string;
+      /** @enum {string} */
+      action: "ADD" | "DROP";
+      /**
+       * @description PENDING until the write-behind worker settles the claim.
+       * @enum {string}
+       */
+      status: "PENDING" | "COMMITTED" | "REJECTED";
+      section_id: components["schemas"]["Id"];
+      /** @description For REJECTED, the rule that refused the claim, as in the 403 and 409 codes. */
+      error_code: string | null;
+      /** Format: date-time */
+      accepted_at: string;
+      /** Format: date-time */
+      settled_at: string | null;
+      /** @description Present once an ADD operation is COMMITTED. */
+      enrollment?: components["schemas"]["Enrollment"];
+      /**
+       * @description Present only when `conflicts` is not empty. It never blocks registration.
+       * @constant
+       */
+      warning?: "CONFLICT_DETECTED";
+      conflicts?: components["schemas"]["Conflict"][];
+    };
+    /** @description One weekly schedule of an active enrollment. `conflicts_with` lists the `id`s of other entries that overlap it. */
+    TimetableEntry: components["schemas"]["Schedule"] & {
+      enrollment_id: components["schemas"]["Id"];
+      section_id: components["schemas"]["Id"];
+      section_code: string;
+      term: components["schemas"]["Term"];
+      course_code: string;
+      course_name: string;
+      lecturer_name: string;
+      conflicts_with: components["schemas"]["Id"][];
+    };
+    /** @description `conflicts_with` lists the `id`s of other exams that overlap this one. */
+    ExamEntry: {
+      id: components["schemas"]["Id"];
+      label: string;
+      /** Format: date-time */
+      starts_at: string;
+      /** Format: date-time */
+      ends_at: string;
+      room: string | null;
+      section_id: components["schemas"]["Id"];
+      section_code: string;
+      term: components["schemas"]["Term"];
+      course_code: string;
+      course_name: string;
+      conflicts_with: components["schemas"]["Id"][];
+    };
+    CourseResult: {
+      /** @description A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. */
+      conversion_missing?: boolean;
+      enrollment_id: components["schemas"]["Id"];
+      course: components["schemas"]["Course"];
+      section_code: string;
+      score: number | null;
+      letter_grade: string | null;
+      grade_points: number | null;
+    };
+    TermResults: {
+      /** @description A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. */
+      conversion_missing?: boolean;
+      term: components["schemas"]["Term"];
+      courses: components["schemas"]["CourseResult"][];
+      graded_credits: number;
+      /** @description Credits for passing results with positive grade points. */
+      earned_credits: number;
+      /** @description Null when no course is graded or a grade band is missing. */
+      gpa: number | null;
+    };
+    Results: {
+      /** @description A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. */
+      conversion_missing?: boolean;
+      terms: components["schemas"]["TermResults"][];
+      graded_credits: number;
+      /** @description Credits for passing results with positive grade points. */
+      earned_credits: number;
+      /** @description Weighted GPA using the highest graded attempt per course. Null if a selected attempt lacks a conversion. */
+      cumulative_gpa: number | null;
+    };
+    RosterEntry: {
+      enrollment_id: components["schemas"]["Id"];
+      enrollment_public_id?: components["schemas"]["PublicId"];
+      student_id: components["schemas"]["Id"];
+      student_public_id?: components["schemas"]["PublicId"];
+      institutional_id: string | null;
+      full_name: string;
+      /** Format: email */
+      email: string;
+      score: number | null;
+      /** Format: date-time */
+      graded_at: string | null;
+    };
+    GradeInput: {
+      enrollment_id: components["schemas"]["ResourceId"];
+      /** @description Required non-null score in increments of 0.1 (BR-09). Values such as `8.20000001` are rejected. */
+      score: number;
+    };
+    GradeSheetVersion: {
+      version: number;
+    };
+    GradeSheetState: {
+      /** @enum {unknown} */
+      status: "DRAFT" | "SUBMITTED" | "FINALIZED";
+      version: number;
+    };
+    GradeComponent: {
+      name: string;
+      weight_basis_points: number;
+    };
+    ComponentScore: {
+      enrollment_id: components["schemas"]["ResourceId"];
+      component: string;
+      score: number;
+    };
+    ComponentResult: components["schemas"]["GradeComponent"] & {
+      score: number;
+    };
+    GradeSheet: components["schemas"]["GradeSheetState"] & {
+      section_id: components["schemas"]["Id"];
+      /** @description Latest staff feedback while the returned sheet is in draft. */
+      return_reason?: string;
+      components: components["schemas"]["GradeComponent"][];
+      scores: components["schemas"]["ComponentScore"][];
+    };
+    GradeRubricInput: {
+      /** @description Use zero to create the sheet. */
+      version: number;
+      components: components["schemas"]["GradeComponent"][];
+    };
+    ComponentScoresInput: components["schemas"]["GradeSheetVersion"] & {
+      scores: components["schemas"]["ComponentScore"][];
+    };
+    GradeSheetReturn: components["schemas"]["GradeSheetVersion"] & {
+      reason: string;
+    };
+    SectionGradeCorrection: components["schemas"]["GradeCorrectionInput"] & {
+      section_id: components["schemas"]["ResourceId"];
+    };
+    GradeSheetReview: components["schemas"]["GradeSheetVersion"] & {
+      /** @enum {unknown} */
+      status: "DRAFT" | "FINALIZED";
+      /** @description Required when returning to DRAFT. */
+      reason?: string;
+    };
+    GradeCorrectionInput: components["schemas"]["GradeSheetVersion"] &
+      components["schemas"]["ComponentScore"] & {
+        reason: string;
+        appeal_id?: components["schemas"]["PublicId"];
+      };
+    AppealWindow: {
+      term_id: components["schemas"]["Id"];
+      /** Format: date-time */
+      opens_at: string;
+      /** Format: date-time */
+      closes_at: string;
+      /** @enum {unknown} */
+      status: "OPEN" | "CLOSED";
+    };
+    GradeAppealInput: {
+      component: string;
+      reason: string;
+    };
+    GradeAppealReview: {
+      /** @enum {unknown} */
+      status: "UNDER_REVIEW" | "APPROVED" | "REJECTED";
+      version: number;
+      reason: string;
+    };
+    GradeAppealState: {
+      /** @enum {unknown} */
+      status: "SUBMITTED" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "COMPLETED";
+      version: number;
+    };
+    GradeAppeal: components["schemas"]["GradeAppealState"] &
+      components["schemas"]["GradeAppealInput"] & {
+        public_id: components["schemas"]["PublicId"];
+        enrollment_id: components["schemas"]["Id"];
+        /** Format: date-time */
+        submitted_at: string;
+      };
+    GradeRevision: {
+      id: components["schemas"]["Id"];
+      enrollment_id: components["schemas"]["Id"];
+      student_id: components["schemas"]["Id"];
+      full_name: string;
+      score: number;
+      /** @description Present for component edits and absent for published totals. */
+      component?: string;
+      previous_score?: number;
+      graded_by: components["schemas"]["Person"];
+      /** Format: date-time */
+      created_at: string;
+    };
+    /**
+     * Format: int64
+     * @description Whole Vietnamese dong.
+     */
+    AmountVnd: number;
+    /**
+     * @description Derived from the totals; never stored.
+     * @enum {string}
+     */
+    BalanceStatus: "no_charges" | "unpaid" | "partial" | "paid" | "credit";
+    Totals: {
+      /** Format: int64 */
+      charged_vnd: number;
+      /**
+       * Format: int64
+       * @description Sum of `recorded` payments; voided ones are excluded.
+       */
+      paid_vnd: number;
+      /**
+       * Format: int64
+       * @description `charged_vnd - paid_vnd`. Negative is a credit in the student's favour.
+       */
+      balance_vnd: number;
+      status: components["schemas"]["BalanceStatus"];
+    };
+    Charge: {
+      id: components["schemas"]["Id"];
+      student_id: components["schemas"]["Id"];
+      term: components["schemas"]["TermSummary"];
+      description: string;
+      amount_vnd: components["schemas"]["AmountVnd"];
+      created_by: components["schemas"]["Person"];
+      /** Format: date-time */
+      created_at: string;
+    };
+    /** @enum {string} */
+    PaymentStatus: "recorded" | "voided";
+    /**
+     * @description `snapshot` is the payment's state when history tracking began.
+     * @enum {string}
+     */
+    PaymentAction: "snapshot" | "recorded" | "updated" | "voided";
+    /** @description The payment as it was right after one change. */
+    PaymentEvent: {
+      id: components["schemas"]["Id"];
+      actor: components["schemas"]["Person"];
+      action: components["schemas"]["PaymentAction"];
+      amount_vnd: components["schemas"]["AmountVnd"];
+      status: components["schemas"]["PaymentStatus"];
+      /** Format: date-time */
+      paid_at: string;
+      note: string | null;
+      /** Format: date-time */
+      created_at: string;
+    };
+    Payment: {
+      id: components["schemas"]["Id"];
+      student_id: components["schemas"]["Id"];
+      term: components["schemas"]["TermSummary"];
+      amount_vnd: components["schemas"]["AmountVnd"];
+      status: components["schemas"]["PaymentStatus"];
+      /** Format: date-time */
+      paid_at: string;
+      note: string | null;
+      recorded_by: components["schemas"]["Person"];
+      updated_by: components["schemas"]["Person"];
+      /** Format: date-time */
+      updated_at: string;
+      /** @description Present only from `GET /api/staff/payments/{id}`, oldest first. */
+      history?: components["schemas"]["PaymentEvent"][];
+    };
+    TermTuition: {
+      term: components["schemas"]["TermSummary"];
+      charges: components["schemas"]["Charge"][];
+      payments: components["schemas"]["Payment"][];
+    } & components["schemas"]["Totals"];
+    /** @description All-term totals at the top level, plus one entry per term that has charges or payments. */
+    TuitionSummary: {
+      student: components["schemas"]["StudentRef"];
+      terms: components["schemas"]["TermTuition"][];
+    } & components["schemas"]["Totals"];
+    ChargeInput: {
+      student_id: components["schemas"]["Id"];
+      term_id: components["schemas"]["Id"];
+      /** @description Trimmed before saving. */
+      description: string;
+      amount_vnd: components["schemas"]["AmountVnd"];
+    };
+    PaymentInput: {
+      student_id: components["schemas"]["Id"];
+      term_id: components["schemas"]["Id"];
+      amount_vnd: components["schemas"]["AmountVnd"];
+      /**
+       * Format: date-time
+       * @description Defaults to now. Must not be in the future.
+       */
+      paid_at?: string | null;
+      /** @description Trimmed; blank becomes null. */
+      note?: string | null;
+    };
+    /** @description At least one field is required (`no fields to update`). */
+    PaymentUpdate: {
+      amount_vnd?: components["schemas"]["AmountVnd"];
+      /**
+       * Format: date-time
+       * @description Must not be in the future.
+       */
+      paid_at?: string;
+      /** @description Send an empty string to clear the note. */
+      note?: string;
+      status?: components["schemas"]["PaymentStatus"];
+    };
+    /**
+     * @description A code from `affairs.request_types`, the 14 request types of PA3 UI-07.
+     * @enum {string}
+     */
+    RequestType:
+      | "ENROLLMENT_VERIFICATION"
+      | "MILITARY_POSTPONEMENT"
+      | "BANK_LOAN_CONFIRMATION"
+      | "VISA_SUPPORT_LETTER"
+      | "INTRODUCTION_LETTER"
+      | "ACHIEVEMENT_CONFIRMATION"
+      | "TRAINING_POINT_CONFIRMATION"
+      | "HEALTH_INSURANCE_CONFIRMATION"
+      | "OFFICIAL_TRANSCRIPT"
+      | "ENGLISH_CERTIFICATE"
+      | "IT_CERTIFICATE"
+      | "TUITION_EXTENSION"
+      | "EXAM_POSTPONEMENT"
+      | "OTHER";
+    /**
+     * @description A state of the request lifecycle SM-03.
+     * @enum {string}
+     */
+    RequestStatus:
+      | "SUBMITTED"
+      | "UNDER_REVIEW"
+      | "REQUIRES_INFORMATION"
+      | "APPROVED"
+      | "REJECTED"
+      | "COMPLETED";
+    RequestEvent: {
+      id: components["schemas"]["Id"];
+      actor: {
+        id: components["schemas"]["Id"];
+        full_name: string;
+        role: components["schemas"]["Role"];
+      };
+      /** @description Null for the submission event. */
+      from_status: components["schemas"]["RequestStatus"] | null;
+      to_status: components["schemas"]["RequestStatus"];
+      reason: string | null;
+      /** Format: date-time */
+      created_at: string;
+    };
+    RequestRevision: {
+      revision_number: number;
+      purpose: string;
+      /** Format: date-time */
+      submitted_at: string;
+      fields?: components["schemas"]["RequestFields"];
+      attachments?: components["schemas"]["RequestAttachment"][];
+    };
+    TrackingCode: string;
+    /** @description Text keyed by the request template. issue_date and expiry_date use YYYY-MM-DD. */
+    RequestFields: {
+      [key: string]: string;
+    };
+    RequestAttachment: {
+      public_id: components["schemas"]["PublicId"];
+      original_name: string;
+      /** @enum {unknown} */
+      mime_type: "application/pdf" | "image/jpeg" | "image/png";
+      size_bytes: number;
+      /** Format: date-time */
+      uploaded_at: string;
+    };
+    RequestAttachmentInput: {
+      original_name: string;
+      /** @enum {unknown} */
+      mime_type: "application/pdf" | "image/jpeg" | "image/png";
+      /** @description Up to 5 MiB per file and 15 MiB across files. */
+      content_base64: string;
+    };
+    StudentRequest: {
+      id: components["schemas"]["Id"];
+      student: components["schemas"]["StudentRef"];
+      request_type_code: components["schemas"]["RequestType"];
+      /** @description The latest revision's purpose. */
+      purpose: string;
+      public_id?: components["schemas"]["PublicId"];
+      tracking_code?: components["schemas"]["TrackingCode"];
+      status: components["schemas"]["RequestStatus"];
+      /** @description Counts the request's status changes. */
+      version: number;
+      /** Format: date-time */
+      submitted_at: string;
+      /**
+       * Format: date-time
+       * @description Time of the latest status change.
+       */
+      updated_at: string;
+      /** @description The latest reason or question from staff. */
+      staff_reason: string | null;
+      /** @description Present only when a single request is returned, oldest first. */
+      history?: components["schemas"]["RequestEvent"][];
+      /** @description Present only when a single request is returned, oldest first. */
+      revisions?: components["schemas"]["RequestRevision"][];
+    };
+    RequestInput: {
+      request_type_code: components["schemas"]["RequestType"];
+      /** @description Trimmed before saving. */
+      purpose: string;
+      idempotency_key?: string;
+      fields?: components["schemas"]["RequestFields"];
+      attachments?: components["schemas"]["RequestAttachmentInput"][];
+    };
+    RequestRevisionInput: {
+      /** @description Trimmed before saving. */
+      purpose: string;
+      /** @description The version the student read. */
+      version: number;
+      fields?: components["schemas"]["RequestFields"];
+      attachments?: components["schemas"]["RequestAttachmentInput"][];
+    };
+    RequestReview: {
+      status: components["schemas"]["RequestStatus"];
+      /** @description The version the staff member reviewed. */
+      version: number;
+      /** @description Required for `REQUIRES_INFORMATION`, `APPROVED` and `REJECTED`. Trimmed before saving. */
+      reason?: string;
+    };
+    RequestConflict: {
+      error: string;
+      status: components["schemas"]["RequestStatus"];
+      version: number;
+    };
+    Notification: {
+      /** Format: uuid */
+      event_id: string;
+      /**
+       * @description Domain event type that produced the notification.
+       * @example registration.enrollment.created
+       * @example registration.enrollment.cancelled
+       * @example registration.window.opened
+       * @example grades.grade_sheet.submitted
+       * @example grades.grade_sheet.returned
+       * @example grades.grade_sheet.finalized
+       * @example grades.grade.recorded
+       * @example grades.grade.orphaned
+       * @example affairs.document_request.submitted
+       * @example affairs.document_request.decided
+       * @example affairs.document_request.status_changed
+       * @example affairs.tuition.charge.added
+       * @example affairs.tuition.payment.recorded
+       * @example affairs.tuition.payment.updated
+       * @example affairs.tuition.payment.voided
+       */
+      kind: string;
+      /** @description ID of the record the event is about (enrollment, grade, request, charge or payment). */
+      subject_id: string;
+      message: string;
+      /** Format: date-time */
+      occurred_at: string;
+      /** Format: date-time */
+      read_at?: string | null;
+    };
+  };
+  responses: {
+    /**
+     * @description Invalid input. Common messages: `invalid JSON body`, `invalid id`,
+     *     `invalid term_id`, or a field-specific validation message.
+     */
+    BadRequest: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+    /** @description `not logged in` */
+    Unauthorized: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+    /** @description `permission denied` */
+    Forbidden: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+    /** @description `permission denied` (not a lecturer) or `you do not teach this section`. */
+    NotAssigned: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+    /** @description `section not found` */
+    SectionNotFound: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+    /** @description One of `student not found`, `term not found`, `payment not found`. */
+    TuitionNotFound: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+    /** @description `request not found` */
+    RequestNotFound: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+    /** @description The request changed since the caller read it, or its state does not allow the change. */
+    RequestConflict: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["RequestConflict"];
+      };
+    };
+    /** @description `internal server error` */
+    InternalError: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+    /** @description `backend unavailable` or `identity unavailable` (from the gateway). */
+    BadGateway: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
+  };
+  parameters: {
+    RequestIdPath: components["schemas"]["ResourceId"] | components["schemas"]["TrackingCode"];
+    PublicIdPath: components["schemas"]["PublicId"];
+    ResourceIdPath: components["schemas"]["ResourceId"];
+    /** @description Positive integer record ID. */
+    IdPath: number;
+    /** @description Limit results to one term. Omit for all terms. */
+    TermIdQuery: number;
+  };
+  requestBodies: never;
+  headers: never;
+  pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    health: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The gateway process is up. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        status: "ok";
-                    };
-                };
-            };
-        };
-    };
-    ready: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Ready. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        status: "ready";
-                    };
-                };
-            };
-            /** @description An upstream service, the database or Redis is unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        status: "unavailable";
-                    };
-                };
-            };
-        };
-    };
-    login: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginRequest"];
-            };
-        };
-        responses: {
-            /** @description Logged in. */
-            200: {
-                headers: {
-                    "Cache-Control"?: "no-store";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenPair"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            /** @description `invalid student/staff ID or password` */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `account is inactive` */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `too many login attempts; try again later` */
-            429: {
-                headers: {
-                    /** @description Seconds until the next attempt is allowed. */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    refreshTokens: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshRequest"];
-            };
-        };
-        responses: {
-            /** @description New tokens. */
-            200: {
-                headers: {
-                    "Cache-Control"?: "no-store";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenPair"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            /** @description `invalid or expired refresh token` */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    logout: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RefreshRequest"];
-            };
-        };
-        responses: {
-            /** @description Logged out. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        status: "logged out";
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getMe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The logged-in user. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["User"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listStudents: {
-        parameters: {
-            query?: {
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Matching students. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["User"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listPrograms: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Matching catalog entries. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Program"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listClassrooms: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Matching catalog entries. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CatalogClassroom"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listCourses: {
-        parameters: {
-            query?: {
-                /** @description Case-insensitive literal substring of course code or name. */
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Matching catalog entries. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CatalogCourse"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listTerms: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description All terms. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Term"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listLecturerSections: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The lecturer's sections. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Section"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listSectionLecturers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The section's teaching assignments. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SectionLecturer"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["SectionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    assignSectionLecturers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    lecturers: components["schemas"]["LecturerAssignment"][];
-                };
-            };
-        };
-        responses: {
-            /** @description The section's new teaching assignments. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SectionLecturer"][];
-                };
-            };
-            /**
-             * @description Invalid body or assignment, for example
-             *     `exactly one lecturer must be PRIMARY` or
-             *     `every assigned user must be an active lecturer`.
-             */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["SectionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listSectionsFromAcademicPath: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-                kind?: components["schemas"]["CourseKind"];
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Matching records. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Section"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    getMyAcademicTimetable: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Matching records. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TimetableEntry"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    getMyAcademicExams: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Matching records. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamEntry"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    listSections: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-                kind?: components["schemas"]["CourseKind"];
-                /** @description Case-insensitive substring of the course code or name. */
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Matching sections. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Section"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-            /** @description Live seat availability is temporarily unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    register: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    section_id: components["schemas"]["ResourceId"];
-                    idempotency_key: string;
-                };
-            };
-        };
-        responses: {
-            /**
-             * @description Accepted. `Location` names the operation. When the section's schedules share a period with
-             *     the student's timetable, the response carries `warning: CONFLICT_DETECTED` with the
-             *     overlapping schedules in `conflicts` (BR-03, ADR-004).
-             */
-            202: {
-                headers: {
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RegistrationOperation"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            /**
-             * @description `permission denied` (not a student), `only active students can register` (code
-             *     `NOT_ELIGIBLE`), or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12).
-             */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodedError"];
-                };
-            };
-            /** @description `section not found` (code `SECTION_NOT_FOUND`). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodedError"];
-                };
-            };
-            /**
-             * @description Registration refused. `code` is `DUPLICATE_ENROLLMENT`, `DUPLICATE_COURSE_ENROLLMENT`
-             *     (TC-13), `SECTION_CAPACITY_EXCEEDED` (TC-14), or `IDEMPOTENCY_KEY_REUSED`.
-             */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodedError"];
-                };
-            };
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-            /** @description The seat engine is unavailable. Retry with the same `idempotency_key`. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    getRegistrationOperation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The operation. `enrollment` is present once an ADD operation is COMMITTED. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RegistrationOperation"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description `registration operation not found` (also for another student's operation). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    dropSection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Dropped. `status` is `cancelled`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Enrollment"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            /** @description Not an active student, or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodedError"];
-                };
-            };
-            /** @description `section not found`, or `enrollment not found` when the student holds no active enrollment in it. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodedError"];
-                };
-            };
-            /** @description The enrollment has a grade or was already dropped (code `ALREADY_DROPPED`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodedError"];
-                };
-            };
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    previewRegistration: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Eligible at the time checked. The preview does not claim a seat. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        eligible: true;
-                        /** @constant */
-                        warning?: "CONFLICT_DETECTED";
-                        conflicts?: components["schemas"]["Conflict"][];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The section is full, already taken, or missing a required theory or practice schedule. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Live seat availability is temporarily unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    setRegistrationWindow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegistrationWindow"];
-            };
-        };
-        responses: {
-            /** @description Saved window. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RegistrationWindow"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Term not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    submitCrossRegistrationPetition: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    purpose: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Petition with a tuition advisory. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CrossRegistrationPetition"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listOwnCrossRegistrationPetitions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Petitions, newest first. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CrossRegistrationPetition"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    listCrossRegistrationPetitions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Petitions, newest first. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CrossRegistrationPetition"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    reviewCrossRegistrationPetition: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-                student_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @enum {unknown} */
-                    status: "APPROVED" | "REJECTED";
-                };
-            };
-        };
-        responses: {
-            /** @description Reviewed petition. The student still submits registration separately. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CrossRegistrationPetition"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Petition or section not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The petition already has a decision. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    savePlannerDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    term_id: components["schemas"]["Id"];
-                    name: string;
-                    section_ids: components["schemas"]["ResourceId"][];
-                };
-            };
-        };
-        responses: {
-            /** @description Saved draft. Seats and official enrollments are unaffected. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlannerDraft"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Term or section not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listPlannerDrafts: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Drafts, newest update first. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlannerDraft"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    listMyEnrollments: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Enrollments. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Enrollment"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getMyTimetable: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Timetable entries. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TimetableEntry"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getMyExams: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Exam entries. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamEntry"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getMyResults: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Results. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Results"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getMyResultsFromPAPath: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Results. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Results"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getSectionRoster: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Roster. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RosterEntry"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["NotAssigned"];
-            404: components["responses"]["SectionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    saveSectionGrades: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    grades: components["schemas"]["GradeInput"][];
-                };
-            };
-        };
-        responses: {
-            /** @description The updated roster. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RosterEntry"][];
-                };
-            };
-            /**
-             * @description Invalid body or grade, for example
-             *     `grade 2: score must be between 0 and 10`,
-             *     `grade 1: duplicate enrollment 42`,
-             *     `enrollment 42 is not an active enrollment of this section`.
-             */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /**
-             * @description `permission denied` (not a lecturer) or `you do not teach this section`.
-             *     Every assignment, including teaching assistants, may enter scores (BR-14).
-             */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            404: components["responses"]["SectionNotFound"];
-            /** @description `grading for this term has closed; grades are final` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getSectionGradeHistory: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Grade revisions. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeRevision"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["NotAssigned"];
-            404: components["responses"]["SectionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getGradeSheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Sheet and current component scores. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheet"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    setGradeRubric: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GradeRubricInput"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    enterSectionScores: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ComponentScoresInput"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    saveComponentScores: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ComponentScoresInput"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    submitGradeSheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GradeSheetVersion"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    finalizeGradeSheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GradeSheetVersion"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    returnGradeSheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GradeSheetReturn"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    reviewGradeSheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GradeSheetReview"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    correctGradeBySection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SectionGradeCorrection"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    correctFinalizedGrade: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GradeCorrectionInput"];
-            };
-        };
-        responses: {
-            /** @description Updated sheet status and version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeSheetState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The sheet version or state no longer permits this update. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    getFinalizedComponents: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Finalized scores, or an empty array while unpublished. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ComponentResult"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Section or grade sheet not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    setAppealWindow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AppealWindow"];
-            };
-        };
-        responses: {
-            /** @description Saved. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppealWindow"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Term, grade appeal or eligible component not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description An appeal is already open or its state has changed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    submitGradeAppeal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ResourceIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GradeAppealInput"];
-            };
-        };
-        responses: {
-            /** @description Saved. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeAppeal"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Term, grade appeal or eligible component not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description An appeal is already open or its state has changed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listOwnGradeAppeals: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Appeals, newest first. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeAppeal"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    listGradeAppeals: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Appeals, newest first. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeAppeal"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    reviewGradeAppeal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["PublicIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GradeAppealReview"];
-            };
-        };
-        responses: {
-            /** @description Saved. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeAppealState"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Term, grade appeal or eligible component not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description An appeal is already open or its state has changed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    getMyTuition: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Tuition summary. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TuitionSummary"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["TuitionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getMyTuitionFromPAPath: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Tuition summary. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TuitionSummary"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["TuitionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getStudentTuition: {
-        parameters: {
-            query?: {
-                /** @description Limit results to one term. Omit for all terms. */
-                term_id?: components["parameters"]["TermIdQuery"];
-            };
-            header?: never;
-            path: {
-                /** @description Positive integer record ID. */
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Tuition summary. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TuitionSummary"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["TuitionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    addCharge: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChargeInput"];
-            };
-        };
-        responses: {
-            /** @description Charge created. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Charge"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["TuitionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    recordPayment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PaymentInput"];
-            };
-        };
-        responses: {
-            /** @description Payment recorded. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Payment"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["TuitionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getPayment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Positive integer record ID. */
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Payment, with `history`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Payment"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["TuitionNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    updatePayment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Positive integer record ID. */
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PaymentUpdate"];
-            };
-        };
-        responses: {
-            /** @description Updated payment. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Payment"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["TuitionNotFound"];
-            /** @description `a voided payment cannot be changed` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listRequests: {
-        parameters: {
-            query?: {
-                status?: components["schemas"]["RequestStatus"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Requests. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudentRequest"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    submitRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequestInput"];
-            };
-        };
-        responses: {
-            /** @description The new request or an exact replay, with its tracking code, history and revisions. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudentRequest"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description The idempotency key already belongs to different request content. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listMyRequests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Requests. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudentRequest"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listRequestQueue: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Requests. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudentRequest"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    getRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["RequestIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Request, with `history` and `revisions`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudentRequest"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["RequestNotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    reviseRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["RequestIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequestRevisionInput"];
-            };
-        };
-        responses: {
-            /** @description Revised request, with `history` and `revisions`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudentRequest"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["RequestNotFound"];
-            409: components["responses"]["RequestConflict"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    reviewRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["RequestIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequestReview"];
-            };
-        };
-        responses: {
-            /** @description Request after the change, with `history` and `revisions`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudentRequest"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["RequestNotFound"];
-            409: components["responses"]["RequestConflict"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    downloadRequestAttachment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["RequestIdPath"];
-                attachment: components["schemas"]["PublicId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description File for the request owner or Student Affairs staff. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                    "image/jpeg": string;
-                    "image/png": string;
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Request or accessible attachment not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    markNotificationRead: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["PublicIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Notification with its read timestamp. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Notification"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            /** @description Notification not found for the caller. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listMyNotifications: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Notifications. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Notification"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
-    listMyNotificationsFromPAPath: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Notifications. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Notification"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-        };
-    };
+  submittedSheets: {
+    parameters: {
+      query?: {
+        term_id?: components["schemas"]["Id"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current submissions */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            section_id?: string;
+            term_id?: string;
+            section_code?: string;
+            course_code?: string;
+            primary_lecturer?: string;
+            /** Format: date-time */
+            submitted_at?: string;
+            version?: number;
+            student_count?: number;
+          }[];
+        };
+      };
+      /** @description Academic Affairs only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  health: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The gateway process is up. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "ok";
+          };
+        };
+      };
+    };
+  };
+  ready: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Ready. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "ready";
+          };
+        };
+      };
+      /** @description An upstream service, the database or Redis is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "unavailable";
+          };
+        };
+      };
+    };
+  };
+  login: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoginRequest"];
+      };
+    };
+    responses: {
+      /** @description Logged in. */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TokenPair"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      /** @description `invalid student/staff ID or password` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `account is inactive` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `too many login attempts; try again later` */
+      429: {
+        headers: {
+          /** @description Seconds until the next attempt is allowed. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  refreshTokens: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RefreshRequest"];
+      };
+    };
+    responses: {
+      /** @description New tokens. */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TokenPair"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      /** @description `invalid or expired refresh token` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  logout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["RefreshRequest"];
+      };
+    };
+    responses: {
+      /** @description Logged out. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "logged out";
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The logged-in user. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["User"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  listStudents: {
+    parameters: {
+      query?: {
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching students. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["User"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  listDepartments: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Departments ordered by code */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            id: components["schemas"]["Id"];
+            department_code: string;
+            department_name: string;
+            faculty_id: components["schemas"]["Id"];
+          }[];
+        };
+      };
+    };
+  };
+  listPrograms: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching catalog entries. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Program"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  replaceClassroom: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Positive integer record ID. */
+        id: components["parameters"]["IdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClassroomSetup"];
+      };
+    };
+    responses: {
+      /** @description Saved record ID */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            id: components["schemas"]["Id"];
+          };
+        };
+      };
+      /** @description Invalid configuration or reference */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Academic staff only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Record not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Duplicate record, booking conflict or incompatible change */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listClassrooms: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching catalog entries. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogClassroom"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  createClassroom: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClassroomSetup"];
+      };
+    };
+    responses: {
+      /** @description Saved record ID */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            id: components["schemas"]["Id"];
+          };
+        };
+      };
+      /** @description Invalid configuration or reference */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Academic staff only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Record not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Duplicate record, booking conflict or incompatible change */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  replaceCourse: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Positive integer record ID. */
+        id: components["parameters"]["IdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CourseSetup"];
+      };
+    };
+    responses: {
+      /** @description Saved record ID */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            id: components["schemas"]["Id"];
+          };
+        };
+      };
+      /** @description Invalid configuration or reference */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Academic staff only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Record not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Duplicate record, booking conflict or incompatible change */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listCourses: {
+    parameters: {
+      query?: {
+        /** @description Case-insensitive literal substring of course code or name. */
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching catalog entries. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogCourse"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  createCourse: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CourseSetup"];
+      };
+    };
+    responses: {
+      /** @description Saved record ID */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            id: components["schemas"]["Id"];
+          };
+        };
+      };
+      /** @description Invalid configuration or reference */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Academic staff only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Record not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Duplicate record, booking conflict or incompatible change */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listTerms: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description All terms. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Term"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  listLecturerSections: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The lecturer's sections. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Section"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  listSectionLecturers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The section's teaching assignments. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SectionLecturer"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["SectionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  assignSectionLecturers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          lecturers: components["schemas"]["LecturerAssignment"][];
+        };
+      };
+    };
+    responses: {
+      /** @description The section's new teaching assignments. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SectionLecturer"][];
+        };
+      };
+      /**
+       * @description Invalid body or assignment, for example
+       *     `exactly one lecturer must be PRIMARY` or
+       *     `every assigned user must be an active lecturer`.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["SectionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  replaceSection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Positive integer record ID. */
+        id: components["parameters"]["IdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SectionSetup"];
+      };
+    };
+    responses: {
+      /** @description Saved record ID */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            id: components["schemas"]["Id"];
+          };
+        };
+      };
+      /** @description Invalid configuration or reference */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Academic staff only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Record not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Duplicate record, booking conflict or incompatible change */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listSectionsFromAcademicPath: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+        department_id?: number;
+        campus?: "CS1_NV_CU" | "CS2_LINH_TRUNG";
+        /** @description Includes unrestricted sections. Student scope always applies. */
+        cohort_year?: number;
+        kind?: components["schemas"]["CourseKind"];
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching records. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Section"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  createSection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SectionSetup"];
+      };
+    };
+    responses: {
+      /** @description Saved record ID */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            id: components["schemas"]["Id"];
+          };
+        };
+      };
+      /** @description Invalid configuration or reference */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Academic staff only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Record not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Duplicate record, booking conflict or incompatible change */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getMyAcademicTimetable: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching records. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TimetableEntry"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  getMyAcademicExams: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching records. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExamEntry"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  listSections: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+        department_id?: number;
+        campus?: "CS1_NV_CU" | "CS2_LINH_TRUNG";
+        /** @description Includes unrestricted sections. Student scope always applies. */
+        cohort_year?: number;
+        kind?: components["schemas"]["CourseKind"];
+        /** @description Case-insensitive substring of the course code or name. */
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching sections. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Section"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+      /** @description Live seat availability is temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  register: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          section_id: components["schemas"]["ResourceId"];
+          idempotency_key: string;
+        };
+      };
+    };
+    responses: {
+      /**
+       * @description Accepted. `Location` names the operation. When the section's schedules share a period with
+       *     the student's timetable, the response carries `warning: CONFLICT_DETECTED` with the
+       *     overlapping schedules in `conflicts` (BR-03, ADR-004).
+       */
+      202: {
+        headers: {
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RegistrationOperation"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      /**
+       * @description `permission denied` (not a student), `only active students can register` (code
+       *     `NOT_ELIGIBLE`), outside the registration window (`REGISTRATION_WINDOW_CLOSED`, TC-12),
+       *     or outside the allowed audience (`COHORT_RESTRICTED`, `TRACK_RESTRICTED`, `PETITION_REQUIRED`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CodedError"];
+        };
+      };
+      /** @description `section not found` (code `SECTION_NOT_FOUND`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CodedError"];
+        };
+      };
+      /**
+       * @description Registration refused. `code` is `DUPLICATE_ENROLLMENT`, `DUPLICATE_COURSE_ENROLLMENT`
+       *     (TC-13), `SECTION_CAPACITY_EXCEEDED` (TC-14), or `IDEMPOTENCY_KEY_REUSED`.
+       */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CodedError"];
+        };
+      };
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+      /** @description The seat engine is unavailable. Retry with the same `idempotency_key`. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  getRegistrationOperation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The operation. `enrollment` is present once an ADD operation is COMMITTED. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RegistrationOperation"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description `registration operation not found` (also for another student's operation). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  dropSection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Unique per student and drop command. Reuse only for retries. */
+        "Idempotency-Key": string;
+      };
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dropped. `status` is `cancelled`. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Enrollment"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      /** @description Not an active student, or outside the registration window (code `REGISTRATION_WINDOW_CLOSED`, TC-12). */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CodedError"];
+        };
+      };
+      /** @description `section not found`, or `enrollment not found` when the student holds no active enrollment in it. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CodedError"];
+        };
+      };
+      /** @description The enrollment has a grade, was already dropped (`ALREADY_DROPPED`), or the key belongs to a different section (`IDEMPOTENCY_KEY_REUSED`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CodedError"];
+        };
+      };
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  previewRegistration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Eligible at the time checked. The preview does not claim a seat. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            eligible: true;
+            /** @constant */
+            warning?: "CONFLICT_DETECTED";
+            conflicts?: components["schemas"]["Conflict"][];
+          };
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The section is full, already taken, or missing a required theory or practice schedule. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Live seat availability is temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listRegistrationWindows: {
+    parameters: {
+      query?: {
+        term_id?: components["schemas"]["Id"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching windows */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RegistrationWindow"][];
+        };
+      };
+    };
+  };
+  setRegistrationWindow: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RegistrationWindow"];
+      };
+    };
+    responses: {
+      /** @description Saved window including the next version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RegistrationWindow"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Term not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Stale version or invalid window transition. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  submitCrossRegistrationPetition: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          purpose: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Petition with a tuition advisory. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CrossRegistrationPetition"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listOwnCrossRegistrationPetitions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Petitions, newest first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CrossRegistrationPetition"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  listCrossRegistrationPetitions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Petitions, newest first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CrossRegistrationPetition"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  reviewCrossRegistrationPetition: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+        student_id: components["schemas"]["Id"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {unknown} */
+          status: "APPROVED" | "REJECTED";
+        };
+      };
+    };
+    responses: {
+      /** @description Reviewed petition. The student still submits registration separately. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CrossRegistrationPetition"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Petition or section not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The petition already has a decision. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  savePlannerDraft: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          term_id: components["schemas"]["Id"];
+          name: string;
+          section_ids: components["schemas"]["ResourceId"][];
+        };
+      };
+    };
+    responses: {
+      /** @description Saved draft. Seats and official enrollments are unaffected. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlannerDraft"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Term or section not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listPlannerDrafts: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Drafts, newest update first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlannerDraft"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  listMyEnrollments: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Enrollments. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Enrollment"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getMyTimetable: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Timetable entries. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TimetableEntry"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getMyExams: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Exam entries. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExamEntry"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getMyResults: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Results. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Results"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getMyResultsFromPAPath: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Results. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Results"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getSectionRoster: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Roster. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RosterEntry"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["NotAssigned"];
+      404: components["responses"]["SectionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  saveSectionGrades: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          grades: components["schemas"]["GradeInput"][];
+        };
+      };
+    };
+    responses: {
+      /** @description The updated roster. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RosterEntry"][];
+        };
+      };
+      /**
+       * @description Invalid body or grade, for example
+       *     `grade 2: score must be between 0 and 10`,
+       *     `grade 1: duplicate enrollment 42`,
+       *     `enrollment 42 or grade component is invalid for this section`.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      /**
+       * @description `permission denied` (not a lecturer) or `you do not teach this section`.
+       *     Every assignment, including teaching assistants, may enter draft scores (BR-14).
+       *     Published totals are read-only on this route.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      404: components["responses"]["SectionNotFound"];
+      /** @description Grading has closed, the sheet is submitted, or a staff-defined rubric requires the component route. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getSectionGradeHistory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Grade revisions. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeRevision"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["NotAssigned"];
+      404: components["responses"]["SectionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getGradeSheet: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Sheet and current component scores. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheet"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  setGradeRubric: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GradeRubricInput"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  enterSectionScores: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ComponentScoresInput"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  saveComponentScores: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ComponentScoresInput"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  submitGradeSheet: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GradeSheetVersion"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  finalizeGradeSheet: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GradeSheetVersion"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  returnGradeSheet: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GradeSheetReturn"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  reviewGradeSheet: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GradeSheetReview"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  correctGradeBySection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SectionGradeCorrection"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  correctFinalizedGrade: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GradeCorrectionInput"];
+      };
+    };
+    responses: {
+      /** @description Updated sheet status and version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeSheetState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The sheet version or state no longer permits this update. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getFinalizedComponents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Finalized scores, or an empty array while unpublished. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ComponentResult"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Section or grade sheet not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  setAppealWindow: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppealWindow"];
+      };
+    };
+    responses: {
+      /** @description Saved. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppealWindow"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Term, grade appeal or eligible component not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An appeal is already open or its state has changed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  submitGradeAppeal: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ResourceIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GradeAppealInput"];
+      };
+    };
+    responses: {
+      /** @description Saved. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeAppeal"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Term, grade appeal or eligible component not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An appeal is already open or its state has changed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listOwnGradeAppeals: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Appeals, newest first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeAppeal"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  listGradeAppeals: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Appeals, newest first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeAppeal"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  reviewGradeAppeal: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["PublicIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GradeAppealReview"];
+      };
+    };
+    responses: {
+      /** @description Saved. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GradeAppealState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Term, grade appeal or eligible component not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An appeal is already open or its state has changed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  announcementAudiences: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Use the returned ID for the corresponding program_id or faculty_id. GLOBAL needs no ID. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {unknown} */
+            audience_type: "PROGRAM" | "FACULTY";
+            id: components["schemas"]["Id"];
+            code: string;
+            name: string;
+          }[];
+        };
+      };
+      /** @description Affairs staff only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listAnnouncements: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Markdown source. Sanitize before rendering. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Announcement"][];
+        };
+      };
+    };
+  };
+  publishAnnouncement: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AnnouncementContent"];
+      };
+    };
+    responses: {
+      /** @description Published */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Announcement"];
+        };
+      };
+      /** @description Invalid content or audience */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Affairs staff only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getMyTuition: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Tuition summary. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TuitionSummary"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["TuitionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getMyTuitionFromPAPath: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Tuition summary. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TuitionSummary"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["TuitionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getStudentTuition: {
+    parameters: {
+      query?: {
+        /** @description Limit results to one term. Omit for all terms. */
+        term_id?: components["parameters"]["TermIdQuery"];
+      };
+      header?: never;
+      path: {
+        /** @description Positive integer record ID. */
+        id: components["parameters"]["IdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Tuition summary. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TuitionSummary"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["TuitionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  addCharge: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChargeInput"];
+      };
+    };
+    responses: {
+      /** @description Charge created. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Charge"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["TuitionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  recordPayment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PaymentInput"];
+      };
+    };
+    responses: {
+      /** @description Payment recorded. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Payment"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["TuitionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getPayment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Positive integer record ID. */
+        id: components["parameters"]["IdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payment, with `history`. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Payment"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["TuitionNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  updatePayment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Positive integer record ID. */
+        id: components["parameters"]["IdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PaymentUpdate"];
+      };
+    };
+    responses: {
+      /** @description Updated payment. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Payment"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["TuitionNotFound"];
+      /** @description `a voided payment cannot be changed` */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  listRequests: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["RequestStatus"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Requests. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudentRequest"][];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  submitRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RequestInput"];
+      };
+    };
+    responses: {
+      /** @description The new request or an exact replay, with its tracking code, history and revisions. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudentRequest"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description The idempotency key already belongs to different request content. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  listMyRequests: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Requests. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudentRequest"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  listRequestQueue: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Requests. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudentRequest"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  getRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["RequestIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Request, with `history` and `revisions`. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudentRequest"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["RequestNotFound"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  reviseRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["RequestIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RequestRevisionInput"];
+      };
+    };
+    responses: {
+      /** @description Revised request, with `history` and `revisions`. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudentRequest"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["RequestNotFound"];
+      409: components["responses"]["RequestConflict"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  reviewRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["RequestIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RequestReview"];
+      };
+    };
+    responses: {
+      /** @description Request after the change, with `history` and `revisions`. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudentRequest"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["RequestNotFound"];
+      409: components["responses"]["RequestConflict"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  downloadRequestAttachment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["RequestIdPath"];
+        attachment: components["schemas"]["PublicId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description File for the request owner or Student Affairs staff. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": string;
+          "image/jpeg": string;
+          "image/png": string;
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Request or accessible attachment not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  markNotificationRead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["PublicIdPath"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Notification with its read timestamp. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Notification"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      /** @description Notification not found for the caller. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listMyNotifications: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Notifications. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Notification"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
+  listMyNotificationsFromPAPath: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Notifications. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Notification"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      500: components["responses"]["InternalError"];
+      502: components["responses"]["BadGateway"];
+    };
+  };
 }
