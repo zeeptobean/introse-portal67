@@ -29,10 +29,10 @@
   let role = $derived(user?.role ?? "UNKNOWN");
 
   const studentNavItems = $derived([
-    { label: "Registration", icon: ListBulletsIcon, href: "/reg-catalog" },
+    { label: "Registration", icon: ListBulletsIcon, href: "/register" },
     { label: "Schedule", icon: CalendarBlankIcon, href: "/schedule" },
-    { label: "Exams", icon: NotebookIcon, href: "/exams-final" },
-    { label: "Grades", icon: GraduationCapIcon, href: "/grades-summary" },
+    { label: "Exams", icon: NotebookIcon, href: "/exams" },
+    { label: "Grades", icon: GraduationCapIcon, href: "/grades" },
     { label: "Requests", icon: ClipboardTextIcon, href: "/requests" },
     { label: "Tuition", icon: CreditCardIcon, href: "/tuition" },
   ]);
