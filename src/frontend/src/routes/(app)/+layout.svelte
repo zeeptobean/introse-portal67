@@ -11,8 +11,57 @@
   import UserCircleIcon from "phosphor-svelte/lib/UserCircleIcon";
   import type { LayoutProps } from './$types';
   import { goto } from "$app/navigation";
-  import { api } from "#lib/api/client";
+  import { api, withAuth } from "#lib/api/client";
   import { page } from '$app/state';
+  import type { paths } from "#lib/api";
+
+  type Notification = paths["/api/notifications/mine"]["get"]["responses"][200]["content"]["application/json"][number];
+
+  let notifications = $state<Notification[]>([]);
+  let notifLoading = $state(false);
+  let notifOpen = $state(false);
+
+  const unreadCount = $derived(notifications.filter((n) => !n.read_at).length);
+  async function loadNotifications() {
+    if (!localStorage.getItem("access_token")) return;
+    notifLoading = true;
+    const { response, data } = await api.GET("/api/notifications/mine", {
+      fetch: withAuth(fetch),
+    });
+    if (response.ok && data) notifications = data;
+    notifLoading = false;
+  }
+
+  $effect(() => {
+    void loadNotifications();
+  });
+
+  async function markRead(n: Notification) {
+    if (n.read_at) return;
+    const previous = n.read_at;
+    n.read_at = new Date().toISOString(); // optimistic
+    const { response } = await api.PATCH("/api/affairs/notifications/{id}/read", {
+      fetch: withAuth(fetch),
+      params: { path: { id: n.event_id } },
+    });
+    if (!response.ok) n.read_at = previous; // revert on failure
+  }
+
+  function markAllRead() {
+    for (const n of notifications) void markRead(n);
+  }
+
+  function relativeTime(iso: string): string {
+    const diff = Date.now() - new Date(iso).getTime();
+    const mins = Math.round(diff / 60_000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins} min ago`;
+    const hours = Math.round(mins / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(hours / 24);
+    if (days < 7) return `${days} d ago`;
+    return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
 
   let { children, data }: LayoutProps = $props();
   let user = $derived(data.user);
@@ -55,15 +104,6 @@
     return tempNavItems;
   });
 
-  // Prefer route.id (pattern) so /schedule/123 still matches "Schedule";
-  // fall back to pathname for catch-all/unmatched routes.
-  let activeHref = $derived.by(() => {
-    const id = page.route.id?.replace(/\/\d+$/, ''); // strip trailing param, if any
-    const path = page.url.pathname;
-    const item = navItems.find((i) => id === i.href || path === i.href || path.startsWith(`${i.href}/`));
-    return item?.href ?? null;
-  });
-
   async function logout(e: SubmitEvent) {
     e.preventDefault();
     const { response, data, error } = await api.POST("/api/auth/logout", {
@@ -71,6 +111,7 @@
       body: {refresh_token: localStorage.getItem("refresh_token") ?? ""},
     });
     if (response.ok) {
+      notifications = [];
       localStorage.removeItem("access_token");
       localStorage.removeItem("access_token_expiry");
       localStorage.removeItem("refresh_token");
@@ -86,6 +127,12 @@
 <svelte:head>
   <title>Portal67 - Student portal</title>
 </svelte:head>
+
+<svelte:window
+  onclick={(e) => {
+    if (notifOpen && !(e.target as Element).closest?.("[data-notifications]")) notifOpen = false;
+  }}
+/>
 
 <div class="min-h-screen bg-slate-100 text-slate-900 lg:flex">
   <aside class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[195px] lg:flex-col lg:border-r lg:border-b-0">
@@ -112,21 +159,61 @@
     <header class="flex h-[54px] items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7">
       <p class="truncate text-xs text-slate-600 sm:text-sm">HCMUS, Faculty of Information Technology</p>
       <div class="ml-4 flex shrink-0 items-center gap-3 sm:gap-5">
-        <details class="relative">
-          <summary class="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100" aria-label="Notifications">
-            <BellIcon size={20} weight="regular" />
-            <span class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-bold text-white">3</span>
-          </summary>
-          <div class="absolute right-0 z-30 mt-2 w-72 rounded border border-slate-200 bg-white p-4 shadow-lg">
-            <h2 class="text-sm font-semibold">Notifications</h2>
-            <ul class="mt-3 space-y-3 text-xs text-slate-600">
-              <li class="border-t border-slate-100 pt-3">Registration for the next term opens soon.</li>
-              <li class="border-t border-slate-100 pt-3">Your latest grade report is available.</li>
-              <li class="border-t border-slate-100 pt-3">One document request needs your review.</li>
-            </ul>
-          </div>
-        </details>
-        <details class="relative">
+        <div class="relative select-none" data-notifications>
+          <details bind:open={notifOpen}>
+            <summary
+              class="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100"
+              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+            >
+              <BellIcon size={20} weight="regular" />
+              {#if unreadCount > 0}
+                <span class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-bold text-white">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              {/if}
+            </summary>
+
+            <div class="absolute right-0 z-30 mt-2 w-80 rounded border border-slate-200 bg-white shadow-lg">
+              <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                <h2 class="text-sm font-semibold text-brand-950">Notifications</h2>
+                {#if unreadCount > 0}
+                  <button
+                    onclick={markAllRead}
+                    class="text-xs font-medium text-emerald-800 hover:underline"
+                  >Mark all as read</button>
+                {/if}
+              </div>
+
+              {#if notifLoading && notifications.length === 0}
+                <p class="px-4 py-6 text-center text-xs text-slate-500">Loading…</p>
+              {:else if notifications.length === 0}
+                <p class="px-4 py-6 text-centext-xs text-slate-5text-slate-500">You have no notifications.</p>
+              {:else}
+                <ul class="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                  {#each notifications as n (n.event_id)}
+                    <li>
+                      <button
+                        onclick={() => markRead(n)}
+                        class="flex w-full items-start gap-2 px-4 py-3 text-left text-xs hover:bg-slate-50"
+                      >
+                        <span
+                          class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full {n.read_at ? "bg-transparent" : "bg-red-700"}"
+                          aria-hidden="true"></span>
+                        <span class="min-w-0 flex-1">
+                          <span class={n.read_at ? "block text-slate-500" : "block font-medium text-slate-800"}>
+                            {n.message}
+                          </span>
+                          <span class="mt-0.5 block text-[11px] text-slate-400">{relativeTime(n.occurred_at)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </div>
+          </details>
+        </div>
+        <details class="relative select-none">
           <summary class="flex cursor-pointer list-none items-center gap-2 rounded py-1 text-left hover:bg-slate-50">
             <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-950 text-[11px] font-semibold text-white">{user?.full_name.split(" ").map((part: string) => part[0]).slice(-2).join("").toUpperCase() ?? "?"}</span>
             <span class="hidden min-w-0 sm:block">
@@ -136,7 +223,7 @@
             <CaretDownIcon size={14} class="text-slate-500" />
           </summary>
           <div class="absolute right-0 z-30 mt-2 w-52 rounded border border-slate-200 bg-white p-1 shadow-lg">
-            <a href="/" class="block rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">My profile</a>
+            <a href="/profile" class="block rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">My profile</a>
             <form
               onsubmit={logout}
             >
