@@ -1,5 +1,8 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 import { api } from '#lib/api/client';
+import type { components } from '#lib/api';
+
+type Error = components['schemas']['Error'];
 
 function isExpired(isoOrDateStr: string | null): boolean {
 	if (!isoOrDateStr) return true;
@@ -50,11 +53,4 @@ export async function ensureValidTokens(): Promise<boolean> {
 
 export const init = async () => {
 	await ensureValidTokens();
-};
-
-export const handleError: HandleClientError = ({ error }) => {
-	console.error('Client error:', error);
-	return {
-		message: 'Something went wrong in the browser.'
-	};
 };
