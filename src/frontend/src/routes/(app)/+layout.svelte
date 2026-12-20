@@ -139,7 +139,7 @@
     } else if (role === "LECTURER") {
       tempNavItems = [...tempNavItems, ...lecturerNavItems];
     } else if (role === "SYSTEM_ADMIN") {
-      tempNavItems = [...tempNavItems, ...affairsNavItems, ...lecturerNavItems];
+      tempNavItems = [...tempNavItems, ...affairsNavItems, ...academicNavItems, ...lecturerNavItems];
     }
     return tempNavItems;
   });
