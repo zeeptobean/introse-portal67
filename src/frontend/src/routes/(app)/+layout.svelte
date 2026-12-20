@@ -1,6 +1,7 @@
 <script lang="ts">
   import BellIcon from "phosphor-svelte/lib/BellIcon";
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
+  import ClockIcon from "phosphor-svelte/lib/ClockIcon";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import ClipboardTextIcon from "phosphor-svelte/lib/ClipboardTextIcon";
   import CreditCardIcon from "phosphor-svelte/lib/CreditCardIcon";
@@ -103,6 +104,7 @@
   let role = $derived(user?.role ?? "UNKNOWN");
 
   const studentNavItems = $derived([
+    { label: "Today", icon: ClockIcon, href: "/dashboard" },
     { label: "Registration", icon: ListBulletsIcon, href: "/register" },
     { label: "Schedule", icon: CalendarBlankIcon, href: "/schedule" },
     { label: "Exams", icon: NotebookIcon, href: "/exams" },
