@@ -44,6 +44,9 @@ func domainRequest(t *testing.T, ctx context.Context, dsn, owner string) func(in
 	return func(id int64, role, method, path, body string, want int) string {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		if method == http.MethodDelete {
+			r.Header.Set("Idempotency-Key", "test-drop")
+		}
 		r.Header.Set("Authorization", authntest.Bearer(t, sign, id, role))
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
