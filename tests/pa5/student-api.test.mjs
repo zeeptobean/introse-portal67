@@ -5,9 +5,9 @@ import { after, before, test } from "node:test";
 const sessions = [];
 let student;
 
-async function request(path, token, body) {
+async function request(path, token, body, method = body ? "POST" : "GET") {
   const response = await fetch("http://127.0.0.1:8080/api/" + path, {
-    method: body ? "POST" : "GET",
+    method,
     redirect: "error",
     headers: {
       ...(body && { "Content-Type": "application/json" }),
@@ -190,3 +190,58 @@ test("TC-30/31 tuition excludes voids and reconciles term and student totals", a
   assert.equal(bill.paid_vnd, paid);
   assert.equal(bill.balance_vnd, charged - paid);
 });
+
+// These writes run only on the disposable stack launched by run-all.
+if (process.env.PA5_DEMO_WRITES === "1") {
+  test("TC-33 staff publishes an announcement for the student dashboard", async () => {
+    const staff = await login("NV0001");
+    const title = "PA5 " + process.env.PA5_RUN_ID;
+    const res = await request("affairs/announcements", staff.access_token, {
+      title, body_markdown: "**Regression check**", audience_type: "GLOBAL",
+    });
+    assert.equal(res.status, 201);
+    const posts = await readStudent("affairs/announcements");
+    assert.equal(posts.filter(p => p.title === title).length, 1);
+  });
+
+  test("TC-25/27/32/42 request, clarification, approval and notification", async () => {
+    const staff = await login("NV0001");
+    const base = "affairs/requests";
+    const created = await request(base, student.access_token, {
+      request_type_code: "OFFICIAL_TRANSCRIPT", purpose: "PA5 " + crypto.randomUUID(),
+      idempotency_key: crypto.randomUUID(),
+    });
+    assert.equal(created.status, 201);
+    const { id } = await created.json();
+    const path = base + "/" + id;
+    const review = async (status, version) => {
+      const res = await request(path, staff.access_token, { status, version, reason: "PA5 verification" }, "PATCH");
+      assert.equal(res.status, 200, status);
+    };
+    await review("UNDER_REVIEW", 1);
+    await review("REQUIRES_INFORMATION", 2);
+    const revision = await request(path, student.access_token, { purpose: "Updated evidence", version: 3 }, "PUT");
+    assert.equal(revision.status, 200);
+    await review("UNDER_REVIEW", 4);
+    await review("APPROVED", 5);
+    await review("COMPLETED", 6);
+    const item = await readStudent(path);
+    assert.equal(item.status, "COMPLETED");
+    assert.equal(item.history.length, 7);
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      const rows = await readStudent("affairs/notifications/mine");
+      const hits = rows.filter(n => n.subject_id === String(id) && n.kind === "affairs.document_request.status_changed");
+      if (hits.length) {
+        assert.equal(new Set(hits.map(n => n.event_id)).size, hits.length);
+        const mark = "affairs/notifications/" + hits[0].event_id + "/read";
+        const res = await request(mark, student.access_token, undefined, "PATCH");
+        assert.equal(res.status, 200);
+        assert.ok((await res.json()).read_at);
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    assert.fail("Missing notification for request " + id);
+  });
+}

@@ -1,0 +1,24 @@
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const { gzipSync } = require("node:zlib");
+const assert = require("node:assert/strict");
+const dir = process.env.PA5_RESULTS;
+const root = "src/frontend/build/client/_app/immutable";
+const files = fs.readdirSync(root, { recursive: true }).filter(f=>/\.(css|js)$/.test(f));
+assert.ok(files.length);
+const bytes = files.reduce((sum,f)=>sum+gzipSync(fs.readFileSync(path.join(root,f))).length,0);
+console.log("Local build compressed bytes", bytes);
+const target = path.join(dir,"lighthouse.json");
+const cli = path.join(process.env.NODE_PATH,"lighthouse","cli","index.js");
+const result = spawnSync(process.execPath,[cli,"http://127.0.0.1:3000/login","--output=json","--output-path="+target,
+  "--chrome-flags=--headless","--form-factor=mobile","--throttling-method=simulate","--quiet"],{stdio:"inherit",timeout:180000});
+assert.equal(result.status,0);
+const report = JSON.parse(fs.readFileSync(target));
+assert.ok(!report.runtimeError);
+const fcp = report.audits["first-contentful-paint"].numericValue;
+const score = report.categories.accessibility.score;
+console.log({fcp, score, throttling:report.configSettings.throttling});
+assert.ok(bytes<=450*1024);
+assert.ok(Number.isFinite(fcp) && fcp<=1500);
+assert.ok(score>=0.95);
