@@ -116,6 +116,7 @@
     { label: "Tuition", icon: CreditCardIcon, href: "/tuition" },
   ]);
 
+  const workQueue = { label: "Work queue", icon: ListBulletsIcon, href: "/work" };
   const affairsNavItems = $derived([
     { label: "Student requests", icon: ClipboardTextIcon, href: "/requests/manage" },
     { label: "Announcements", icon: MegaphoneIcon, href: "/announcements" },
@@ -138,9 +139,9 @@
     if (role === "STUDENT") {
       tempNavItems = [...tempNavItems, ...studentNavItems];
     } else if (role === "AFFAIRS_STAFF") {
-      tempNavItems = [...tempNavItems, ...affairsNavItems];
+      tempNavItems = [workQueue, ...affairsNavItems, ...tempNavItems];
     } else if (role === "ACADEMIC_STAFF") {
-      tempNavItems = [...tempNavItems, ...academicNavItems];
+      tempNavItems = [workQueue, ...academicNavItems, ...tempNavItems];
     } else if (role === "LECTURER") {
       tempNavItems = [...tempNavItems, ...lecturerNavItems];
     }
@@ -180,7 +181,7 @@
       ? 'lg:w-[232px]'
       : 'lg:w-[195px]'} lg:flex-col lg:border-r lg:border-b-0"
   >
-    <a href="/" class="block border-b border-slate-200 px-4 py-3 lg:py-4">
+    <a href={staff ? "/work" : "/"} class="block border-b border-slate-200 px-4 py-3 lg:py-4">
       <span class="block text-xl font-bold tracking-tight text-brand-950">Portal67</span>
       <span class="mt-0.5 block text-xs text-slate-500">
         {roleMap[user?.role ?? "undefined"]} portal

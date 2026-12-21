@@ -1,5 +1,6 @@
 <!-- src/routes/staff/requests/+page.svelte -->
 <script lang="ts">
+  import { page } from "$app/state";
   import RevisionEvidence from "../RevisionEvidence.svelte";
   import { api } from "#lib/api/client";
   import StatusBadge from "../../requests/StatusBadge.svelte";
@@ -13,6 +14,7 @@
     type StudentRequest,
   } from "#lib/requests.js";
 
+  let review = page.url.searchParams.get("review");
   let requests = $state<StudentRequest[]>([]);
   let loading = $state(true);
   let loadError = $state("");
@@ -59,6 +61,11 @@
       requests = [];
     } else {
       requests = data;
+      if (review) {
+        if (data.some((r) => r.id === review)) void openDetail(review);
+        else loadError = "This request is no longer waiting for review.";
+        review = null;
+      }
     }
     loading = false;
   }

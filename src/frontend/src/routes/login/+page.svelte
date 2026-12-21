@@ -17,7 +17,11 @@
     }
     if (data) {
       saveSession(data);
-      await goto(data.user.role === "STUDENT" ? "/dashboard" : "/profile", { refreshAll: true });
+      let destination = "/profile";
+      if (data.user.role === "STUDENT") destination = "/dashboard";
+      if (data.user.role === "ACADEMIC_STAFF" || data.user.role === "AFFAIRS_STAFF")
+        destination = "/work";
+      await goto(destination, { refreshAll: true });
     }
   }
 </script>

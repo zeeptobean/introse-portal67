@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { api, withAuth } from "#lib/api/client";
+  import ProjectCatalog from "./ProjectCatalog.svelte";
+  import { canRegister, type Petition } from "./petitions";
   import SectionPickerModal from "./SectionPickerModal.svelte";
   import PlannerPanel from "./PlannerPanel.svelte";
   import type {
@@ -17,6 +20,41 @@
 
   let { data } = $props();
   const user = $derived(data.user);
+
+  const project = $derived(user?.program_track === "PROJECT_BASED");
+  let petitions = $state<Petition[]>();
+  let checking = $state(false),
+    petitionError = $state("");
+  let availableTerms = $state<Term[]>([]);
+  async function loadPetitions() {
+    if (!project || checking) return;
+    checking = true;
+    petitionError = "";
+    petitions = undefined;
+    try {
+      const res = await api.GET("/api/registration/petitions/mine");
+      if (!res.data) throw new Error();
+      petitions = res.data;
+    } catch {
+      petitionError =
+        "Could not check your petitions. Refresh petitions before choosing a standard section.";
+    } finally {
+      checking = false;
+    }
+  }
+  function choose(group: CourseGroup) {
+    if (!project) {
+      pickerGroup = group;
+      return;
+    }
+    const allowed = group.sections.filter((section) => canRegister(section, petitions));
+    if (allowed.length) {
+      pickerGroup = groupByCourse(allowed)[0];
+      return;
+    }
+    tab = "catalog";
+    flash("err", "Check the section’s petition status before registering.");
+  }
 
   let tab = $state<"catalog" | "mine" | "planner">("catalog");
   let term = $state<Term | undefined>();
@@ -53,10 +91,12 @@
 
   const subtitle = $derived.by(() => {
     if (!term) return "Loading term…";
-    const track = user?.program_track ? user.program_track.toLowerCase() : "standard";
+    const track = project ? "Đề án" : "standard";
     const cohort = user?.cohort ? `, cohort ${user.cohort}` : "";
-    if (!activeWindow) return term.code + " · No registration window for this cohort.";
+    if (!activeWindow)
+      return term.code + " · " + track + " track · No registration window for this cohort.";
     const close = new Date(activeWindow.closes_at).toLocaleString("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
       day: "numeric",
       month: "short",
       hour: "2-digit",
@@ -144,9 +184,15 @@
     if (draftRes.response.ok && draftRes.data) drafts = draftRes.data;
   }
 
-  async function loadAll() {
+  async function loadAll(preferred?: string) {
     loading = true;
     catalogError = null;
+    if (preferred) tab = "catalog";
+    activeWindow = undefined;
+    sections = [];
+    enrollments = [];
+    drafts = [];
+    timetable = [];
     try {
       const [terms, windows] = await Promise.all([
         api.GET("/api/academic/terms"),
@@ -164,7 +210,9 @@
           time < Math.max(Date.parse(w.closes_at), Date.parse(w.drop_deadline)),
       );
       const sorted = [...terms.data].sort((a, b) => b.starts_on.localeCompare(a.starts_on));
+      availableTerms = sorted;
       term =
+        sorted.find((t) => t.id === preferred) ??
         sorted.find((t) => t.id === current?.term_id) ??
         sorted.find(
           (t) =>
@@ -181,15 +229,16 @@
     }
   }
 
-  $effect(() => {
+  onMount(() => {
     void loadAll();
+    void loadPetitions();
   });
 
   type Pending = EnrollmentAttempt & { label: string };
   let pending = $state<Pending[]>([]);
 
   async function register(section: Section) {
-    if (busy || !canAdd) return;
+    if (busy || !canAdd || (project && !canRegister(section, petitions))) return;
     pickerGroup = null;
     const existing = pending.find((item) => item.sectionId === section.id);
     await checkEnrollment(
@@ -252,8 +301,21 @@
 <svelte:head><title>Registration | Portal67</title></svelte:head>
 
 <div class="mb-4">
-  <h1 class="text-2xl font-bold tracking-tight text-brand-950">Course registration</h1>
+  <h1 class="text-[26px] font-semibold tracking-tight text-[#172c42]">Course registration</h1>
   <p class="mt-0.5 text-sm text-slate-600">{subtitle}</p>
+  {#if project && availableTerms.length > 1}
+    <label class="mt-3 flex items-center gap-3 text-sm font-medium">
+      Semester
+      <select
+        class="min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2"
+        disabled={loading || busy}
+        value={term?.id}
+        onchange={(e) => loadAll(e.currentTarget.value)}
+      >
+        {#each availableTerms as t (t.id)}<option value={t.id}>{t.code} · {t.name}</option>{/each}
+      </select>
+    </label>
+  {/if}
 </div>
 
 {#if notice}
@@ -275,7 +337,7 @@
     {attempt.label} · Enrollment has not been confirmed.
     <button
       class="ml-2 font-semibold underline"
-      disabled={busy}
+      disabled={busy || loading}
       onclick={() => checkEnrollment(attempt)}
     >
       {attempt.operationId ? "Check status" : "Retry same request"}
@@ -297,7 +359,9 @@
 </nav>
 
 <div class="mt-5">
-  {#if tab === "catalog"}
+  {#if loading}
+    <p role="status" class="text-sm text-slate-600">Loading registration data…</p>
+  {:else if tab === "catalog"}
     {#if catalogError && !loading}
       <div
         class="flex items-center justify-between rounded border border-red-300 bg-red-50 px-4 py-3"
@@ -307,7 +371,7 @@
           <p>Your existing registrations are safe. Try again in a few minutes.</p>
         </div>
         <button
-          onclick={loadAll}
+          onclick={() => loadAll(term?.id)}
           class="rounded border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50"
         >
           Try again
@@ -366,60 +430,81 @@
         </label>
       </div>
 
-      <div class="mt-4 overflow-x-auto rounded-md border border-slate-300 bg-white">
-        <table class="w-full text-left text-sm">
-          <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th class="px-4 py-2.5">Course</th>
-              <th>Credits</th>
-              <th>Meetings</th>
-              <th>Seats</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each groups as group (group.key)}
-              <tr class="border-b border-slate-100 last:border-0">
-                <td class="px-4 py-3">
-                  <span
-                    class="mr-2 inline-block h-2.5 w-2.5 rounded-sm {courseDot(group.code)}"
-                  ></span>
-                  <span class="font-semibold text-brand-950">{group.code}</span>
-                  {group.name}
-                </td>
-                <td class="px-2 py-3">{group.credits}</td>
-                <td class="px-2 py-">
-                  {group.practice.length ? "Theory and practice" : "Theory only"}
-                </td>
-                <td class="px-2 py-">{group.seatsAvailable} of {group.capacity}</td>
-                <td class="px-4 py-3 text-right">
-                  {#if group.registered}
-                    <span
-                      class="rounded bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"
-                    >
-                      Registered
-                    </span>
-                  {:else if group.seatsAvailable <= 0}
-                    <span class="rounded bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">
-                      Full
-                    </span>
-                  {:else}
-                    <button
-                      onclick={() => (pickerGroup = group)}
-                      disabled={!canAdd || busy}
-                      class="font-medium text-blue-800 hover:underline disabled:opacity-50"
-                    >
-                      Choose section
-                    </button>
-                  {/if}
-                </td>
+      {#if project}
+        <ProjectCatalog
+          sections={filtered}
+          {petitions}
+          locked={loading || busy || !canAdd}
+          onchoose={(section) => (pickerGroup = groupByCourse([section])[0])}
+          onsent={(saved) =>
+            (petitions = [
+              saved,
+              ...(petitions ?? []).filter((p) => p.section_id !== saved.section_id),
+            ])}
+          refresh={loadPetitions}
+          loading={checking}
+          error={petitionError}
+        />
+      {:else}
+        <div class="mt-4 overflow-x-auto rounded-md border border-slate-300 bg-white">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th class="px-4 py-2.5">Course</th>
+                <th>Credits</th>
+                <th>Meetings</th>
+                <th>Seats</th>
+                <th></th>
               </tr>
-            {:else}
-              <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">No results</td></tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {#each groups as group (group.key)}
+                <tr class="border-b border-slate-100 last:border-0">
+                  <td class="px-4 py-3">
+                    <span
+                      class="mr-2 inline-block h-2.5 w-2.5 rounded-sm {courseDot(group.code)}"
+                    ></span>
+                    <span class="font-semibold text-brand-950">{group.code}</span>
+                    {group.name}
+                  </td>
+                  <td class="px-2 py-3">{group.credits}</td>
+                  <td class="px-2 py-">
+                    {group.practice.length ? "Theory and practice" : "Theory only"}
+                  </td>
+                  <td class="px-2 py-">{group.seatsAvailable} of {group.capacity}</td>
+                  <td class="px-4 py-3 text-right">
+                    {#if group.registered}
+                      <span
+                        class="rounded bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"
+                      >
+                        Registered
+                      </span>
+                    {:else if group.seatsAvailable <= 0}
+                      <span
+                        class="rounded bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700"
+                      >
+                        Full
+                      </span>
+                    {:else}
+                      <button
+                        onclick={() => (pickerGroup = group)}
+                        disabled={!canAdd || busy}
+                        class="font-medium text-blue-800 hover:underline disabled:opacity-50"
+                      >
+                        Choose section
+                      </button>
+                    {/if}
+                  </td>
+                </tr>
+              {:else}
+                <tr>
+                  <td colspan="5" class="px-4 py-6 text-center text-slate-500">No results</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
     {/if}
   {:else if tab === "mine"}
     <div class="rounded-md border border-slate-300 bg-white">
@@ -491,9 +576,9 @@
       {timetable}
       {drafts}
       termId={term?.id}
-      locked={!canAdd}
+      locked={!canAdd || loading}
       {busy}
-      onRegister={(group) => (pickerGroup = group)}
+      onRegister={choose}
       onChanged={loadMine}
     />
   {/if}

@@ -1,5 +1,6 @@
 <!-- src/routes/academic/grades/+page.s.vue -->
 <script lang="ts">
+  import { page } from "$app/state";
   import { api } from "#lib/api/client";
   import StatusChip from "./StatusChip.svelte";
   import { formatDateTime, apiErrorMessage } from "#lib/util";
@@ -11,6 +12,7 @@
     type SubmittedSheetSummary,
   } from "./grades-manager";
 
+  let review = page.url.searchParams.get("review");
   let sheets = $state<SubmittedSheetSummary[]>([]);
   let loading = $state(true);
   let loadError = $state("");
@@ -38,6 +40,12 @@
       sheets = [];
     } else {
       sheets = data;
+      if (review) {
+        const sheet = data.find((row) => row.section_id === review);
+        if (sheet) void openDetail(sheet);
+        else loadError = "This sheet is no longer waiting for review.";
+        review = null;
+      }
     }
     loading = false;
   }
