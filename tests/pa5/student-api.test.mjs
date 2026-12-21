@@ -125,3 +125,68 @@ test("F04 shows both sides of the seeded examination conflict", async () => {
   assert.ok(a.conflicts_with.includes(b.id));
   assert.ok(b.conflicts_with.includes(a.id));
 });
+
+async function readStudent(path) {
+  const res = await request(path, student.access_token);
+  assert.equal(res.status, 200, path);
+  return res.json();
+}
+
+for (const path of [
+  "auth/me", "registration/me/timetable", "registration/me/exams",
+  "affairs/me/tuition", "affairs/requests/mine", "academic/lecturer/sections",
+  "affairs/requests/queue", "admin/accounts",
+]) {
+  test("TC-06 anonymous access is rejected for " + path, async () => {
+    assert.equal((await request(path)).status, 401);
+  });
+}
+
+for (const path of ["academic/lecturer/sections", "admin/accounts", "grades/sheets/submitted"]) {
+  test("TC-06 student cannot access " + path, async () => {
+    assert.equal((await request(path, student.access_token)).status, 403);
+  });
+}
+
+test("TC-07 Today can load announcements and pending request sources", async () => {
+  for (const path of ["affairs/announcements", "affairs/requests/mine"]) {
+    const rows = await readStudent(path);
+    assert.ok(Array.isArray(rows));
+    assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
+  }
+});
+
+test("TC-22 grade report exposes earned credits and optional four-point GPA", async () => {
+  const report = await readStudent("grades/me/results");
+  assert.ok(Array.isArray(report.terms));
+  for (const row of [report, ...report.terms]) {
+    assert.ok(Number.isInteger(row.earned_credits) && row.earned_credits >= 0);
+  }
+  const gpa = report.cumulative_gpa;
+  assert.ok(gpa === null || (Number.isFinite(gpa) && gpa >= 0 && gpa <= 4));
+});
+
+test("TC-30/31 tuition excludes voids and reconciles term and student totals", async () => {
+  const bill = await readStudent("affairs/me/tuition");
+  assert.equal(bill.student.id, student.user.id);
+  assert.ok(bill.terms.length > 0);
+  let charged = 0, paid = 0, voids = 0;
+  for (const term of bill.terms) {
+    const fees = term.charges.reduce((sum, row) => sum + row.amount_vnd, 0);
+    let payments = 0;
+    for (const payment of term.payments) {
+      assert.ok(["recorded", "voided"].includes(payment.status));
+      if (payment.status === "recorded") payments += payment.amount_vnd;
+      else voids++;
+    }
+    assert.equal(term.charged_vnd, fees);
+    assert.equal(term.paid_vnd, payments);
+    assert.equal(term.balance_vnd, fees - payments);
+    charged += fees;
+    paid += payments;
+  }
+  assert.ok(voids > 0, "Seed a voided payment to exercise this case");
+  assert.equal(bill.charged_vnd, charged);
+  assert.equal(bill.paid_vnd, paid);
+  assert.equal(bill.balance_vnd, charged - paid);
+});
