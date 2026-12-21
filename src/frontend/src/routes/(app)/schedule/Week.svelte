@@ -116,7 +116,7 @@
     <table aria-label="Weekly timetable" class="w-full table-fixed border-collapse text-sm">
       <thead class="bg-brand-900 text-white">
         <tr>
-          <th class="w-14 py-3 text-xs">Period</th>
+          <th class="w-16 py-3 text-xs">Period</th>
           {#each days as d}
             <th class={d.date === today ? "bg-blue-700" : ""}>
               {DAY_NAMES[d.day]}
@@ -128,8 +128,13 @@
       <tbody>
         {#each PERIODS as period}
           <tr>
-            <th class="h-10 border border-slate-200 bg-slate-50 text-xs text-slate-600">
+            <th class="h-10 border border-slate-200 bg-slate-50 px-1 py-1 text-xs text-slate-600">
               {period}
+              {#if periods[period - 1]?.[0]}
+                <span class="block text-[11px] font-normal tabular-nums text-slate-600">
+                  {periods[period - 1][0]}
+                </span>
+              {/if}
             </th>
             {#each days as d}
               {@const group = d.groups.find((g) => g.start <= period && period <= g.end)}
