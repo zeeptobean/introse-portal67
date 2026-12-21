@@ -1,5 +1,17 @@
 # PA5 test execution and summary
 
+## Regression update after merging main on 21 December 2026
+
+[How to run the suites](how-to-run.md)
+
+The original table below describes the previous build. On the merged source (1729b78 plus branch tests), frontend tests passed 70/70, type checking and build succeeded, and all 12 grade submission checks passed. TC-19 blocks 8.25 at submission. The parser still rounds it, so draft saving needs separate verification.
+
+PostgreSQL 18 passed the fresh-key duplicate check at 39/40, the final admission and rejection at capacity with 40 distinct students remaining. All eight contention subtests passed. These results cover service behavior for TC-13 through TC-15. HTTP responses still require verification.
+
+Local Go tests without external services exited successfully. The new isolated Compose configuration validated, but Docker ran out of memory and the engine did not recover during verification. No new full-stack API, Edge workflow, race-detector or k6 result is claimed. Retest the integrated dashboard before closing D02.
+
+## Historical run
+
 20 December 2026 · frontend bfd3557 · test additions through 3cedc19
 
 [PA04 case catalog](https://github.com/zeeptobean/introse-portal67/blob/dea1e28/docs/test/test-cases.md) · [Findings and regression plan](defect-report.md)
