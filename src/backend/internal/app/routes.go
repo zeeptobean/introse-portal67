@@ -47,9 +47,10 @@ func NewDomainHandler(service string, pool *pgxpool.Pool, verifier *authn.Verifi
 	checks ...func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	server.HealthRoutes(mux, append([]func(context.Context) error{pool.Ping}, checks...)...)
-	routes := serviceRoutes{mux, auth.RequireAccessToken(verifier)}
+	routes := serviceRoutes{mux, auth.Enforce(pool, service, auth.RequireAccessToken(verifier))}
 	switch service {
 	case routing.Academic:
+		routes.protected("GET /api/academic/dashboard", dashboard, auth.RoleStudent)
 		routes.mountAcademic(academics.NewHandler(academics.NewService(academics.NewStore(pool))))
 	case routing.Grades:
 		routes.mountGrades(academics.NewHandler(academics.NewService(academics.NewStore(pool))))
@@ -169,6 +170,7 @@ func (r serviceRoutes) mountAffairs(pool *pgxpool.Pool) {
 	r.protected("PATCH /api/affairs/staff/payments/{id}", fees.UpdatePayment, auth.RoleAffairsStaff)
 
 	docs := documents.NewHandler(documents.NewService(documents.NewStore(pool)))
+	r.protected("GET /api/affairs/request-types", docs.Types, auth.RoleStudent, auth.RoleAffairsStaff)
 	r.protected("POST /api/affairs/requests", docs.Submit, auth.RoleStudent)
 	r.protected("GET /api/affairs/requests", docs.List, auth.RoleAffairsStaff)
 	r.protected("GET /api/affairs/requests/mine", docs.Mine, auth.RoleStudent)

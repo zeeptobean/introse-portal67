@@ -45,6 +45,17 @@ func (h *Handler) requestID(w http.ResponseWriter, r *http.Request) (int64, bool
 	return id, err == nil
 }
 
+func (h *Handler) Types(w http.ResponseWriter, r *http.Request) {
+	var types []byte
+	err := h.service.store.db.QueryRow(r.Context(), `SELECT coalesce(jsonb_agg(jsonb_build_object('code',code,'name',name,'category',category,'required_evidence',required_evidence) ORDER BY display_order),'[]') FROM request_types WHERE is_active`).Scan(&types)
+	if err != nil {
+		h.fail(w, r, "request types", err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(types)
+}
+
 func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
 	var in SubmitInput
 	if err := httpx.DecodeJSONLimit(w, r, &in, maxEvidenceBody); err != nil {

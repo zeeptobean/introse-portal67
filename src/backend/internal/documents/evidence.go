@@ -38,7 +38,7 @@ func validateEvidence(fields map[string]string, attachments []AttachmentInput) e
 		fields[k] = strings.TrimSpace(v)
 	}
 	dates := map[string]time.Time{}
-	for _, name := range []string{"issue_date", "expiry_date"} {
+	for _, name := range []string{"issue_date", "expiry_date", "exam_date"} {
 		if raw, ok := fields[name]; ok {
 			date, err := time.Parse(time.DateOnly, raw)
 			if err != nil {

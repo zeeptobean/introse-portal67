@@ -29,6 +29,7 @@ const (
 // Handler exposes HTTP endpoints for login, token refresh, logout, and
 // account identity.
 type Handler struct {
+	Managed            bool
 	service            *Service
 	tokens             *Tokens
 	verifier           *authn.Verifier
@@ -66,7 +67,20 @@ type loginRequest struct {
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if ok, retry := h.allowLogin(ctx, "ip", ClientIP(r), loginAttemptsPerIP, h.loginByIP); !ok {
+	ipLimit, idLimit := loginAttemptsPerIP, loginAttemptsPerIdentifier
+	var actor int64
+	if h.Managed {
+		s, err := settings(ctx, h.service.store.db)
+		if err != nil {
+			httpx.InternalError(w)
+			return
+		}
+		ipLimit, idLimit = s.IPLimit, s.IdentifierLimit
+		result := &statusWriter{w, 200}
+		w = result
+		defer func() { record(ctx, h.service.store.db, r, actor, "login", result.status) }()
+	}
+	if ok, retry := h.allowLogin(ctx, "ip", ClientIP(r), ipLimit, h.loginByIP); !ok {
 		tooManyAttempts(w, retry)
 		return
 	}
@@ -80,7 +94,17 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identifierKey := NormalizeIdentifier(in.Identifier)
-	if ok, retry := h.allowLogin(ctx, "identifier", identifierKey, loginAttemptsPerIdentifier, h.loginByIdentifier); !ok {
+	// The registered email and institutional ID share one failure budget.
+	if strings.Contains(identifierKey, "@") {
+		var key string
+		if err := h.service.store.db.QueryRow(ctx,
+			"SELECT coalesce((SELECT institutional_id FROM users WHERE email=lower($1)), $1)", identifierKey).Scan(&key); err != nil {
+			httpx.InternalError(w)
+			return
+		}
+		identifierKey = key
+	}
+	if ok, retry := h.allowLogin(ctx, "identifier", identifierKey, idLimit, h.loginByIdentifier); !ok {
 		tooManyAttempts(w, retry)
 		return
 	}
@@ -103,7 +127,12 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		h.SharedLoginLimiter.Reset(ctx, "identifier", identifierKey)
 	}
 
-	pair, err := h.tokens.Login(ctx, u.ID)
+	actor = u.ID
+	pair, err := h.tokens.Login(ctx, u.ID, u.tokenVersion)
+	if errors.Is(err, ErrInvalidRefreshToken) {
+		httpx.NotLoggedIn(w)
+		return
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "issue tokens", "error", err)
 		httpx.InternalError(w)
@@ -119,7 +148,7 @@ func (h *Handler) allowLogin(ctx context.Context, bucket, key string, limit int,
 			return allowed, retry
 		}
 	}
-	return local.allow(key)
+	return local.allowLimit(key, limit)
 }
 
 type refreshRequest struct {

@@ -47,7 +47,7 @@ func NotLoggedIn(w http.ResponseWriter) {
 }
 
 func PermissionDenied(w http.ResponseWriter) {
-	Error(w, http.StatusForbidden, "permission denied")
+	WriteJSON(w, http.StatusForbidden, map[string]string{"code": "FORBIDDEN", "message": "Insufficient permissions", "error": "permission denied"})
 }
 
 func BadRequest(w http.ResponseWriter, message string) {

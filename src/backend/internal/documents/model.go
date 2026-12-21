@@ -109,6 +109,7 @@ type Student struct {
 // Request is a student request with its latest staff reason, if any.
 // History and Revisions are only filled when a single request is loaded.
 type Request struct {
+	PickupDate   *string     `json:"pickup_date"`
 	ID           int64       `json:"id,string"`
 	PublicID     string      `json:"public_id"`
 	TrackingCode string      `json:"tracking_code"`
@@ -183,7 +184,8 @@ type ReviseInput struct {
 // ReviewInput is a staff status change. Version is the request version the
 // staff member reviewed.
 type ReviewInput struct {
-	Status  Status `json:"status"`
-	Version int64  `json:"version"`
-	Reason  string `json:"reason"`
+	PickupDate *string `json:"pickup_date"`
+	Status     Status  `json:"status"`
+	Version    int64   `json:"version"`
+	Reason     string  `json:"reason"`
 }

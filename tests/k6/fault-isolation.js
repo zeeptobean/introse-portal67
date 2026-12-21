@@ -1,22 +1,24 @@
 import http from "k6/http";
-import { check } from "k6";
+import { check, sleep } from "k6";
 
 export const options = {
   scenarios: {
     registration_load: {
       executor: "constant-vus",
-      vus: 30,
-      duration: "15s",
+      vus: 60,
+      duration: "25s",
       exec: "saturateRegistration",
     },
     grades_and_affairs: {
       executor: "constant-vus",
       vus: 5,
-      duration: "15s",
+      startTime: "3s",
+      duration: "20s",
       exec: "verifyIsolatedServices",
     },
   },
   thresholds: {
+    "iterations{scenario:grades_and_affairs}": ["count>=50"],
     "checks{scenario:grades_and_affairs}": ["rate==1"],
     "http_req_failed{scenario:grades_and_affairs}": ["rate==0"],
   },
@@ -52,12 +54,14 @@ export function saturateRegistration(data) {
 }
 
 export function verifyIsolatedServices(data) {
-  const results = http.get(`${BASE}/api/grades/me/results`, {
+  const results = http.get(`${BASE}/api/grades/mine`, {
     headers: { Authorization: data.authorization },
   });
-  const docs = http.get(`${BASE}/api/affairs/requests/mine`, {
-    headers: { Authorization: data.authorization },
-  });
+  const docs = http.post(`${BASE}/api/affairs/requests`,
+    JSON.stringify({ request_type_code: "ENROLLMENT_VERIFICATION", purpose: `Isolation test ${__VU}-${__ITER}` }),
+    { headers: { "Content-Type": "application/json", Authorization: data.authorization } },
+  );
   check(results, { "grades results 200": (r) => r.status === 200 });
-  check(docs, { "student requests 200": (r) => r.status === 200 });
+  check(docs, { "request created": (r) => r.status === 201 });
+  sleep(0.5);
 }

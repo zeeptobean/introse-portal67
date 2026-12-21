@@ -164,6 +164,11 @@ func TestSplitStorageAndCancellationProjection(t *testing.T) {
 		t.Fatalf("registration = %+v, err = %v", op, err)
 	}
 	enrollment := op.Enrollment
+	// Same program and open window, but only student 1 holds this seat.
+	denial := domainRequest(t, ctx, dsn, routing.Registration)(2, "STUDENT", "DELETE", "/api/registration/sections/9", "", 403)
+	if !strings.Contains(denial, `"code":"FORBIDDEN"`) || !strings.Contains(denial, "Insufficient permissions") {
+		t.Fatal(denial)
+	}
 	applyRoster := func(kind string) {
 		t.Helper()
 		event := loadEvent(t, ctx, pool, "registration", kind)
