@@ -1,5 +1,20 @@
 # PA5 test execution and summary
 
+## Local run without Docker, 21 December 2026
+
+Windows, Node 24, Go 1.26.12, PostgreSQL 18 and Redis 8.12.2 on the 5f957f0 application baseline. The local runner returned a nonzero status.
+
+| Check | Observed result |
+| --- | --- |
+| Frontend and grade submission | 70 and 12 tests passed respectively. Type check and build succeeded. |
+| Go with pa5 tag | 83 passed, one failed (D04). Core coverage 75.0%. Vet passed. |
+| Gateway | 26/26 passed including email sign-in and the request-to-notification workflow. |
+| Service health | 21/21 responses from seven processes met the 50 ms limit. |
+| Browser | 15 visits across four accounts produced screenshots. TC-34 failed. See D05. |
+| Lighthouse login | Simulated mobile FCP 643 ms, accessibility 1.00. Client bundle 209978 gzip bytes. |
+
+Docker startup, race detection and Linux performance tests remain outstanding. This run supersedes earlier observations only for the checks rerun.
+
 ## Additional regression evidence
 
 On the test branch based on cb5f346, the local Windows Go 1.26.12 run with PostgreSQL 18 and Redis 8.12.2 used the pa5 tag, one package at a time and no race detector. Of 83 top-level tests, 82 passed, one failed (D04) and none skipped. Core statement coverage was 75.0%. The payment void and replacement amount checks and the seven-event request workflow passed. The new drop replay test passed separately after this run. These counts describe Go tests, not PA04 verdicts.

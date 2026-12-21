@@ -1,6 +1,23 @@
 # Portal67 PA5 test guide
 
-## Recommended run for PA05
+## Local mode without Docker
+
+Use PowerShell 7 on Windows. Install Node 24, pnpm, Go 1.26, PostgreSQL 18 tools, Redis 7.2 or newer, Edge and Chrome. Add the binary directories to PATH for this session. A running database or Redis instance is not needed. Use a normal user account with write access to the temporary directory.
+
+```powershell
+git switch test/pa5-execution
+git pull --ff-only
+Get-Command node, npm.cmd, pnpm, go, initdb, pg_ctl, redis-server
+pwsh -File tests/pa5/run-all.ps1 -Local
+```
+
+Enter the demo password from the [frontend guide](../../src/frontend/README.md). On Linux with Chrome use `bash tests/pa5/run-all.sh --local` as a non-root user. Leave loopback ports 3000, 8080–8086, 56521 and 56522 free. Remove custom database and port overrides before starting. Keep the terminal open until the runner prints the results path.
+
+Local mode creates a temporary PostgreSQL cluster and a loopback-only Redis server, runs Go tests serially by package, builds and seeds the backend, then starts the gateway, six services and the production frontend. It exercises health, API, browser, axe and Lighthouse checks. It stops its own services and removes the temporary cluster on normal completion. No existing database is needed. Use a trusted machine because the temporary Redis instance has no password.
+
+Read `test-results/<timestamp>/report.html`, check any failed suite logs and complete `cases.csv`. A nonzero result can indicate an acceptance failure such as TC-30 even when startup succeeded. If setup fails, inspect runner.log. This mode does not run Docker startup, CPU isolation, the Go race detector or k6. Use the separate Linux performance instructions below for those checks.
+
+## Docker run for PA05
 
 Use a clean checkout of `test/pa5-execution`, Node 24, pnpm, Docker Compose v2, Edge on Windows and Chrome for Lighthouse. Start Docker and wait for `docker info` to show a server. Stop other Portal67 stacks first. Do not start the demo manually when using these wrappers. Run only on a local machine with disposable data and default ports. Use the demo password in [the frontend guide](../../src/frontend/README.md).
 

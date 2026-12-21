@@ -24,6 +24,12 @@ Expected rejection. The helper returned 8.3. TestSaveGradesValidation rejects 8.
 
 With the pa5 build tag, TestPA5ChargeDescription posts a charge to /api/affairs/staff/charges as Affairs staff for student 1 and term 1 with amount 1000. A 200-character description returned 201 Created as expected. A 201-character description also returned 201 Created instead of 400. The test uses an isolated migrated database. Retest both lengths after reconciling the implementation with PA04.
 
+## D05 · TC-34 · Accessibility · Open
+
+Run the local browser suite and inspect per-route axe JSON. Across 15 visits svg-img-alt failed on 15, label-content-name-mismatch on 10, color-contrast on three and select-name on one. Counts include two roles on /work. Review the affected selectors and repeat keyboard checks. Lighthouse covered only login.
+
+The normalized email check for D01 passed locally. The dashboard rendered grades and the new announcement for D02. Complete the remaining manual comparisons before acceptance.
+
 ## Regression order
 
 1. Repeat D02 and D03 on the integrated build. Record the revision and observed API and UI results.
