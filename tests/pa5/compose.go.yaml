@@ -37,12 +37,14 @@ services:
     command:
       - |
         go vet ./...
-        go test -mod=readonly -count=1 -race -v -coverprofile=/tmp/core.out -coverpkg=./internal/auth,./internal/academics,./internal/documents,./internal/gateway,./internal/service ./... >/tmp/results 2>&1 || { cat /tmp/results; exit 1; }
+        result=0
+        go test -tags=pa5 -mod=readonly -count=1 -race -v -coverprofile=/tmp/core.out -coverpkg=./internal/auth,./internal/academics,./internal/documents,./internal/gateway,./internal/service ./... >/tmp/results 2>&1 || result=1
         cat /tmp/results
-        if grep -Eq '^[[:space:]]*--- SKIP:' /tmp/results; then exit 1; fi
+        if grep -Eq '^[[:space:]]*--- SKIP:' /tmp/results; then result=1; fi
         go tool cover -func=/tmp/core.out >/tmp/summary
         tail -1 /tmp/summary
         awk '/^total:/ {ok = ($$3 + 0 >= 70)} END {exit !ok}' /tmp/summary
+        exit "$$result"
 networks:
   isolated:
     internal: true

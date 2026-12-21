@@ -615,6 +615,39 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	}
 }
 
+func TestPA5DropReleasesSeatToAnotherStudent(t *testing.T) {
+	ctx, pool := registrationTestDB(t)
+	section, students := seedRegistrationSection(t, ctx, pool, 2)
+	svc := NewService(NewStore(pool))
+	register := func(id int64) error {
+		_, err := svc.Register(ctx, id, section, uuid.NewString())
+		return err
+	}
+	if err := register(students[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := register(students[1]); !errors.Is(err, ErrSectionFull) {
+		t.Fatalf("expected full section, got %v", err)
+	}
+	key := uuid.NewString()
+	for i := 0; i < 2; i++ {
+		if _, err := svc.DropWithKey(ctx, students[0], section, key); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if err := register(students[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var active int
+	var owner int64
+	err := pool.QueryRow(ctx, "SELECT count(*), min(student_id) FROM enrollments WHERE section_id=$1 AND status='enrolled'", section).Scan(&active, &owner)
+	if err != nil || active != 1 || owner != students[1] {
+		t.Fatalf("after drop replay: %d seats, owner %d, err %v", active, owner, err)
+	}
+}
+
 func TestDropKeyAcrossReactivation(t *testing.T) {
 	ctx, pool := registrationTestDB(t)
 	section, students := seedRegistrationSection(t, ctx, pool, 1)
