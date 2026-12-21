@@ -36,6 +36,38 @@ func TestParallelRegistrationDoesNotOverfill(t *testing.T) {
 	}
 }
 
+func TestRegistrationAtFortySeatLimit(t *testing.T) {
+	ctx, pool := registrationTestDB(t)
+	section, students := seedRegistrationSection(t, ctx, pool, 41)
+	if _, err := pool.Exec(ctx, "UPDATE sections SET capacity = 40 WHERE id = $1", section); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(NewStore(pool))
+	register := func(student int64) error {
+		_, err := svc.Register(ctx, student, section, uuid.NewString())
+		return err
+	}
+	for _, student := range students[:39] {
+		if err := register(student); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := register(students[0]); !errors.Is(err, ErrAlreadyEnrolled) {
+		t.Fatalf("duplicate with a fresh key at 39/40: %v", err)
+	}
+	if err := register(students[39]); err != nil {
+		t.Fatalf("last free seat: %v", err)
+	}
+	if err := register(students[40]); !errors.Is(err, ErrSectionFull) {
+		t.Fatalf("new student at 40/40: %v", err)
+	}
+	var active, distinct int
+	err := pool.QueryRow(ctx, "SELECT count(*), count(DISTINCT student_id) FROM enrollments WHERE section_id = $1 AND status = 'enrolled'", section).Scan(&active, &distinct)
+	if err != nil || active != 40 || distinct != 40 {
+		t.Fatalf("active=%d distinct=%d err=%v", active, distinct, err)
+	}
+}
+
 func checkSeatContention(t *testing.T, students, remaining int) {
 	t.Helper()
 	ctx, pool := registrationTestDB(t)
