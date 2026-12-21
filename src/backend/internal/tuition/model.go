@@ -30,6 +30,8 @@ const maxAmountVND = 1_000_000_000
 
 const maxTextLength = 500
 
+const maxChargeDescriptionLength = 200
+
 var (
 	ErrStudentNotFound = errors.New("student not found")
 	ErrTermNotFound    = errors.New("term not found")

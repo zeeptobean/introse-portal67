@@ -103,8 +103,10 @@ func (s *Service) AddCharge(ctx context.Context, staffID int64, in ChargeInput) 
 	if in.Description == "" {
 		return Charge{}, &ValidationError{Message: "description is required"}
 	}
-	if err := validateText("description", in.Description); err != nil {
-		return Charge{}, err
+	if utf8.RuneCountInString(in.Description) > maxChargeDescriptionLength {
+		return Charge{}, &ValidationError{
+			Message: fmt.Sprintf("description must be at most %d characters", maxChargeDescriptionLength),
+		}
 	}
 	if err := validateAmount(in.AmountVND); err != nil {
 		return Charge{}, err
