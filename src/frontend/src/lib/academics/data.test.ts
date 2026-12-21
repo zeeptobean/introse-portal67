@@ -1,10 +1,11 @@
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { api } from "#lib/api/client";
 import { terms, results, timetable, exams, unwrap } from "./data";
-vi.mock("#lib/api/client", () => ({ api: { GET: vi.fn() } }));
+const get = vi.hoisted(() => vi.fn());
+vi.mock("#lib/api/client", () => ({ api: { GET: get } }));
 const term = { id: "42", name: "Fall", code: "F", starts_on: "2026-09-01", ends_on: "2026-12-31" };
 beforeEach(() => {
-  vi.mocked(api.GET).mockReset().mockResolvedValue({ response: new Response(), data: [] });
+  get.mockReset().mockResolvedValue({ response: new Response(), data: [] });
 });
 it("requests the semester list from the academic service", async () => {
   await terms();

@@ -37,8 +37,22 @@ type ComponentScore struct {
 	Score        float64 `json:"score"`
 }
 
+type ReviewStudent struct {
+	EnrollmentID    int64   `json:"enrollment_id,string"`
+	FullName        string  `json:"full_name"`
+	InstitutionalID *string `json:"institutional_id"`
+}
+
+type ReviewBand struct {
+	Minimum float64 `json:"minimum"`
+	Letter  string  `json:"letter"`
+	Points  float64 `json:"points"`
+}
+
 type GradeSheet struct {
-	ReturnReason *string `json:"return_reason,omitempty"`
+	Students     []ReviewStudent `json:"students,omitempty"`
+	Bands        []ReviewBand    `json:"bands,omitempty"`
+	ReturnReason *string         `json:"return_reason,omitempty"`
 	totalOnly    bool
 	SectionID    int64            `json:"section_id,string"`
 	Status       string           `json:"status"`
@@ -103,25 +117,53 @@ func (s *Service) GradeSheet(ctx context.Context, viewerID, sectionID int64, sta
 			return err
 		}
 		sheet.Scores, err = pgx.AppendRows([]ComponentScore{}, rows, pgx.RowToStructByPos[ComponentScore])
+		if err != nil || !staff || sheet.Status != sheetSubmitted {
+			return err
+		}
+		// Keep names and grading bands in the same snapshot as the submitted scores.
+		rows, err = tx.Query(ctx, `
+    SELECT e.id, u.full_name, u.institutional_id FROM enrollments e
+    JOIN users u ON u.id = e.student_id
+    WHERE e.section_id = $1 AND e.status = 'enrolled' ORDER BY e.id`, sectionID)
+		if err != nil {
+			return err
+		}
+		sheet.Students, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ReviewStudent])
+		if err != nil {
+			return err
+		}
+		rows, err = tx.Query(ctx, `
+    SELECT b.lower_bound::float8, b.letter_grade, b.grade_points::float8
+    FROM sections s JOIN terms t ON t.id = s.term_id
+    JOIN grade_bands b ON b.grading_scale_id = t.grading_scale_id
+    WHERE s.id = $1 ORDER BY b.lower_bound DESC`, sectionID)
+		if err != nil {
+			return err
+		}
+		sheet.Bands, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ReviewBand])
 		return err
 	})
 	return sheet, err
 }
 
 type ComponentResult struct {
-	Name   string  `json:"name"`
-	Weight int32   `json:"weight_basis_points"`
-	Score  float64 `json:"score"`
+	Name           string     `json:"name"`
+	Weight         int32      `json:"weight_basis_points"`
+	Score          float64    `json:"score"`
+	AppealClosesAt *time.Time `json:"appeal_closes_at"`
 }
 
 func (s *Service) FinalizedComponents(ctx context.Context, studentID, sectionID int64) ([]ComponentResult, error) {
 	rows, err := s.store.db.Query(ctx, `
-		SELECT c.name, c.weight_basis_points, g.score::float8
+		SELECT c.name, c.weight_basis_points, g.score::float8, w.closes_at
 		FROM grade_sheets sh JOIN grade_components c ON c.section_id = sh.section_id
 		JOIN component_grades g ON g.section_id = c.section_id AND g.component_name = c.name
 		JOIN enrollments e ON e.id = g.enrollment_id AND e.version = g.enrollment_version
-		WHERE sh.section_id = $1 AND sh.status = 'FINALIZED' AND e.student_id = $2 AND e.status = 'enrolled'
-		ORDER BY c.name`, sectionID, studentID)
+		JOIN sections sec ON sec.id = sh.section_id
+        LEFT JOIN appeal_windows w ON w.term_id = sec.term_id AND w.status = 'OPEN'
+            AND w.opens_at <= $3 AND $3 < w.closes_at
+        WHERE sh.section_id = $1 AND sh.status = 'FINALIZED' AND e.student_id = $2 AND e.status = 'enrolled'
+		ORDER BY c.name`, sectionID, studentID, s.now())
 	if err != nil {
 		return nil, err
 	}

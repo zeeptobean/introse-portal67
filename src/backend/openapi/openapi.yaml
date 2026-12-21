@@ -104,7 +104,24 @@ paths:
       x-service: affairs
       summary: List active request templates, fields and attachment rules
       responses:
-        "200": { description: "Ordered templates with code, name, category and required_evidence." }
+        "200":
+          description: Active request templates in display order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [code, name, category, required_evidence]
+                  properties:
+                    code: { $ref: "#/components/schemas/RequestType" }
+                    name: { type: string }
+                    category: { type: string }
+                    required_evidence:
+                      type: object
+                      properties:
+                        attachment: { type: boolean }
+                        fields: { type: array, items: { type: string } }
   /api/academic/dashboard:
     get:
       tags: [academic]
@@ -430,6 +447,39 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/auth/me/profile:
+    get:
+      tags: [identity]
+      x-service: identity
+      operationId: personalProfile
+      summary: Read my private profile fields
+      responses:
+        "200":
+          description: Current profile or an empty profile at version zero.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [identity]
+      x-service: identity
+      operationId: savePersonalProfile
+      summary: Replace my self-declared fields at the version last read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonalProfile" }
+      responses:
+        "200":
+          description: Saved profile with the next version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalProfile" }
+        "400": { description: Invalid profile. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: Reload the profile before saving again. }
 
   /api/auth/staff/students:
     get:
@@ -3169,6 +3219,30 @@ components:
           properties:
             score: { type: number, minimum: 0, maximum: 10, multipleOf: 0.1 }
 
+            appeal_closes_at: { type: [string, "null"], format: date-time, description: "Deadline for the currently open review window, or null if closed." }
+    PersonalProfile:
+      type: object
+      required: [version, fields, hidden, custom, photo]
+      additionalProperties: false
+      properties:
+        version: { type: integer, minimum: 0 }
+        fields:
+          type: object
+          description: Phone, personal_email, current_address, permanent_address, emergency_contact, ethnicity and religion. Keys are lowercase.
+          additionalProperties: { type: string, maxLength: 300 }
+        hidden: { type: array, maxItems: 7, items: { type: string } }
+        custom:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [label, value, kind]
+            properties:
+              label: { type: string, maxLength: 50 }
+              value: { type: string, maxLength: 300 }
+              kind: { type: string, enum: [text, link] }
+        photo: { type: string, description: "Empty or a JPEG/PNG data URL up to 512 KiB decoded and 2048 pixels per side." }
+
     GradeSheet:
       allOf:
         - $ref: "#/components/schemas/GradeSheetState"
@@ -3176,6 +3250,26 @@ components:
           required: [section_id, components, scores]
           properties:
             section_id: { $ref: "#/components/schemas/Id" }
+            students:
+              type: array
+              description: Current roster for Academic Affairs review of a submitted sheet.
+              items:
+                type: object
+                required: [enrollment_id, full_name, institutional_id]
+                properties:
+                  enrollment_id: { $ref: "#/components/schemas/Id" }
+                  full_name: { type: string }
+                  institutional_id: { type: [string, "null"] }
+            bands:
+              type: array
+              description: Semester conversions in descending order of minimum score.
+              items:
+                type: object
+                required: [minimum, letter, points]
+                properties:
+                  minimum: { type: number }
+                  letter: { type: string }
+                  points: { type: number }
             return_reason: { type: string, description: Latest staff feedback while the returned sheet is in draft. }
             components: { type: array, items: { $ref: "#/components/schemas/GradeComponent" } }
             scores: { type: array, items: { $ref: "#/components/schemas/ComponentScore" } }

@@ -2,6 +2,34 @@
   import { goto } from "$app/navigation";
   import { api, saveSession } from "#lib/api/client";
 
+  import { page } from "$app/state";
+  import { onMount, tick } from "svelte";
+  import Panel from "#lib/Panel.svelte";
+
+  // These identifiers match db/seeds/00001_demo_users.sql. Authentication still uses the login form.
+  const accounts = [
+    ["24120001", "Nguyen Van An", "Student, Standard"],
+    ["24120002", "Tran Thi Binh", "Student, Standard"],
+    ["GV0001", "Le Hoang Cuong", "Lecturer"],
+    ["GV0002", "Pham Minh Dung", "Lecturer"],
+    ["NV0002", "Hoang Van Giang", "Academic Affairs"],
+    ["NV0001", "Vo Thi Em", "Student Affairs"],
+    ["QT0001", "Do Thi Hoa", "System administrator"],
+  ] as const;
+  let demo = $state(false);
+  let passwordInput: HTMLInputElement;
+  onMount(() => {
+    demo = page.url.searchParams.get("demo") === "1";
+  });
+  async function selectAccount(id: string) {
+    identifier = id;
+    password = "";
+    errorString = null;
+    demo = false;
+    await tick();
+    passwordInput.focus();
+  }
+
   let identifier = $state("");
   let password = $state("");
   let errorString: string | null = $state(null);
@@ -17,7 +45,12 @@
     }
     if (data) {
       saveSession(data);
-      await goto(data.user.role === "STUDENT" ? "/dashboard" : "/profile", { refreshAll: true });
+      let destination = "/profile";
+      if (data.user.role === "LECTURER") destination = "/lecturer";
+      if (data.user.role === "STUDENT") destination = "/dashboard";
+      if (data.user.role === "ACADEMIC_STAFF" || data.user.role === "AFFAIRS_STAFF")
+        destination = "/work";
+      await goto(destination, { refreshAll: true });
     }
   }
 </script>
@@ -83,6 +116,7 @@
             MSSV / MSCB
           </label>
           <input
+            id="identifier"
             type="text"
             bind:value={identifier}
             autocomplete="username"
@@ -99,6 +133,8 @@
             Password
           </label>
           <input
+            id="password"
+            bind:this={passwordInput}
             type="password"
             bind:value={password}
             autocomplete="current-password"
@@ -116,11 +152,35 @@
 
         <button
           type="button"
+          onclick={() => (demo = true)}
           class="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 focus:ring-2 focus:ring-brand-900/20 focus:outline-none"
         >
-          Continue with university SSO
+          Choose a demo account
         </button>
       </form>
     </div>
   </main>
 </div>
+
+{#if demo}
+  <Panel
+    title="Choose a demo account"
+    description="Pick a seeded account, then enter its password to sign in."
+    onclose={() => (demo = false)}
+  >
+    <div class="divide-y divide-slate-200">
+      {#each accounts as [id, name, role] (id)}
+        <button
+          class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left hover:bg-slate-50 focus-visible:bg-blue-50"
+          onclick={() => selectAccount(id)}
+        >
+          <span>
+            <strong class="block">{role}</strong>
+            <span class="text-slate-600">{name}</span>
+          </span>
+          <span class="font-mono text-xs">{id}</span>
+        </button>
+      {/each}
+    </div>
+  </Panel>
+{/if}

@@ -75,6 +75,13 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 	}
 	call(teacher, http.MethodPut, path, scores("8.2"), 200)
 	call(teacher, http.MethodPost, path+"/submit", `{"version":2}`, 200)
+	review := call(staff, "GET", path+"/sheet", "", 200)
+	if !strings.Contains(review, `"students":[`) || !strings.Contains(review, `"bands":[`) || !strings.Contains(review, `"institutional_id"`) {
+		t.Fatal("missing review roster or grading scale")
+	}
+	if strings.Contains(call(teacher, "GET", path+"/sheet", "", 200), `"students"`) {
+		t.Fatal("review roster in lecturer response")
+	}
 	const queue = "/api/grades/sheets/submitted"
 	call(teacher, "GET", queue, "", 403)
 	if !strings.Contains(call(staff, "GET", queue, "", 200), `"student_count":1`) {

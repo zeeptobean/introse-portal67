@@ -47,6 +47,14 @@ func TestAdminOperations(t *testing.T) {
 	}
 	admin := login("QT0001", "portal67").AccessToken
 	student := login("24120001", "portal67")
+	const personalPath = "/api/auth/me/profile"
+	const update = `{"version":0,"fields":{"phone":"0900000000"},"custom":[],"hidden":[],"photo":""}`
+	call(student.AccessToken, "PUT", personalPath, update, 200)
+	call(student.AccessToken, "PUT", personalPath, update, 409)
+	call(student.AccessToken, "PUT", personalPath, `{"version":1,"fields":{"full_name":"Invalid"},"custom":[],"hidden":[],"photo":""}`, 400)
+	if !strings.Contains(call(student.AccessToken, "GET", personalPath, "", 200), "0900000000") || strings.Contains(call(admin, "GET", personalPath, "", 200), "0900000000") {
+		t.Fatal("profile was not scoped to the signed-in user")
+	}
 	const accounts = "/api/admin/accounts"
 	const mine = "/api/grades/mine"
 	call(student.AccessToken, "GET", accounts, "", 403)

@@ -21,6 +21,162 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/affairs/request-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List active request templates, fields and attachment rules */
+    get: operations["listRequestTypes"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/academic/dashboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Student overview for today in campus time */
+    get: operations["studentDashboard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Find accounts (SYSTEM_ADMIN) */
+    get: operations["listAccounts"];
+    put?: never;
+    /** Create an active account (SYSTEM_ADMIN) */
+    post: operations["createAccount"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/accounts/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace profile and revoke all sessions (SYSTEM_ADMIN) */
+    put: operations["replaceAccount"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/accounts/{id}/password": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Reset password and revoke all sessions (SYSTEM_ADMIN) */
+    put: operations["resetPassword"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/accounts/{id}/sessions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke all sessions (SYSTEM_ADMIN) */
+    delete: operations["revokeSessions"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/audit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Review security events (SYSTEM_ADMIN) */
+    get: operations["reviewAudit"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/policies": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List active role restrictions (SYSTEM_ADMIN) */
+    get: operations["listRestrictions"];
+    /** Restrict or restore a baseline permission (SYSTEM_ADMIN) */
+    put: operations["setRestriction"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/security": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read security settings (SYSTEM_ADMIN) */
+    get: operations["getSecurity"];
+    /** Replace security settings (SYSTEM_ADMIN) */
+    put: operations["setSecurity"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/health": {
     parameters: {
       query?: never;
@@ -68,12 +224,12 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Log in with student or staff ID and password
-     * @description Users sign in with their institutional identifier: the student ID
-     *     (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
-     *     outer whitespace and converting it to upper case.
+     * Log in with ID or registered email and password
+     * @description Users sign in with a student ID (MSSV), staff ID (MSCB) or registered
+     *     email. Matching ignores case and outer whitespace. Both aliases
+     *     share a single failure counter.
      *     On success, returns a new access and refresh token and the user.
-     *     Limits: 30 attempts per client IP and 5 failed attempts per identifier
+     *     Default limits: 30 attempts per client IP and 5 failed attempts per identifier
      *     in a 15-minute window. A successful login clears the identifier counter.
      */
     post: operations["login"];
@@ -138,6 +294,24 @@ export interface paths {
     /** Current user */
     get: operations["getMe"];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/me/profile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read my private profile fields */
+    get: operations["personalProfile"];
+    /** Replace my self-declared fields at the version last read */
+    put: operations["savePersonalProfile"];
     post?: never;
     delete?: never;
     options?: never;
@@ -1354,6 +1528,77 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AccountSummary: {
+      id: components["schemas"]["Id"];
+      public_id?: components["schemas"]["PublicId"];
+      institutional_id: string;
+      full_name: string;
+      /** Format: email */
+      email: string;
+      role: components["schemas"]["Role"];
+      is_active: boolean;
+      program_track?: string | null;
+      cohort?: number | null;
+      version: number;
+    };
+    AuditEvent: {
+      id: components["schemas"]["Id"];
+      /** Format: date-time */
+      occurred_at: string;
+      actor_id?: string | null;
+      client_ip: string;
+      action: string;
+      target: string;
+      status: number;
+      /** @description Server-selected metadata for this action. */
+      details?: unknown;
+    };
+    /** @description Students require both program_track and cohort. Omit both for other roles. */
+    AdminProfile: {
+      full_name: string;
+      /** Format: email */
+      email: string;
+      role: components["schemas"]["Role"];
+      /** @enum {unknown} */
+      program_track?: "STANDARD" | "PROJECT_BASED";
+      cohort?: number;
+    };
+    NewAccount: components["schemas"]["AdminProfile"] & {
+      institutional_id: string;
+      /** Format: date */
+      date_of_birth: string;
+      /** Format: password */
+      password: string;
+    };
+    ReplaceAccount: components["schemas"]["AdminProfile"] & {
+      is_active: boolean;
+      version: number;
+    };
+    ResetPassword: {
+      /** Format: password */
+      password: string;
+      version: number;
+    };
+    ActiveRestriction: {
+      /** @enum {unknown} */
+      role: "STUDENT" | "LECTURER" | "ACADEMIC_STAFF" | "AFFAIRS_STAFF";
+      /** @enum {unknown} */
+      service: "identity" | "academic" | "registration" | "grades" | "affairs" | "notification";
+      /**
+       * @description Identity supports staff directory reads only.
+       * @enum {unknown}
+       */
+      operation: "read" | "write";
+    };
+    RoleRestriction: components["schemas"]["ActiveRestriction"] & {
+      restricted: boolean;
+    };
+    SecuritySettings: {
+      min_password_length: number;
+      require_digit: boolean;
+      identifier_limit: number;
+      ip_limit: number;
+    };
     CourseSetup: {
       code: string;
       name: string;
@@ -1434,10 +1679,12 @@ export interface components {
      */
     PublicId: string;
     /** @description The public UUID or the compatible decimal ID of the resource. */
-    ResourceId: components["schemas"]["PublicId"];
+    ResourceId: components["schemas"]["PublicId"] | components["schemas"]["Id"];
     Error: {
       /** @description Human-readable message. Safe to show to the user. */
       error: string;
+      /** @description Additional explanation for authorization failures. */
+      message?: string;
       /** @description Optional machine-readable code, including INVALID_SCORE_PRECISION for excessive score precision. */
       code?: string;
     };
@@ -1483,7 +1730,7 @@ export interface components {
     };
     LoginRequest: {
       /**
-       * @description Student ID (MSSV) or staff ID (MSCB).
+       * @description Student ID (MSSV), staff ID (MSCB) or registered email.
        * @example 24120001
        * @example GV0001
        */
@@ -1761,6 +2008,11 @@ export interface components {
       conflicts_with: components["schemas"]["Id"][];
     };
     CourseResult: {
+      section_id?: components["schemas"]["Id"];
+      /** @enum {unknown} */
+      publication_status?: "UNPUBLISHED" | "LEGACY" | "FINALIZED";
+      /** Format: date-time */
+      finalized_at?: string | null;
       /** @description A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. */
       conversion_missing?: boolean;
       enrollment_id: components["schemas"]["Id"];
@@ -1828,9 +2080,42 @@ export interface components {
     };
     ComponentResult: components["schemas"]["GradeComponent"] & {
       score: number;
+      /**
+       * Format: date-time
+       * @description Deadline for the currently open review window, or null if closed.
+       */
+      appeal_closes_at?: string | null;
+    };
+    PersonalProfile: {
+      version: number;
+      /** @description Phone, personal_email, current_address, permanent_address, emergency_contact, ethnicity and religion. Keys are lowercase. */
+      fields: {
+        [key: string]: string;
+      };
+      hidden: string[];
+      custom: {
+        label: string;
+        value: string;
+        /** @enum {string} */
+        kind: "text" | "link";
+      }[];
+      /** @description Empty or a JPEG/PNG data URL up to 512 KiB decoded and 2048 pixels per side. */
+      photo: string;
     };
     GradeSheet: components["schemas"]["GradeSheetState"] & {
       section_id: components["schemas"]["Id"];
+      /** @description Current roster for Academic Affairs review of a submitted sheet. */
+      students?: {
+        enrollment_id: components["schemas"]["Id"];
+        full_name: string;
+        institutional_id: string | null;
+      }[];
+      /** @description Semester conversions in descending order of minimum score. */
+      bands?: {
+        minimum: number;
+        letter: string;
+        points: number;
+      }[];
       /** @description Latest staff feedback while the returned sheet is in draft. */
       return_reason?: string;
       components: components["schemas"]["GradeComponent"][];
@@ -2093,6 +2378,8 @@ export interface components {
     StudentRequest: {
       id: components["schemas"]["Id"];
       student: components["schemas"]["StudentRef"];
+      /** Format: date */
+      pickup_date?: string | null;
       request_type_code: components["schemas"]["RequestType"];
       /** @description The latest revision's purpose. */
       purpose: string;
@@ -2132,6 +2419,11 @@ export interface components {
       attachments?: components["schemas"]["RequestAttachmentInput"][];
     };
     RequestReview: {
+      /**
+       * Format: date
+       * @description Optional on approval only.
+       */
+      pickup_date?: string;
       status: components["schemas"]["RequestStatus"];
       /** @description The version the staff member reviewed. */
       version: number;
@@ -2270,7 +2562,7 @@ export interface components {
     };
   };
   parameters: {
-    RequestIdPath: components["schemas"]["ResourceId"];
+    RequestIdPath: components["schemas"]["ResourceId"] | components["schemas"]["TrackingCode"];
     PublicIdPath: components["schemas"]["PublicId"];
     ResourceIdPath: components["schemas"]["ResourceId"];
     /** @description Positive integer record ID. */
@@ -2315,6 +2607,343 @@ export interface operations {
         };
       };
       /** @description Academic Affairs only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listRequestTypes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Active request templates in display order. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            code: components["schemas"]["RequestType"];
+            name: string;
+            category: string;
+            required_evidence: {
+              attachment?: boolean;
+              fields?: string[];
+            };
+          }[];
+        };
+      };
+    };
+  };
+  studentDashboard: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description date, today, grades (cumulative_gpa and earned_credits), pending requests, announcements and windows. Unavailable blocks are null and listed in unavailable. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listAccounts: {
+    parameters: {
+      query?: {
+        q?: string;
+        before?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Up to 100 records in descending ID order */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccountSummary"][];
+        };
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  createAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewAccount"];
+      };
+    };
+    responses: {
+      /** @description Action and target recorded in the audit log */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  replaceAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReplaceAccount"];
+      };
+    };
+    responses: {
+      /** @description Action and target recorded in the audit log */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  resetPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ResetPassword"];
+      };
+    };
+    responses: {
+      /** @description Action and target recorded in the audit log */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  revokeSessions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Action and target recorded in the audit log */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  reviewAudit: {
+    parameters: {
+      query?: {
+        actor_id?: number;
+        action?: string;
+        before?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Up to 100 records in descending ID order */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AuditEvent"][];
+        };
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listRestrictions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description List active role restrictions */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ActiveRestriction"][];
+        };
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  setRestriction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RoleRestriction"];
+      };
+    };
+    responses: {
+      /** @description Action and target recorded in the audit log */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getSecurity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current password and login rules */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SecuritySettings"];
+        };
+      };
+      /** @description Administrator permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  setSecurity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SecuritySettings"];
+      };
+    };
+    responses: {
+      /** @description Action and target recorded in the audit log */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Administrator permission required */
       403: {
         headers: {
           [name: string]: unknown;
@@ -2526,6 +3155,66 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       500: components["responses"]["InternalError"];
       502: components["responses"]["BadGateway"];
+    };
+  };
+  personalProfile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current profile or an empty profile at version zero. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonalProfile"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+    };
+  };
+  savePersonalProfile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PersonalProfile"];
+      };
+    };
+    responses: {
+      /** @description Saved profile with the next version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonalProfile"];
+        };
+      };
+      /** @description Invalid profile. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components["responses"]["Unauthorized"];
+      /** @description Reload the profile before saving again. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   listStudents: {

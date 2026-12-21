@@ -4,9 +4,9 @@
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import MegaphoneIcon from "phosphor-svelte/lib/MegaphoneIcon";
   import { api } from "#lib/api/client";
-  import { results, unwrap } from "#lib/academics/data";
+  import { unwrap } from "#lib/academics/data";
   import { REQUEST_TYPE_LABELS } from "#lib/requests";
-  import { gpaText } from "../grades/grades";
+  import Overview from "./Overview.svelte";
   import { campusShort, courseColor } from "../register/registration";
   import StatusBadge from "../requests/StatusBadge.svelte";
   import { dailyClasses, longDate, pendingRequests } from "./today";
@@ -56,6 +56,7 @@
     <ArrowClockwiseIcon size={16} />Refresh
   </button>
 </header>
+<Overview {now} {revision} />
 <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
   <div class="grid min-w-0 gap-5">
     <section class={panel}>
@@ -124,38 +125,6 @@
     </section>
   </div>
   <div class="grid min-w-0 gap-5">
-    <section class={panel}>
-      <div class={heading}>
-        <h2 class="font-bold">Academic progress</h2>
-        <a class={link} href="/grades">Grades</a>
-      </div>
-      <Panel load={results} {revision} label="academic progress">
-        {#snippet children(report)}
-          <dl class="flex flex-wrap gap-6 bg-brand-900 p-5 text-white">
-            <div class="grow">
-              <dt class="text-sm text-slate-200">Cumulative GPA</dt>
-              <dd class="mt-1 text-2xl font-semibold">
-                {gpaText(
-                  report.cumulative_gpa,
-                  report.conversion_missing,
-                )}{#if report.cumulative_gpa != null && !report.conversion_missing}<span
-                    class="text-sm text-slate-300"
-                  >
-                    / 4.00
-                  </span>{/if}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-sm text-slate-200">Earned credits</dt>
-              <dd class="mt-1 text-2xl font-semibold">{report.earned_credits}</dd>
-            </div>
-          </dl>
-          {#if report.conversion_missing}<p class="p-4 text-sm text-amber-800">
-              A grade conversion is missing. GPA is unavailable.
-            </p>{/if}
-        {/snippet}
-      </Panel>
-    </section>
     <section class={panel}>
       <div class={heading}>
         <h2 class="font-bold">Pending requests</h2>

@@ -94,6 +94,7 @@
   let { children, data }: LayoutProps = $props();
   let user = $derived(data.user);
   let signingOut = $state(false);
+  let logoutFailed = $state(false);
 
   const roleMap = {
     STUDENT: "Student",
@@ -116,6 +117,7 @@
     { label: "Tuition", icon: CreditCardIcon, href: "/tuition" },
   ]);
 
+  const workQueue = { label: "Work queue", icon: ListBulletsIcon, href: "/work" };
   const affairsNavItems = $derived([
     { label: "Student requests", icon: ClipboardTextIcon, href: "/requests/manage" },
     { label: "Announcements", icon: MegaphoneIcon, href: "/announcements" },
@@ -138,9 +140,9 @@
     if (role === "STUDENT") {
       tempNavItems = [...tempNavItems, ...studentNavItems];
     } else if (role === "AFFAIRS_STAFF") {
-      tempNavItems = [...tempNavItems, ...affairsNavItems];
+      tempNavItems = [workQueue, ...affairsNavItems, ...tempNavItems];
     } else if (role === "ACADEMIC_STAFF") {
-      tempNavItems = [...tempNavItems, ...academicNavItems];
+      tempNavItems = [workQueue, ...academicNavItems, ...tempNavItems];
     } else if (role === "LECTURER") {
       tempNavItems = [...tempNavItems, ...lecturerNavItems];
     }
@@ -149,17 +151,28 @@
 
   async function logout(e: SubmitEvent) {
     e.preventDefault();
-    const { response, data, error } = await api.POST("/api/auth/logout", {
-      headers: { Authorization: `Bearer ${localStorage.getItem("access_token")}` },
-      body: { refresh_token: localStorage.getItem("refresh_token") ?? "" },
-    });
-    if (response.ok) {
-      notifications = [];
-      clearSession();
-      signingOut = true;
-      await goto("/login", { refreshAll: true });
-    } else {
-      console.error("Logout failed:", error);
+    if (signingOut) return;
+    const switchAccount = e.submitter?.getAttribute("value") === "switch";
+    signingOut = true;
+    logoutFailed = false;
+    try {
+      const { response } = await api.POST("/api/auth/logout", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("access_token")}` },
+        body: { refresh_token: localStorage.getItem("refresh_token") ?? "" },
+      });
+      if (response.ok) {
+        notifications = [];
+        clearSession();
+        await goto(switchAccount ? "/login?demo=1" : "/login", {
+          refreshAll: true,
+        });
+      } else {
+        logoutFailed = true;
+      }
+    } catch {
+      logoutFailed = true;
+    } finally {
+      signingOut = false;
     }
   }
 </script>
@@ -180,7 +193,7 @@
       ? 'lg:w-[232px]'
       : 'lg:w-[195px]'} lg:flex-col lg:border-r lg:border-b-0"
   >
-    <a href="/" class="block border-b border-slate-200 px-4 py-3 lg:py-4">
+    <a href={staff ? "/work" : "/"} class="block border-b border-slate-200 px-4 py-3 lg:py-4">
       <span class="block text-xl font-bold tracking-tight text-brand-950">Portal67</span>
       <span class="mt-0.5 block text-xs text-slate-500">
         {roleMap[user?.role ?? "undefined"]} portal
@@ -321,6 +334,17 @@
               My profile
             </a>
             <form onsubmit={logout}>
+              {#if logoutFailed}<p class="px-3 py-2 text-xs text-red-800" role="alert">
+                  Could not sign out. Please try again.
+                </p>{/if}
+              <button
+                type="submit"
+                value="switch"
+                disabled={signingOut}
+                class="w-full rounded px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
+              >
+                Switch demo account
+              </button>
               <button
                 type="submit"
                 disabled={signingOut}

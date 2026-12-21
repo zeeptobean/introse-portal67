@@ -87,6 +87,8 @@ func (r serviceRoutes) mountIdentity(h *auth.Handler) {
 	r.mux.HandleFunc("POST /api/auth/refresh", h.Refresh)
 	r.protected("POST /api/auth/logout", h.Logout)
 	r.protected("GET /api/auth/me", h.Me)
+	r.protected("GET /api/auth/me/profile", h.Profile)
+	r.protected("PUT /api/auth/me/profile", h.Profile)
 	r.protected("GET /api/auth/staff/students", h.ListStudents, auth.RoleAcademicStaff, auth.RoleAffairsStaff)
 }
 

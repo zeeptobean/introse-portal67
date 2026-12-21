@@ -51,6 +51,35 @@ func TestAuthServiceAndHandlerLifecycle(t *testing.T) {
 		RETURNING id`, legacyHash).Scan(&legacyID); err != nil {
 		t.Fatal(err)
 	}
+	profileStore := NewStore(pool)
+	p, err := profileStore.profile(ctx, activeID)
+	if err != nil || p.Version != 0 || !p.valid() {
+		t.Fatalf("initial profile: %v", err)
+	}
+	p.Fields["phone"] = "0900000000"
+	saved, err := profileStore.saveProfile(ctx, activeID, p)
+	if err != nil || saved.Version != 1 {
+		t.Fatalf("save profile: %v", err)
+	}
+	if _, err := profileStore.saveProfile(ctx, activeID, p); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("stale profile edit: %v", err)
+	}
+	saved.Fields["phone"] = "0900000001"
+	if _, err := profileStore.saveProfile(ctx, activeID, saved); err != nil {
+		t.Fatal(err)
+	}
+	own, err := profileStore.profile(ctx, activeID)
+	if err != nil || own.Version != 2 || own.Fields["phone"] != "0900000001" {
+		t.Fatalf("profile read: %v", err)
+	}
+	otherProfile, err := profileStore.profile(ctx, legacyID)
+	if err != nil || len(otherProfile.Fields) != 0 {
+		t.Fatal("private fields leaked across accounts")
+	}
+	p.Fields["role"] = "SYSTEM_ADMIN"
+	if p.valid() {
+		t.Fatal("accepted a managed field")
+	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, is_active)
 		VALUES ('auth-inactive@example.test', $1, '24127003', 'Inactive Student', '2006-01-03', 'STUDENT', false)`, currentHash); err != nil {

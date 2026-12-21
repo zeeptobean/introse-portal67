@@ -31,7 +31,7 @@
     return (ALLOWED_MIME as string[]).includes(mime);
   }
 
-  let selectedKey = $state(fields[0]?.key ?? "");
+  let selectedKey = $derived(fields[0]?.key ?? "");
   let correctValue = $state("");
   let reason = $state("");
   let attachments = $state<{ name: string; mime: AllowedMime; size: number; base64: string }[]>([]);
@@ -154,9 +154,10 @@
 <div
   class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
   role="dialog"
+  tabindex="-1"
   aria-modal="true"
   aria-labelledby="correction-title"
-  onclick={(e) => {
+  onpointerdown={(e) => {
     if (e.target === e.currentTarget && !submitting) onclose();
   }}
 >

@@ -38,3 +38,35 @@ export function parseScore(input: string): number | null {
     return null;
   return Math.round(value * 10) / 10;
 }
+
+export type DraftScores = Record<string, Record<string, string | number | undefined>>;
+
+export function submissionProblem(
+  sheet: Pick<GradeSheet, "components" | "scores">,
+  roster: Pick<RosterEntry, "enrollment_id" | "full_name">[],
+  draft: DraftScores,
+): string {
+  if (!roster.length) return "There are no students on this roster.";
+  if (sheet.components.reduce((sum, c) => sum + c.weight_basis_points, 0) !== 10000)
+    return "Component weights must total 100% before submission.";
+  const saved = new Map(
+    sheet.scores.map((cell) => [cell.enrollment_id + ":" + cell.component, cell.score]),
+  );
+  for (const { enrollment_id, full_name } of roster) {
+    for (const { name } of sheet.components) {
+      const raw = draft[enrollment_id]?.[name];
+      const score = parseScore(String(raw ?? ""));
+      if (score === null || score !== Number(raw))
+        return (
+          "Enter a score between 0 and 10 with at most one decimal place for " +
+          full_name +
+          " (" +
+          name +
+          ")."
+        );
+      if (saved.get(enrollment_id + ":" + name) !== score)
+        return "Save your score changes before submitting this sheet.";
+    }
+  }
+  return "";
+}
