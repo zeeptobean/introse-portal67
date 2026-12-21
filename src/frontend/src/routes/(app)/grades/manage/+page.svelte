@@ -5,7 +5,8 @@
   import { formatDateTime, apiErrorMessage } from "#lib/util";
   import {
     SHEET_STATUS_LABELS,
-    weightedTotal,
+    enrollmentRows,
+    isCompleteSummary,
     type GradeSheet,
     type SubmittedSheetSummary,
   } from "./grades-manager";
@@ -32,6 +33,9 @@
     if (error || !data) {
       loadError = apiErrorMessage(error, "Could not load submitted grade sheets.");
       sheets = [];
+    } else if (!data.every(isCompleteSummary)) {
+      loadError = "The server returned an incomplete grade sheet summary.";
+      sheets = [];
     } else {
       sheets = data;
     }
@@ -54,16 +58,8 @@
     }),
   );
 
-  const componentRows = $derived.by(() => {
-    if (!detail) return [];
-    return detail.components.map((c) => {
-      const scores = detail.scores.filter((s) => s.component === c.name).map((s) => s.score);
-      const average = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
-      return { ...c, scored: scores.length, average };
-    });
-  });
-
-  const weightedPreview = $derived(detail ? weightedTotal(detail.components, detail.scores) : null);
+  const rows = $derived(detail ? enrollmentRows(detail) : []);
+  let detailRequest = 0;
 
   async function openDetail(sheet: SubmittedSheetSummary) {
     selected = sheet;
@@ -73,12 +69,11 @@
     actionError = "";
     detailError = "";
     detailLoading = true;
-    // NOTE: the spec keys return/finalize by sheet_id but the queue only exposes
-    // section_id, and GradeSheet has no separate id — the prototype backend
-    // resolves a sheet by its section (see the "Section or grade sheet not found" 404).
-    const { data, error } = await api.GET("/api/grades/sheets/{sheet_id}", {
-      params: { path: { sheet_id: sheet.section_id } },
+    const request = ++detailRequest;
+    const { data, error } = await api.GET("/api/grades/sections/{id}/sheet", {
+      params: { path: { id: sheet.section_id } },
     });
+    if (request !== detailRequest) return;
     detailLoading = false;
     if (error || !data) {
       detailError = apiErrorMessage(error, "Could not load the grade sheet.");
@@ -89,6 +84,7 @@
 
   function closeDetail() {
     if (actionPending) return;
+    detailRequest++;
     selected = null;
     detail = null;
     actionError = "";
@@ -96,7 +92,7 @@
 
   async function applyDecision(e: SubmitEvent) {
     e.preventDefault();
-    if (!selected || !decision) return;
+    if (!selected || !decision || detail?.status !== "SUBMITTED" || actionPending) return;
 
     const trimmed = reason.trim();
     if (decision === "RETURN" && !trimmed) {
@@ -109,13 +105,13 @@
 
     const { error, response } =
       decision === "FINALIZE"
-        ? await api.POST("/api/grades/sheets/{section_id}/finalize", {
-            params: { path: { section_id: selected.section_id } },
-            body: { version: detail?.version ?? selected.version },
+        ? await api.POST("/api/grades/sections/{id}/finalize", {
+            params: { path: { id: selected.section_id } },
+            body: { version: detail.version },
           })
-        : await api.POST("/api/grades/sheets/{sheet_id}/return", {
-            params: { path: { sheet_id: selected.section_id } },
-            body: { version: detail?.version ?? selected.version, reason: trimmed },
+        : await api.POST("/api/grades/sections/{id}/return", {
+            params: { path: { id: selected.section_id } },
+            body: { version: detail.version, reason: trimmed },
           });
 
     actionPending = false;
@@ -225,6 +221,7 @@
   <div
     class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-16"
     role="dialog"
+    tabindex="-1"
     aria-modal="true"
     aria-label="Review grade sheet"
     onclick={(e) => {
@@ -282,77 +279,87 @@
 
           {#if detail}
             <div>
-              <h3 class="mb-1 font-medium text-slate-700">Components</h3>
-              <table class="w-full text-left text-xs">
-                <thead class="text-slate-500">
-                  <tr>
-                    <th class="py-1">Component</th>
-                    <th>Weight (bp)</th>
-                    <th>Scored</th>
-                    <th>Average</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  {#each componentRows as row (row.name)}
+              <h3 class="mb-1 font-medium text-slate-700">Scores by enrollment</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
                     <tr>
-                      <td class="py-1.5">{row.name}</td>
-                      <td>{row.weight_basis_points}</td>
-                      <td>{row.scored}</td>
-                      <td>{row.average?.toFixed(2) ?? "—"}</td>
+                      <th>Enrollment</th>
+                      {#each detail.components as component (component.name)}
+                        <th class="p-2">
+                          {component.name} ({component.weight_basis_points / 100}%)
+                        </th>
+                      {/each}
+                      <th>Total / 10</th>
                     </tr>
-                  {/each}
-                </tbody>
-              </table>
-              <p class="mt-2 text-slate-600">
-                Weighted total preview:
-                <strong>{weightedPreview?.toFixed(2) ?? "incomplete"}</strong>
-              </p>
+                  </thead>
+                  <tbody>
+                    {#each rows as row (row.id)}
+                      <tr class="border-t border-slate-100">
+                        <th>{row.id}</th>
+                        {#each row.scores as score}<td class="p-2">{score ?? "—"}</td>{/each}
+                        <td>{row.total?.toFixed(2) ?? "Incomplete"}</td>
+                      </tr>
+                    {:else}
+                      <tr>
+                        <td colspan={detail.components.length + 2}>
+                          No component scores available.
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
             </div>
           {/if}
 
-          <form onsubmit={applyDecision} class="space-y-3 border-t border-slate-200 pt-4">
-            <label class="block">
-              <span class="mb-1 block font-medium text-slate-700">Decision</span>
-              <select
-                bind:value={decision}
-                required
-                class="w-full rounded-md border border-slate-300 px-3 py-2"
-              >
-                <option value="" disabled>Choose a decision…</option>
-                <option value="FINALIZE">Finalize (publish)</option>
-                <option value="RETURN">Return for correction</option>
-              </select>
-            </label>
-
-            {#if decision === "RETURN"}
+          {#if detail?.status !== "SUBMITTED"}
+            <p>This sheet is no longer awaiting review.</p>
+          {:else}
+            <form onsubmit={applyDecision} class="space-y-3 border-t border-slate-200 pt-4">
               <label class="block">
-                <span class="mb-1 block font-medium text-slate-700">Reason</span>
-                <textarea
-                  bind:value={reason}
+                <span class="mb-1 block font-medium text-slate-700">Decision</span>
+                <select
+                  bind:value={decision}
                   required
-                  maxlength="1000"
-                  rows="3"
-                  placeholder="Explain what the lecturer must fix…"
-                  class="w-full rounded-md border border-slate-300 px-3 py-2"></textarea>
+                  class="w-full rounded-md border border-slate-300 px-3 py-2"
+                >
+                  <option value="" disabled>Choose a decision…</option>
+                  <option value="FINALIZE">Finalize (publish)</option>
+                  <option value="RETURN">Return for correction</option>
+                </select>
               </label>
-            {/if}
 
-            {#if actionError}
-              <p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
-                {actionError}
-              </p>
-            {/if}
+              {#if decision === "RETURN"}
+                <label class="block">
+                  <span class="mb-1 block font-medium text-slate-700">Reason</span>
+                  <textarea
+                    bind:value={reason}
+                    required
+                    maxlength="1000"
+                    rows="3"
+                    placeholder="Explain what the lecturer must fix…"
+                    class="w-full rounded-md border border-slate-300 px-3 py-2"></textarea>
+                </label>
+              {/if}
 
-            <div class="flex justify-end">
-              <button
-                type="submit"
-                disabled={actionPending || !decision}
-                class="rounded-md bg-brand-950 px-4 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
-              >
-                {actionPending ? "Saving…" : "Apply decision"}
-              </button>
-            </div>
-          </form>
+              {#if actionError}
+                <p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                  {actionError}
+                </p>
+              {/if}
+
+              <div class="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={actionPending || !decision}
+                  class="rounded-md bg-brand-950 px-4 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+                >
+                  {actionPending ? "Saving…" : "Apply decision"}
+                </button>
+              </div>
+            </form>
+          {/if}
         {/if}
       </div>
     </div>

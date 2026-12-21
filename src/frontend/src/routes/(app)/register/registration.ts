@@ -73,7 +73,6 @@ export interface CourseGroup {
   credits: number;
   kind: CourseKind;
   sections: Section[];
-  theory: Section[];
   practice: Section[];
   seatsAvailable: number;
   capacity: number;
@@ -93,11 +92,10 @@ export function groupByCourse(sections: Section[]): CourseGroup[] {
     credits: group[0].course.credits,
     kind: group[0].course.kind,
     sections: group,
-    theory: group.filter((s) => !isPracticeSection(s)),
     practice: group.filter(isPracticeSection),
     seatsAvailable: group.reduce((sum, s) => sum + s.seats_available, 0),
     capacity: group.reduce((sum, s) => sum + s.capacity, 0),
-    registered: group.every((s) => s.enrollment_id != null),
+    registered: group.some((s) => s.enrollment_id != null),
   }));
 }
 

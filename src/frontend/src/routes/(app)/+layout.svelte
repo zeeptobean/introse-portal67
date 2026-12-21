@@ -11,7 +11,7 @@
   import UserCircleIcon from "phosphor-svelte/lib/UserCircleIcon";
   import type { LayoutProps } from "./$types";
   import { goto } from "$app/navigation";
-  import { api, withAuth } from "#lib/api/client";
+  import { api, withAuth, clearSession } from "#lib/api/client";
   import { page } from "$app/state";
   import type { paths } from "#lib/api";
 
@@ -137,13 +137,6 @@
       tempNavItems = [...tempNavItems, ...academicNavItems];
     } else if (role === "LECTURER") {
       tempNavItems = [...tempNavItems, ...lecturerNavItems];
-    } else if (role === "SYSTEM_ADMIN") {
-      tempNavItems = [
-        ...tempNavItems,
-        ...affairsNavItems,
-        ...academicNavItems,
-        ...lecturerNavItems,
-      ];
     }
     return tempNavItems;
   });
@@ -156,10 +149,7 @@
     });
     if (response.ok) {
       notifications = [];
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("access_token_expiry");
-      localStorage.removeItem("refresh_token");
-      localStorage.removeItem("refresh_token_expiry");
+      clearSession();
       signingOut = true;
       await goto("/login", { refreshAll: true });
     } else {
@@ -169,7 +159,7 @@
 </script>
 
 <svelte:head>
-  <title>Portal67 - Student portal</title>
+  <title>Portal67 - {roleMap[user?.role ?? "undefined"]}</title>
 </svelte:head>
 
 <svelte:window
@@ -184,7 +174,9 @@
   >
     <a href="/" class="block border-b border-slate-200 px-4 py-3 lg:py-4">
       <span class="block text-xl font-bold tracking-tight text-brand-950">Portal67</span>
-      <span class="mt-0.5 block text-xs text-slate-500">Student portal</span>
+      <span class="mt-0.5 block text-xs text-slate-500">
+        {roleMap[user?.role ?? "undefined"]} portal
+      </span>
     </a>
     <nav
       aria-label="Main navigation"

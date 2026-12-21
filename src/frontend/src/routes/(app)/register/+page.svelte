@@ -10,7 +10,10 @@
     Term,
     TimetableEntry,
   } from "./registration";
-  import { CAMPUS_LABELS, courseDot, groupByCourse, sleep, scheduleSummary } from "./registration";
+  import { CAMPUS_LABELS, courseDot, groupByCourse } from "./registration";
+
+  import { settleEnrollment, type EnrollmentAttempt } from "./enrollment";
+  import type { components } from "#lib/api";
 
   let { data } = $props();
   const user = $derived(data.user);
@@ -36,26 +39,30 @@
     Authorization: `Bearer ${localStorage.getItem("access_token") ?? ""}`,
   });
 
-  const windowState = $derived.by<"open" | "closed" | "unknown">(() => {
-    if (!term) return "unknown";
-    const now = Date.now();
-    return now >= Date.parse(term.registration_opens_at) &&
-      now < Date.parse(term.registration_closes_at)
-      ? "open"
-      : "closed";
+  let activeWindow = $state<components["schemas"]["RegistrationWindow"]>();
+  let now = $state(Date.now());
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(timer);
   });
+  const started = $derived(
+    activeWindow?.status === "OPEN" && now >= Date.parse(activeWindow.opens_at),
+  );
+  const canAdd = $derived(started && activeWindow && now < Date.parse(activeWindow.closes_at));
+  const canDrop = $derived(started && activeWindow && now < Date.parse(activeWindow.drop_deadline));
 
   const subtitle = $derived.by(() => {
     if (!term) return "Loading term…";
     const track = user?.program_track ? user.program_track.toLowerCase() : "standard";
     const cohort = user?.cohort ? `, cohort ${user.cohort}` : "";
-    const close = new Date(term.registration_closes_at).toLocaleString("en-GB", {
+    if (!activeWindow) return term.code + " · No registration window for this cohort.";
+    const close = new Date(activeWindow.closes_at).toLocaleString("en-GB", {
       day: "numeric",
       month: "short",
       hour: "2-digit",
       minute: "2-digit",
     });
-    return `${term.code} ${term.name}, ${track} track${cohort}. ${windowState === "open" ? `Open until ${close}.` : "Closed."}`;
+    return `${term.code} ${term.name}, ${track} track${cohort}. ${canAdd ? `Open until ${close}.` : "Closed."}`;
   });
 
   const filtered = $derived(
@@ -140,70 +147,79 @@
   async function loadAll() {
     loading = true;
     catalogError = null;
-    const res = await api.GET("/api/academic/terms", {
-      fetch: withAuth(fetch),
-      headers: authHeaders(),
-    });
-    if (res.response.ok && res.data?.length) {
-      const sorted = [...res.data].sort((a, b) => a.starts_on.localeCompare(b.starts_on));
-      const now = Date.now();
+    try {
+      const [terms, windows] = await Promise.all([
+        api.GET("/api/academic/terms"),
+        api.GET("/api/registration/windows"),
+      ]);
+      if (!terms.data?.length || !windows.data) {
+        catalogError = "Could not load the registration period.";
+        return;
+      }
+      const time = Date.now();
+      const current = windows.data.find(
+        (w) =>
+          w.status === "OPEN" &&
+          Date.parse(w.opens_at) <= time &&
+          time < Math.max(Date.parse(w.closes_at), Date.parse(w.drop_deadline)),
+      );
+      const sorted = [...terms.data].sort((a, b) => b.starts_on.localeCompare(a.starts_on));
       term =
+        sorted.find((t) => t.id === current?.term_id) ??
         sorted.find(
           (t) =>
-            now >= Date.parse(t.registration_opens_at) &&
-            now < Date.parse(t.registration_closes_at),
-        ) ?? sorted[sorted.length - 1];
+            time >= Date.parse(t.registration_opens_at) &&
+            time < Date.parse(t.registration_closes_at),
+        ) ??
+        sorted[0];
+      activeWindow = windows.data.find((w) => w.term_id === term?.id);
       await Promise.all([loadSections(), loadMine()]);
-    } else {
-      catalogError = "Could not determine the current term.";
+    } catch {
+      catalogError = "Could not load registration data.";
+    } finally {
+      loading = false;
     }
-    loading = false;
   }
 
   $effect(() => {
     void loadAll();
   });
 
-  async function registerSections(picks: Section[]) {
+  type Pending = EnrollmentAttempt & { label: string };
+  let pending = $state<Pending[]>([]);
+
+  async function register(section: Section) {
+    if (busy || !canAdd) return;
+    pickerGroup = null;
+    const existing = pending.find((item) => item.sectionId === section.id);
+    await checkEnrollment(
+      existing ?? {
+        sectionId: section.id,
+        key: crypto.randomUUID(),
+        label: section.course.code + " " + section.section_code,
+      },
+    );
+  }
+
+  async function checkEnrollment(attempt: Pending) {
     if (busy) return;
     busy = true;
-    const problems: string[] = [];
-    for (const s of picks) {
-      try {
-        const res = await api.POST("/api/registration/sections/register", {
-          fetch: withAuth(fetch),
-          headers: authHeaders(),
-          body: { section_id: String(s.id), idempotency_key: crypto.randomUUID() },
-        });
-        if (!res.response.ok || !res.data) {
-          problems.push(
-            `${s.course.code} ${s.section_code}: ${res.error?.error ?? "request failed"}`,
-          );
-          continue;
-        }
-        let op = res.data;
-        let tries = 0;
-        while (op.status === "PENDING" && tries++ < 15) {
-          await sleep(700);
-          const poll = await api.GET("/api/registration/operations/{id}", {
-            fetch: withAuth(fetch),
-            headers: authHeaders(),
-            params: { path: { id: op.operation_id } },
-          });
-          if (!poll.response.ok || !poll.data) break;
-          op = poll.data;
-        }
-        if (op.status === "REJECTED")
-          problems.push(`${s.course.code} ${s.section_code}: ${op.error_code ?? "refused"}`);
-      } catch {
-        problems.push(`${s.course.code}: network error, retry is safe (a new key is used).`);
+    notice = null;
+    try {
+      const result = await settleEnrollment(attempt);
+      pending = pending.filter((item) => item.key !== attempt.key);
+      if (result.status === "unknown") {
+        pending.push(attempt);
+        return;
       }
+      if (result.status === "confirmed") flash("ok", attempt.label + " · Enrollment confirmed.");
+      else flash("err", attempt.label + " · " + result.message);
+      await Promise.all([loadSections(), loadMine()]);
+    } catch {
+      catalogError = "Could not reload registration data. Refresh to check your enrollments.";
+    } finally {
+      busy = false;
     }
-    await Promise.all([loadSections(), loadMine()]);
-    busy = false;
-    pickerGroup = null;
-    if (problems.length) flash("err", problems.join(" "));
-    else flash("ok", "Enrollment confirmed.");
   }
 
   async function drop(enrollment: Enrollment) {
@@ -251,6 +267,22 @@
   </div>
 {/if}
 
+{#each pending as attempt (attempt.key)}
+  <div
+    role="status"
+    class="mb-4 rounded border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+  >
+    {attempt.label} · Enrollment has not been confirmed.
+    <button
+      class="ml-2 font-semibold underline"
+      disabled={busy}
+      onclick={() => checkEnrollment(attempt)}
+    >
+      {attempt.operationId ? "Check status" : "Retry same request"}
+    </button>
+  </div>
+{/each}
+
 <nav class="flex gap-6 border-b border-slate-300" aria-label="Registration sections">
   {#each tabs as [id, label] (id)}
     <button
@@ -281,13 +313,13 @@
           Try again
         </button>
       </div>
-    {:else if windowState === "closed"}
+    {:else if !canAdd && !loading}
       <div
         class="flex items-center justify-between rounded border border-amber-300 bg-amber-50 px-4 py-3"
       >
         <div class="text-sm text-amber-900">
-          <p class="font-bold">Registration is suspended</p>
-          <p>You cannot add or drop courses right now. Existing registrations are unchanged.</p>
+          <p class="font-bold">Registration is closed</p>
+          <p>{canDrop ? "You can still drop courses." : "Existing registrations are unchanged."}</p>
         </div>
         <button
           onclick={() => (tab = "mine")}
@@ -374,10 +406,10 @@
                   {:else}
                     <button
                       onclick={() => (pickerGroup = group)}
-                      disabled={windowState !== "open" || busy}
+                      disabled={!canAdd || busy}
                       class="font-medium text-blue-800 hover:underline disabled:opacity-50"
                     >
-                      {group.practice.length ? "Choose sections" : "Choose section"}
+                      Choose section
                     </button>
                   {/if}
                 </td>
@@ -432,7 +464,7 @@
                 {/each}
               </td>
               <td class="px-4 py-3 text-right">
-                {#if en && !en.graded && windowState === "open"}
+                {#if en && en.status === "enrolled" && !en.graded && canDrop}
                   <button
                     onclick={() => drop(en)}
                     disabled={busy}
@@ -459,9 +491,9 @@
       {timetable}
       {drafts}
       termId={term?.id}
-      locked={windowState !== "open"}
+      locked={!canAdd}
       {busy}
-      onRegister={registerSections}
+      onRegister={(group) => (pickerGroup = group)}
       onChanged={loadMine}
     />
   {/if}
@@ -472,6 +504,6 @@
     group={pickerGroup}
     {timetable}
     onCancel={() => (pickerGroup = null)}
-    onConfirm={registerSections}
+    onConfirm={register}
   />
 {/if}

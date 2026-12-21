@@ -33,6 +33,11 @@
   // --- review modal ---
   let detail = $state<GradeAppeal | null>(null);
   let nextStatus = $state<(typeof APPEAL_REVIEW_STATUSES)[number] | "">("");
+  const decisions = $derived.by(() => {
+    if (detail?.status === "SUBMITTED") return ["UNDER_REVIEW"] as const;
+    if (detail?.status === "UNDER_REVIEW") return ["APPROVED", "REJECTED"] as const;
+    return [];
+  });
   let reason = $state("");
   let actionError = $state("");
   let actionPending = $state(false);
@@ -128,8 +133,8 @@
 
     actionPending = true;
     actionError = "";
-    const { data, error, response } = await api.PATCH("/api/grades/appeal/{appeal_id}", {
-      params: { path: { appeal_id: reviewed.public_id } },
+    const { data, error, response } = await api.PATCH("/api/grades/appeals/{id}", {
+      params: { path: { id: reviewed.public_id } },
       body: { status: nextStatus, version: reviewed.version, reason: trimmed },
     });
     actionPending = false;
@@ -315,6 +320,7 @@
   <div
     class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-16"
     role="dialog"
+    tabindex="-1"
     aria-modal="true"
     aria-label="Review grade appeal"
     onclick={(e) => {
@@ -365,47 +371,51 @@
           <p class="whitespace-pre-wrap text-slate-600">{detail.reason}</p>
         </div>
 
-        <form onsubmit={applyReview} class="space-y-3 border-t border-slate-200 pt-4">
-          <label class="block">
-            <span class="mb-1 block font-medium text-slate-700">Decision</span>
-            <select
-              bind:value={nextStatus}
-              required
-              class="w-full rounded-md border border-slate-300 px-3 py-2"
-            >
-              <option value="" disabled>Choose a decision…</option>
-              {#each APPEAL_REVIEW_STATUSES as status (status)}
-                <option value={status}>{APPEAL_STATUS_LABELS[status]}</option>
-              {/each}
-            </select>
-          </label>
+        {#if decisions.length}
+          <form onsubmit={applyReview} class="space-y-3 border-t border-slate-200 pt-4">
+            <label class="block">
+              <span class="mb-1 block font-medium text-slate-700">Decision</span>
+              <select
+                bind:value={nextStatus}
+                required
+                class="w-full rounded-md border border-slate-300 px-3 py-2"
+              >
+                <option value="" disabled>Choose a decision…</option>
+                {#each decisions as status (status)}
+                  <option value={status}>{APPEAL_STATUS_LABELS[status]}</option>
+                {/each}
+              </select>
+            </label>
 
-          <label class="block">
-            <span class="mb-1 block font-medium text-slate-700">Reason (shown to the student)</span>
-            <textarea
-              bind:value={reason}
-              required
-              maxlength="1000"
-              rows="3"
-              class="w-full rounded-md border border-slate-300 px-3 py-2"></textarea>
-          </label>
+            <label class="block">
+              <span class="mb-1 block font-medium text-slate-700">
+                Reason (shown to the student)
+              </span>
+              <textarea
+                bind:value={reason}
+                required
+                maxlength="1000"
+                rows="3"
+                class="w-full rounded-md border border-slate-300 px-3 py-2"></textarea>
+            </label>
 
-          {#if actionError}
-            <p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
-              {actionError}
-            </p>
-          {/if}
+            {#if actionError}
+              <p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                {actionError}
+              </p>
+            {/if}
 
-          <div class="flex justify-end">
-            <button
-              type="submit"
-              disabled={actionPending || !nextStatus}
-              class="rounded-md bg-brand-950 px-4 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
-            >
-              {actionPending ? "Saving…" : "Apply decision"}
-            </button>
-          </div>
-        </form>
+            <div class="flex justify-end">
+              <button
+                type="submit"
+                disabled={actionPending || !nextStatus}
+                class="rounded-md bg-brand-950 px-4 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+              >
+                {actionPending ? "Saving…" : "Apply decision"}
+              </button>
+            </div>
+          </form>
+        {:else}<p>This appeal has already been reviewed.</p>{/if}
       </div>
     </div>
   </div>

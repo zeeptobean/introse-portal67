@@ -1,5 +1,6 @@
 <!-- src/routes/staff/requests/+page.svelte -->
 <script lang="ts">
+  import RevisionEvidence from "../RevisionEvidence.svelte";
   import { api } from "#lib/api/client";
   import StatusBadge from "../../requests/StatusBadge.svelte";
   import { formatDateTime, apiErrorMessage } from "#lib/util";
@@ -63,8 +64,6 @@
   }
 
   $effect(() => {
-    scope;
-    statusFilter;
     void loadRequests();
   });
 
@@ -97,11 +96,13 @@
 
   async function loadDetail() {
     if (!detailId) return;
+    const id = detailId;
     detailLoading = true;
     detailError = "";
     const { data, error } = await api.GET("/api/affairs/requests/{id}", {
       params: { path: { id: detailId } },
     });
+    if (detailId !== id) return;
     if (error || !data) {
       detailError = apiErrorMessage(error, "Could not load the request.");
     } else {
@@ -276,6 +277,7 @@
   <div
     class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-16"
     role="dialog"
+    tabindex="-1"
     aria-modal="true"
     aria-label="Review request"
     onclick={(e) => {
@@ -349,6 +351,7 @@
                       Revision {rev.revision_number} · {formatDateTime(rev.submitted_at)}
                     </p>
                     <p class="whitespace-pre-wrap">{rev.purpose}</p>
+                    <RevisionEvidence requestId={detail.id} revision={rev} />
                   </li>
                 {/each}
               </ol>

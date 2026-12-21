@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, withAuth } from "#lib/api/client";
-  import type { PlannerDraft, Section, TimetableEntry } from "./registration";
+  import type { CourseGroup, PlannerDraft, Section, TimetableEntry } from "./registration";
   import {
     DAYS,
     PERIODS,
@@ -9,8 +9,6 @@
     campusShort,
     courseColor,
     groupByCourse,
-    isPracticeSection,
-    sleep,
   } from "./registration";
 
   let {
@@ -29,7 +27,7 @@
     termId: string | undefined;
     locked?: boolean;
     busy?: boolean;
-    onRegister: (picks: Section[]) => void;
+    onRegister: (group: CourseGroup) => void;
     onChanged: () => Promise<void>;
   } = $props();
 
@@ -134,7 +132,7 @@
     <div class="flex flex-wrap items-center gap-2">
       {#each pendingGroups as group (group.key)}
         <button
-          onclick={() => onRegister(group.sections)}
+          onclick={() => onRegister(group)}
           disabled={locked || busy}
           class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
         >
@@ -200,13 +198,19 @@
   {#if editorOpen}
     <div
       class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4"
-      onclick={() => (editorOpen = false)}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Trial plan"
+      tabindex="-1"
+      onclick={(e) => {
+        if (e.currentTarget === e.target) editorOpen = false;
+      }}
+      onkeydown={(e) => {
+        if (e.key === "Escape") editorOpen = false;
+      }}
     >
       <div
-        role="dialog"
-        aria-modal="true"
         class="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-md border border-slate-300 bg-white shadow-xl"
-        onclick={(e) => e.stopPropagation()}
       >
         <div class="border-b border-slate-200 px-5 py-4">
           <h2 class="text-lg font-bold text-brand-950">Trial plan</h2>
