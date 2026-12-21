@@ -232,12 +232,18 @@
             <option disabled value="">Choose a room</option>
             {#each rooms as r}
               {#if m.session_type === "THEORY" || r.room_type === "COMPUTER_LAB" || m.classroom_id === r.id}
-                <option value={r.id}>
-                  {r.room_code} · {CAMPUS_LABELS[r.campus]} · {r.room_capacity} seats
+                <option value={r.id} disabled={r.room_capacity < draft.capacity}>
+                  {r.room_code} · {r.building} · {CAMPUS_LABELS[r.campus]} · {r.room_capacity} seats{r.room_capacity <
+                  draft.capacity
+                    ? " (too small)"
+                    : ""}
                 </option>
               {/if}
             {/each}
           </select>
+          {#if rooms.some((r) => r.id === m.classroom_id && r.room_capacity < draft.capacity)}
+            <span class="text-xs text-red-700">Choose a larger room or reduce capacity.</span>
+          {/if}
         </label>
         <button type="button" class={action + " h-10"} onclick={() => draft.schedules.splice(i, 1)}>
           Remove

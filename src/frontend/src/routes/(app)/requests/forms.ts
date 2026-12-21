@@ -1,3 +1,4 @@
+import { shiftDay } from "#lib/academics/calendar";
 import type { RequestTypeCode, StudentRequest } from "#lib/requests";
 import type { operations } from "#lib/api";
 export type Templates =
@@ -55,6 +56,15 @@ export function formFor(code: RequestTypeCode, templates: Templates = []) {
       };
     }),
   };
+}
+export function minimumExpiry(issue: string | number | undefined) {
+  if (
+    typeof issue !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(issue) ||
+    !Number.isFinite(Date.parse(issue))
+  )
+    return;
+  return shiftDay(issue, 1);
 }
 export function cleanFields(values: Record<string, string | number | undefined>) {
   return Object.fromEntries(

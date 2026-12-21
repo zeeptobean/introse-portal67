@@ -116,7 +116,11 @@
 
   onMount(() => {
     const q = page.url.searchParams;
-    if (q.get("type") === "EXAM_POSTPONEMENT") {
+    if (q.get("type") === "TUITION_EXTENSION") {
+      openNew();
+      requestType = "TUITION_EXTENSION";
+      values = { semester: q.get("semester") ?? "" };
+    } else if (q.get("type") === "EXAM_POSTPONEMENT") {
       openNew();
       requestType = "EXAM_POSTPONEMENT";
       values = { exam: q.get("exam") ?? "", exam_date: q.get("exam_date") ?? "" };
@@ -329,7 +333,7 @@
     {#if requestType}
       {@const form = formFor(requestType, templates)}
       {#key requestType}
-        <EvidenceFields code={requestType} {templates} bind:values />
+        <EvidenceFields {semesters} code={requestType} {templates} bind:values />
         <label>
           Purpose or reason
           <textarea
@@ -364,7 +368,7 @@
 
 {#if openId}
   <Panel drawer title="Request details" busy={revising} onclose={() => (openId = undefined)}>
-    <RequestDetail id={openId} onchanged={loadRequests} bind:savingRevise={revising} />
+    <RequestDetail {semesters} id={openId} onchanged={loadRequests} bind:savingRevise={revising} />
   </Panel>
 {/if}
 

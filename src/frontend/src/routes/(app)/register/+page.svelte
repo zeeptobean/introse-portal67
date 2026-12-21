@@ -64,6 +64,7 @@
   let sections = $state<Section[]>([]);
   let enrollments = $state<Enrollment[]>([]);
   let timetable = $state<TimetableEntry[]>([]);
+  let plannerError = $state("");
   let drafts = $state<PlannerDraft[]>([]);
 
   let loading = $state(true);
@@ -187,7 +188,9 @@
     ]);
     if (enRes.response.ok && enRes.data) enrollments = enRes.data;
     if (ttRes.response.ok && ttRes.data) timetable = ttRes.data;
+    plannerError = "";
     if (draftRes.response.ok && draftRes.data) drafts = draftRes.data;
+    else plannerError = "Could not load saved plans.";
   }
 
   async function loadAll(preferred?: string) {
@@ -198,6 +201,7 @@
     sections = [];
     enrollments = [];
     drafts = [];
+    plannerError = "";
     timetable = [];
     try {
       const [terms, windows] = await Promise.all([
@@ -632,16 +636,23 @@
       </table>
     </div>
   {:else}
-    <PlannerPanel
-      {sections}
-      {timetable}
-      {drafts}
-      termId={term?.id}
-      locked={!canAdd || loading}
-      {busy}
-      onRegister={choose}
-      onChanged={loadMine}
-    />
+    {#if catalogError || plannerError}
+      <p role="alert" class="text-sm text-red-700">
+        {catalogError || plannerError}
+        <button class="underline" onclick={() => loadAll()}>Retry</button>
+      </p>
+    {:else}
+      <PlannerPanel
+        {sections}
+        {timetable}
+        {drafts}
+        termId={term?.id}
+        locked={!canAdd || loading}
+        {busy}
+        onRegister={choose}
+        onChanged={loadMine}
+      />
+    {/if}
   {/if}
 </div>
 

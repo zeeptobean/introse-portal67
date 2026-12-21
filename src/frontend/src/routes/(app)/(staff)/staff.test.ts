@@ -1,3 +1,4 @@
+import { campusInterval } from "#lib/academics/calendar";
 import { expect, it } from "vite-plus/test";
 import { findLecturer, newSection, meeting, validate } from "./sections/setup";
 import { campusTime, dates, keyOf } from "./windows/windows";
@@ -127,4 +128,23 @@ it("keeps numeric institutional IDs distinct and requires an ID for duplicate na
   expect(findLecturer(people, "12")?.id).toBe("14");
   expect(findLecturer(people, "GV1")?.id).toBe("12");
   expect(findLecturer(people, "Test Name")).toBeUndefined();
+});
+
+it("checks blank and fractional section inputs before compiling the schedule", () => {
+  const setup = fixture();
+  for (const value of [NaN, 0, 1.5, 13]) {
+    setup.schedules[0].start_period = value;
+    expect(validate(setup, false, rooms)).toMatch(/periods/);
+  }
+  expect(validate({ ...fixture(), capacity: 1.5 }, false, rooms)).toMatch(/capacity/);
+  expect(validate({ ...fixture(), cohort_year: 1999 }, false, rooms)).toMatch(/cohort/);
+  expect(validate({ ...fixture(), cohort_year: null }, false, rooms)).toBe("");
+});
+it("uses the same campus interval for appeals and registration regardless of browser timezone", () => {
+  expect(campusInterval("2026-11-01T00:15", "2026-11-01T01:15")).toEqual({
+    opens_at: "2026-10-31T17:15:00.000Z",
+    closes_at: "2026-10-31T18:15:00.000Z",
+  });
+  expect(() => campusInterval("2026-11-01T00:15", "2026-11-01T00:15")).toThrow(/Closing/);
+  expect(() => campusInterval("", "2026-11-01T00:15")).toThrow(/Closing/);
 });
