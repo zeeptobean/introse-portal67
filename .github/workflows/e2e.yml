@@ -22,8 +22,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: src/frontend/pnpm-lock.yaml
 
       - name: Boot full Docker Compose stack and verify <= 60s startup (NFR-14)
         run: |
