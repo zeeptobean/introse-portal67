@@ -1,0 +1,3 @@
+include:
+  - ./src/backend/compose.yaml
+  - ./src/frontend/compose.full.yaml

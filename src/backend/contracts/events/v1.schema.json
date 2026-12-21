@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Portal67 domain event (version 1)",
+  "type": "object",
+  "required": ["id", "type", "schema_version", "occurred_at", "producer", "aggregate", "trace_id", "actor_id", "data"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "type": {
+      "enum": [
+        "identity.user.upserted", "identity.user.deactivated",
+        "academic.term.upserted", "academic.course.upserted", "academic.section.upserted",
+        "academic.meeting.upserted", "academic.meeting.deleted", "academic.classroom.upserted",
+        "academic.schedule.upserted", "academic.schedule.deleted", "academic.exam.upserted", "academic.exam.deleted",
+        "academic.section_lecturer.upserted", "academic.section_lecturer.deleted",
+        "academic.grade.recorded", "academic.grade.orphaned", "academic.grade.snapshot",
+        "grades.grade.recorded", "grades.grade.orphaned", "grades.grade.snapshot",
+        "grades.grade_sheet.submitted", "grades.grade_sheet.returned", "grades.grade_sheet.finalized",
+        "registration.window.opened", "registration.enrollment.created", "registration.enrollment.cancelled", "registration.enrollment.snapshot",
+        "affairs.document_request.submitted", "affairs.document_request.decided", "affairs.document_request.status_changed", "affairs.tuition.charge.added",
+        "affairs.tuition.payment.recorded", "affairs.tuition.payment.updated", "affairs.tuition.payment.voided"
+      ]
+    },
+    "schema_version": { "const": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "producer": { "enum": ["identity-service", "academic-service", "grades-service", "registration-service", "affairs-service"] },
+    "aggregate": {
+      "type": "object",
+      "required": ["type", "id", "version"],
+      "properties": {
+        "type": { "enum": ["user", "term", "course", "section", "section_lecturer", "meeting", "classroom", "schedule", "exam", "grade", "grade_sheet", "registration_window", "enrollment", "document_request", "charge", "payment"] },
+        "id": { "type": "string", "pattern": "^[1-9][0-9]*$" },
+        "version": { "$ref": "#/$defs/positiveInteger" }
+      }
+    },
+    "trace_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "actor_id": { "type": "integer", "minimum": 0 },
+    "data": { "type": "object" }
+  },
+  "$defs": {
+    "positiveInteger": { "type": "integer", "minimum": 1 },
+    "publicID": { "type": "string", "format": "uuid" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "enrollment": {
+      "required": ["enrollment_id", "student_id", "section_id", "status", "registered_at", "version"],
+      "properties": {
+        "enrollment_id": { "$ref": "#/$defs/positiveInteger" },
+        "public_id": { "$ref": "#/$defs/publicID" },
+        "student_id": { "$ref": "#/$defs/positiveInteger" },
+        "section_id": { "$ref": "#/$defs/positiveInteger" },
+        "status": { "enum": ["enrolled", "cancelled"] },
+        "registered_at": { "$ref": "#/$defs/timestamp" },
+        "cancelled_at": { "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] },
+        "version": { "$ref": "#/$defs/positiveInteger" }
+      },
+      "if": { "properties": { "status": { "const": "cancelled" } } },
+      "then": {
+        "required": ["cancelled_at"],
+        "properties": { "cancelled_at": { "$ref": "#/$defs/timestamp" } }
+      }
+    },
+    "directory": {
+      "required": ["id", "institutional_id", "full_name", "email", "role", "is_active", "version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/positiveInteger" },
+        "public_id": { "$ref": "#/$defs/publicID" },
+        "institutional_id": { "type": ["string", "null"] },
+        "program_track": { "enum": ["STANDARD", "PROJECT_BASED", null] },
+        "cohort_year": { "type": ["integer", "null"], "minimum": 2000, "maximum": 2100 },
+        "full_name": { "type": "string", "minLength": 1 },
+        "email": { "type": "string", "minLength": 1 },
+        "role": { "enum": ["STUDENT", "LECTURER", "ACADEMIC_STAFF", "AFFAIRS_STAFF", "SYSTEM_ADMIN"] },
+        "is_active": { "type": "boolean" },
+        "version": { "$ref": "#/$defs/positiveInteger" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "pattern": "^identity[.]" } } },
+      "then": { "properties": { "producer": { "const": "identity-service" }, "data": { "$ref": "#/$defs/directory" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "registration.window.opened" } } },
+      "then": { "properties": { "producer": { "const": "registration-service" }, "data": { "required": ["program_track", "cohort_year", "term_id", "opens_at", "closes_at", "version"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^registration[.]enrollment[.]" } } },
+      "then": { "properties": { "producer": { "const": "registration-service" }, "data": { "$ref": "#/$defs/enrollment" } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^academic[.]" } } },
+      "then": { "properties": { "producer": { "const": "academic-service" } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^academic[.](term|course|section|exam|meeting|section_lecturer)[.]" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["id", "version"],
+            "properties": { "id": { "$ref": "#/$defs/positiveInteger" }, "version": { "$ref": "#/$defs/positiveInteger" } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "academic.term.upserted" } } },
+      "then": { "properties": { "data": { "required": ["code", "name", "starts_on", "ends_on", "registration_opens_at", "registration_closes_at", "grading_closes_at"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "academic.section.upserted" } } },
+      "then": { "properties": { "data": { "required": ["course_id", "term_id", "lecturer_id", "section_code", "capacity", "course_code", "course_name", "credits", "lecturer_name", "schedules"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "academic.classroom.upserted" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["room_code", "building", "campus", "room_capacity", "room_type"],
+            "properties": {
+              "campus": { "enum": ["CS1_NV_CU", "CS2_LINH_TRUNG"] },
+              "room_capacity": { "$ref": "#/$defs/positiveInteger" },
+              "room_type": { "enum": ["THEORY", "COMPUTER_LAB", "HALL"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "enum": ["academic.schedule.upserted", "academic.schedule.deleted"] } } },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["section_id", "classroom_id", "session_type", "day_of_week", "start_period", "end_period"],
+            "properties": {
+              "section_id": { "$ref": "#/$defs/positiveInteger" },
+              "classroom_id": { "$ref": "#/$defs/positiveInteger" },
+              "session_type": { "enum": ["THEORY", "PRACTICE"] },
+              "day_of_week": { "type": "integer", "minimum": 2, "maximum": 8 },
+              "start_period": { "type": "integer", "minimum": 1, "maximum": 12 },
+              "end_period": { "type": "integer", "minimum": 1, "maximum": 12 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "academic.section_lecturer.upserted" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["section_id", "lecturer_id", "role", "assigned_at"],
+            "properties": {
+              "section_id": { "$ref": "#/$defs/positiveInteger" },
+              "lecturer_id": { "$ref": "#/$defs/positiveInteger" },
+              "role": { "enum": ["PRIMARY", "CO_LECTURER", "TA"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^grades[.]" } } },
+      "then": { "properties": { "producer": { "const": "grades-service" } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^(academic|grades)[.]grade[.]" } } },
+      "then": { "properties": { "data": { "required": ["enrollment_id"], "properties": { "enrollment_id": { "$ref": "#/$defs/positiveInteger" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "enum": ["academic.grade.recorded", "academic.grade.orphaned", "grades.grade.recorded", "grades.grade.orphaned"] } } },
+      "then": { "properties": { "data": {
+        "required": ["student_id", "section_id", "score", "letter_grade", "graded_by", "version"],
+        "properties": { "grade_source": { "enum": [null, "FINALIZATION", "CORRECTION"] } }
+      } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^grades[.]grade_sheet[.]" } } },
+      "then": { "properties": { "data": {
+        "required": ["section_id", "status"],
+        "properties": {
+          "course_code": { "type": "string" },
+          "lecturer_id": { "$ref": "#/$defs/positiveInteger" },
+          "student_ids": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/positiveInteger" } }
+        }
+      } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^affairs[.]" } } },
+      "then": {
+        "properties": {
+          "producer": { "const": "affairs-service" },
+          "data": {
+            "required": ["id", "student_id"],
+            "properties": { "id": { "$ref": "#/$defs/positiveInteger" }, "student_id": { "$ref": "#/$defs/positiveInteger" } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^affairs[.]document_request[.]" } } },
+      "then": { "properties": { "data": { "required": ["request_type", "status", "submitted_at"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^affairs[.]tuition[.]" } } },
+      "then": { "properties": { "data": { "required": ["term_id", "amount_vnd"] } } }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+services:
+  frontend:
+    restart: unless-stopped
+    build:
+      context: .
+      args:
+        ORIGIN: ${FRONTEND_ORIGIN:-http://127.0.0.1:${FRONTEND_PORT:-3000}}
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      BACKEND_URL: http://gateway:8080
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    networks: [prototype-services]
+    depends_on:
+      gateway:
+        condition: service_healthy

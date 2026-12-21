@@ -1,0 +1,13 @@
+*
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!internal/
+!internal/**
+!openapi/
+!openapi/**
+!db/
+!db/**
+!Dockerfile
+!compose-entrypoint.sh

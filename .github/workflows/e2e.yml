@@ -1,0 +1,85 @@
+name: E2E & Release Images
+
+on:
+  pull_request:
+    branches: [main]
+    paths: [src/**, compose.yaml, .github/workflows/e2e.yml]
+  push:
+    branches: [main]
+    paths: [src/**, compose.yaml, .github/workflows/e2e.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: src/frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Boot full Docker Compose stack and verify <= 60s startup (NFR-14)
+        run: |
+          docker compose pull --ignore-buildable
+          docker compose build
+          START=$(date +%s%3N)
+          docker compose up --no-build -d
+          while (( $(date +%s%3N) - START <= 60000 )); do
+            if curl -fsS http://127.0.0.1:8080/api/ready >/dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/login >/dev/null 2>&1; then
+              ELAPSED=$(($(date +%s%3N) - START))
+              echo "Stack ready in ${ELAPSED}ms"
+              test "$ELAPSED" -le 60000
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose logs --tail=80
+          exit 1
+
+      - name: Sample every service health endpoint at 10s intervals (NFR-12)
+        run: bash tests/k6/service-health.sh
+
+      - name: Install Playwright and run browser E2E suite
+        working-directory: src/frontend
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        run: |
+          if node -e 'const pkg = require("./package.json"); process.exit(pkg.scripts && pkg.scripts["test:browser"] ? 0 : 1)'; then
+            pnpm install --frozen-lockfile
+            pnpm exec playwright install --with-deps chromium
+            pnpm test:browser
+          else
+            echo "Skipping browser E2E: test:browser script is not configured in src/frontend/package.json"
+          fi
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            src/frontend/test-results/
+            src/frontend/playwright-report/
+
+      - name: Tear down Compose stack
+        if: always()
+        run: docker compose down -v
+
+  build-images:
+    needs: e2e
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and verify all service Docker images
+        run: |
+          docker compose build

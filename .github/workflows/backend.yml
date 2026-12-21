@@ -1,0 +1,72 @@
+name: Backend
+
+on:
+  push:
+    paths: [src/backend/**, src/frontend/compose.full.yaml, compose.yaml, .github/workflows/backend.yml]
+  pull_request:
+    paths: [src/backend/**, src/frontend/compose.full.yaml, compose.yaml, .github/workflows/backend.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: portal67_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7.2-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PORTAL67_TEST_DATABASE_URL: postgres://postgres:portal67_ci@127.0.0.1:5432/postgres?sslmode=disable
+      PORTAL67_SPLIT_TEST_ADMIN_URL: postgres://postgres:portal67_ci@127.0.0.1:5432/postgres?sslmode=disable
+      PORTAL67_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/backend/go.mod
+          cache-dependency-path: src/backend/go.sum
+      - name: Run tests with race detector and coverage
+        working-directory: src/backend
+        run: go test -mod=readonly -count=1 -race -coverprofile=coverage.out -coverpkg=./internal/auth,./internal/academics,./internal/documents,./internal/gateway,./internal/service ./...
+      - name: Enforce >= 70% core domain statement coverage (NFR-13)
+        working-directory: src/backend
+        run: |
+          set -euo pipefail
+          TOTAL=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          echo "Core domain statement coverage: ${TOTAL}%"
+          if [ -z "${TOTAL}" ]; then
+            echo "Failed to parse coverage total"
+            exit 1
+          fi
+          awk -v cov="$TOTAL" 'BEGIN { if (cov + 0 < 70.0) { print "Coverage below 70% threshold"; exit 1 } }'
+      - name: Go vet
+        working-directory: src/backend
+        run: go vet ./...
+      - name: Validate Compose config
+        run: |
+          docker compose config --quiet
+          cd src/backend
+          docker compose -f compose.infra.yaml config --quiet
+          # YAML anchors cannot span files. Keep the migration and service credentials aligned.
+          docker compose config --format json | jq -e '
+            .services as $services |
+            $services["migrate-v2"].environment as $migration |
+            all($services | keys[] | select(endswith("-service"));
+              $services[.].environment.DATABASE_URL == $migration[(rtrimstr("-service") | ascii_upcase) + "_DATABASE_URL"])
+          '

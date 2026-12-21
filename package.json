@@ -24,6 +24,8 @@
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
-    "husky": "^9.1.7"
+    "@tailwindcss/vite": "^4.3.5",
+    "husky": "^9.1.7",
+    "tailwindcss": "^4.3.5"
   }
 }
