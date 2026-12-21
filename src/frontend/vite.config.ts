@@ -4,8 +4,6 @@ import tailwindcss from "@tailwindcss/vite";
 import { env } from "node:process";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
-const backendTarget = (env.BACKEND_URL || "http://127.0.0.1:8080").replace(/\/+$/, "");
-
 export default defineConfig({
   server: {
     port: 5173,
