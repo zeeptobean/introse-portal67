@@ -56,6 +56,7 @@ export async function localStack({ env, run, exercise }) {
     const goEnv={...env,PORTAL67_TEST_DATABASE_URL:admin,PORTAL67_SPLIT_TEST_ADMIN_URL:admin,PORTAL67_TEST_REDIS_URL:redis+"/0"};
     run("go","go",["test","-p=1","-tags=pa5","-count=1","-v","-coverprofile="+profile,"-coverpkg=./internal/auth,./internal/academics,./internal/documents,./internal/gateway,./internal/service","./..."],{cwd,env:goEnv});
     run("coverage","go",["tool","cover","-func="+profile],{cwd});
+    run("coverage-html","go",["tool","cover","-html="+profile,"-o",join(env.PA5_RESULTS,"coverage.html")],{cwd});
     run("vet","go",["vet","-p=1","./..."],{cwd});
     if (!run("binaries","go",["build","-p=1","-o",temp,"./cmd/..."],{cwd})) throw Error("Go build failed");
     const urls={}, credentials={};

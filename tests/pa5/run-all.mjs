@@ -27,7 +27,7 @@ if (!quick && Object.keys(env).some(k=>/^(COMPOSE_FILE|GATEWAY_URL|GATEWAY_PORT|
 env.COMPOSE_DISABLE_ENV_FILE = "1";
 function run(name, command, args, options = {}) {
   const start = Date.now();
-  const login = ["api", "browser"].includes(name);
+  const login = ["api", "browser", "system"].includes(name);
   const child = spawnSync(command, args, { encoding:"utf8", maxBuffer: 64*1024*1024,
     timeout: 1200000, env: login ? {...env, PA5_PASSWORD: password} : env, ...options });
   let log = [child.stdout, child.stderr, child.error?.message].filter(Boolean).join("\n");
@@ -49,7 +49,11 @@ function exercise() {
   env.PA5_DEMO_WRITES = "1";
   node("api","student-api.test.mjs");
   node("browser","role-browser.test.cjs");
+  node("system","system.test.cjs");
   run("lighthouse",process.execPath,["tests/pa5/lighthouse.cjs"]);
+  if (local && process.argv.includes("--load")) {
+    for (const sustained of ["0","1"]) run("reads-"+sustained,"k6",["run","--quiet","-e","SUSTAINED="+sustained,"--summary-export",resolve(dir,"reads-"+sustained+".json"),"tests/k6/load-latency.js"]);
+  }
 }
 const compose = (name,...args) => run(name,"docker",["compose",...args]);
 const testStack = ["-p","pa5go"+stamp,"-f","tests/pa5/compose.go.yaml"];
