@@ -205,14 +205,17 @@ type Conflict struct {
 
 // CourseResult is one active enrollment with its grade, if any.
 type CourseResult struct {
-	ConversionMissing bool     `json:"conversion_missing,omitempty"`
-	EnrollmentID      int64    `json:"enrollment_id,string"`
-	Term              Term     `json:"-"`
-	Course            Course   `json:"course"`
-	SectionCode       string   `json:"section_code"`
-	Score             *float64 `json:"score"`
-	LetterGrade       *string  `json:"letter_grade"`
-	GradePoints       *float64 `json:"grade_points"`
+	SectionID         int64      `json:"section_id,string"`
+	PublicationStatus string     `json:"publication_status"`
+	FinalizedAt       *time.Time `json:"finalized_at"`
+	ConversionMissing bool       `json:"conversion_missing,omitempty"`
+	EnrollmentID      int64      `json:"enrollment_id,string"`
+	Term              Term       `json:"-"`
+	Course            Course     `json:"course"`
+	SectionCode       string     `json:"section_code"`
+	Score             *float64   `json:"score"`
+	LetterGrade       *string    `json:"letter_grade"`
+	GradePoints       *float64   `json:"grade_points"`
 }
 
 type TermResults struct {

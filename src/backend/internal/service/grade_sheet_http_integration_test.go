@@ -87,6 +87,20 @@ func TestGradeSheetHTTPAfterSplit(t *testing.T) {
 		t.Fatal("returned sheet or reason missing")
 	}
 	call(teacher, http.MethodPost, path+"/submit", `{"version":4}`, 200)
+	// A failed publication event must roll back both official grades and sheet state.
+	if _, err := admin.Exec(ctx, "ALTER TABLE grades.outbox ADD CONSTRAINT fail_publish CHECK (type <> 'grades.grade_sheet.finalized') NOT VALID"); err != nil {
+		t.Fatal(err)
+	}
+	call(staff, http.MethodPost, path+"/finalize", `{"version":5}`, 500)
+	var unchanged bool
+	if err := admin.QueryRow(ctx, `SELECT sh.status='SUBMITTED' AND sh.version=5 AND
+		NOT EXISTS (SELECT FROM grades.grades g JOIN grades.enrollments e ON e.id=g.enrollment_id WHERE e.section_id=s.id)
+		FROM grades.grade_sheets sh JOIN grades.sections s ON sh.section_id=s.id WHERE s.public_id=$1`, section).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatalf("partial grade publication: %v", err)
+	}
+	if _, err := admin.Exec(ctx, "ALTER TABLE grades.outbox DROP CONSTRAINT fail_publish"); err != nil {
+		t.Fatal(err)
+	}
 	call(staff, http.MethodPost, path+"/finalize", `{"version":5}`, 200)
 	call(teacher, http.MethodPut, path+"/components", scores("9.0"), 403)
 	assertRecipients(t, ctx, admin, dsn, "grades.grade_sheet.submitted", reviewer)

@@ -50,12 +50,12 @@ func NewTokens(store *Store, signer *authn.Signer) *Tokens {
 }
 
 // Login starts a new refresh token family for the user.
-func (t *Tokens) Login(ctx context.Context, userID int64) (TokenPair, error) {
+func (t *Tokens) Login(ctx context.Context, userID, version int64) (TokenPair, error) {
 	refresh, hash, err := newRefreshToken()
 	if err != nil {
 		return TokenPair{}, err
 	}
-	expires, err := t.store.startRefreshFamily(ctx, userID, hash, uuid.New())
+	expires, err := t.store.startRefreshFamily(ctx, userID, hash, uuid.New(), version)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -94,6 +94,15 @@ func (t *Tokens) pair(ctx context.Context, userID int64, refresh string, expires
 	}
 	if err != nil {
 		return TokenPair{}, err
+	}
+	// A concurrent administrative reset may have committed between rotation
+	// and loading the user's current role. Never mint the new role from a revoked family.
+	var valid bool
+	if err := t.store.db.QueryRow(ctx, "SELECT EXISTS(SELECT FROM refresh_tokens WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now())", hashRefreshToken(refresh)).Scan(&valid); err != nil {
+		return TokenPair{}, err
+	}
+	if !valid {
+		return TokenPair{}, ErrInvalidRefreshToken
 	}
 	access, claims, err := t.signer.Sign(accessClaims(u.User, u.Version))
 	if err != nil {

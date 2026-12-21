@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid student/staff ID or password")
+	ErrInvalidCredentials = errors.New("invalid identifier or password")
 	ErrInactive           = errors.New("account is inactive")
 	ErrUserNotFound       = errors.New("user not found")
 )
@@ -61,20 +61,21 @@ func (s *Service) Authenticate(ctx context.Context, identifier, password string)
 		return User{}, ErrInvalidCredentials
 	}
 	if needsRehash(c.PasswordHash) {
-		s.rehash(ctx, c.ID, password)
+		s.rehash(ctx, c.ID, password, c.PasswordHash)
 	}
 	if !c.IsActive {
 		return User{}, ErrInactive
 	}
+	c.User.tokenVersion = c.Version
 	return c.User, nil
 }
 
 // rehash stores the password with the current hash parameters. A failure is
 // logged and retried on the next login.
-func (s *Service) rehash(ctx context.Context, userID int64, password string) {
+func (s *Service) rehash(ctx context.Context, userID int64, password, prior string) {
 	hash, err := s.hasher.create(ctx, password)
 	if err == nil {
-		err = s.store.updatePasswordHash(ctx, userID, hash)
+		err = s.store.updatePasswordHash(ctx, userID, hash, prior)
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "rehash password", "user_id", userID, "error", err)

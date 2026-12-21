@@ -25,7 +25,7 @@ func RequireAccessToken(verifier *authn.Verifier) func(http.Handler) http.Handle
 				httpx.NotLoggedIn(w)
 				return
 			}
-			user := User{ID: claims.UserID(), Role: role, IsActive: true}
+			user := User{tokenVersion: claims.Version, ID: claims.UserID(), Role: role, IsActive: true}
 			if role == RoleStudent {
 				user.InstitutionalID = claims.StudentID
 			} else {
@@ -61,6 +61,7 @@ func (h *Handler) RequireLogin(next http.Handler) http.Handler {
 			httpx.NotLoggedIn(w)
 			return
 		}
+		u.User.tokenVersion = claims.Version
 		next.ServeHTTP(w, r.WithContext(withUser(ctx, u.User)))
 	})
 }
