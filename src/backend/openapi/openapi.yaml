@@ -3494,7 +3494,7 @@ components:
       properties:
         student_id: { $ref: "#/components/schemas/Id" }
         term_id: { $ref: "#/components/schemas/Id" }
-        description: { type: string, minLength: 1, maxLength: 500, description: Trimmed before saving. }
+        description: { type: string, minLength: 1, maxLength: 200, description: Trimmed before saving. }
         amount_vnd: { $ref: "#/components/schemas/AmountVnd" }
 
     PaymentInput:
