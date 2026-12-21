@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal67 Grade Sheet &amp; Appeal Lifecycle State Machine</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #f5f5f5;
+      --color-ink:    #2d3142;
+      --color-muted:  #4f5d75;
+      --color-accent: #bf4520;
+      --font-sans:    'Geist', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', serif;
+      --font-mono:    'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1120px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">State Machine · BR-12, BR-13, BR-14 &amp; BR-17</p>
+    <h1>Grade Sheet Four-Eyes &amp; Post-Finalization Appeal Lifecycle</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="portal67-grade-lifecycle-title portal67-grade-lifecycle-desc">
+        <title id="portal67-grade-lifecycle-title">Grade Sheet and Appeal Lifecycle</title>
+        <desc id="portal67-grade-lifecycle-desc">Finite state machine showing a section grade sheet moving from DRAFT to SUBMITTED (Primary Lecturer only) to FINALIZED (Academic Affairs), with return to DRAFT requiring a reason, and post-finalization grade appeal states.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.10)"/>
+          </pattern>
+        </defs>
+
+        <!-- Background -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <rect width="100%" height="100%" fill="url(#dots)" opacity="0.55"/>
+
+        <!-- Zones -->
+        <rect x="24" y="40" width="912" height="192" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <rect x="40" y="44" width="236" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="158" y="53" fill="#5a6580" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.14em">GRADE SHEET · FOUR-EYES (GRADES.*)</text>
+
+        <rect x="24" y="256" width="912" height="112" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <rect x="40" y="260" width="284" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="182" y="269" fill="#5a6580" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.14em">POST-FINALIZATION APPEAL (APPEAL_WINDOWS)</text>
+
+        <!-- Transitions (orthogonal / curved, drawn before states) -->
+        <!-- Start -> DRAFT -->
+        <line x1="68" y1="140" x2="128" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- DRAFT self-loop (enter scores) -->
+        <path d="M 176,108 V 80 Q 176,72 184,72 H 232 Q 240,72 240,80 V 108" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <rect x="148" y="64" width="120" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="208" y="73" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle">SAVE [0.0..10.0, 1DP]</text>
+
+        <!-- DRAFT -> SUBMITTED -->
+        <line x1="288" y1="140" x2="396" y2="140" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="300" y="120" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="342" y="129" fill="#2e5aa8" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle">SUBMIT [PRIMARY]</text>
+
+        <!-- SUBMITTED -> DRAFT (return with reason) -->
+        <path d="M 476,172 V 196 Q 476,204 468,204 H 216 Q 208,204 208,196 V 172" fill="none" stroke="#4f5d75" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <rect x="280" y="196" width="124" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="342" y="205" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle">RETURN [REASON REQ.]</text>
+
+        <!-- SUBMITTED -> FINALIZED (headline coral) -->
+        <line x1="556" y1="140" x2="668" y2="140" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+        <rect x="570" y="120" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="612" y="129" fill="#bf4520" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle">FINALIZE [STAFF]</text>
+
+        <!-- FINALIZED -> End dot -->
+        <line x1="828" y1="140" x2="884" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- FINALIZED -> Appeal SUBMITTED -->
+        <path d="M 748,172 V 240 Q 748,248 740,248 H 148 Q 140,248 140,256 V 288" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <rect x="380" y="238" width="144" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="452" y="247" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle">APPEAL [WINDOW OPEN]</text>
+
+        <!-- Appeal chain: SUBMITTED -> UNDER_REVIEW -> APPROVED -> COMPLETED -->
+        <line x1="216" y1="316" x2="276" y2="316" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="428" y1="316" x2="488" y2="316" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="640" y1="316" x2="700" y2="316" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- UNDER_REVIEW -> REJECTED -->
+        <line x1="352" y1="344" x2="352" y2="352" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="852" y1="316" x2="884" y2="316" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Start / End dots -->
+        <circle cx="62" cy="140" r="6" fill="#2d3142"/>
+        <circle cx="896" cy="140" r="8" fill="none" stroke="#2d3142" stroke-width="1.4"/>
+        <circle cx="896" cy="140" r="5" fill="#2d3142"/>
+
+        <circle cx="896" cy="316" r="8" fill="none" stroke="#2d3142" stroke-width="1.4"/>
+        <circle cx="896" cy="316" r="5" fill="#2d3142"/>
+
+        <!-- Grade Sheet States -->
+        <rect x="128" y="108" width="160" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="128" y="108" width="160" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1.2"/>
+        <text x="208" y="136" fill="#2d3142" font-size="13" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">DRAFT</text>
+        <text x="208" y="154" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">Co-lecturers / TAs edit</text>
+
+        <rect x="396" y="108" width="160" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="396" y="108" width="160" height="64" rx="8" fill="#ffffff" stroke="#2e5aa8" stroke-width="1.2"/>
+        <text x="476" y="136" fill="#2d3142" font-size="13" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">SUBMITTED</text>
+        <text x="476" y="154" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">Locked · Staff review</text>
+
+        <rect x="668" y="108" width="160" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="668" y="108" width="160" height="64" rx="8" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.6"/>
+        <text x="748" y="136" fill="#2d3142" font-size="13" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">FINALIZED</text>
+        <text x="748" y="154" fill="#bf4520" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">Immutable · GPA visible</text>
+
+        <!-- Appeal States -->
+        <rect x="64" y="288" width="152" height="56" rx="8" fill="#f5f5f5"/>
+        <rect x="64" y="288" width="152" height="56" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1.1"/>
+        <text x="140" y="314" fill="#2d3142" font-size="11.5" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">SUBMITTED</text>
+        <text x="140" y="330" fill="#4f5d75" font-size="7.5" font-family="Geist Mono, monospace" text-anchor="middle">1 open per score</text>
+
+        <rect x="276" y="288" width="152" height="56" rx="8" fill="#f5f5f5"/>
+        <rect x="276" y="288" width="152" height="56" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1.1"/>
+        <text x="352" y="314" fill="#2d3142" font-size="11.5" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">UNDER_REVIEW</text>
+        <text x="352" y="330" fill="#4f5d75" font-size="7.5" font-family="Geist Mono, monospace" text-anchor="middle">or REJECTED (reason)</text>
+
+        <rect x="488" y="288" width="152" height="56" rx="8" fill="#f5f5f5"/>
+        <rect x="488" y="288" width="152" height="56" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1.1"/>
+        <text x="564" y="314" fill="#2d3142" font-size="11.5" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">APPROVED</text>
+        <text x="564" y="330" fill="#4f5d75" font-size="7.5" font-family="Geist Mono, monospace" text-anchor="middle">grade_corrections log</text>
+
+        <rect x="700" y="288" width="152" height="56" rx="8" fill="#f5f5f5"/>
+        <rect x="700" y="288" width="152" height="56" rx="8" fill="#ececec" stroke="#4f5d75" stroke-width="1.1"/>
+        <text x="776" y="314" fill="#2d3142" font-size="11.5" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">COMPLETED</text>
+        <text x="776" y="330" fill="#4f5d75" font-size="7.5" font-family="Geist Mono, monospace" text-anchor="middle">Score + GPA updated</text>
+
+        <!-- Legend -->
+        <line x1="24" y1="388" x2="936" y2="388" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <rect x="24" y="402" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <text x="46" y="410" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Focal Immutable State (FINALIZED)</text>
+
+        <line x1="284" y1="407" x2="316" y2="407" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="324" y="410" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Lecturer Submit (PRIMARY)</text>
+
+        <line x1="504" y1="407" x2="536" y2="407" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="544" y="410" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Return / Edit / Appeal</text>
+
+        <circle cx="716" cy="407" r="5" fill="#2d3142"/>
+        <text x="728" y="410" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Start</text>
+        <circle cx="788" cy="407" r="6" fill="none" stroke="#2d3142" stroke-width="1.2"/>
+        <circle cx="788" cy="407" r="3.5" fill="#2d3142"/>
+        <text x="802" y="410" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Terminal</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
