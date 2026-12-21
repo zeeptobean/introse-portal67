@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Toast from "#lib/Toast.svelte";
   import { onMount } from "svelte";
   import { api } from "#lib/api/client";
   import type { components } from "#lib/api";
@@ -133,7 +134,10 @@
       profile = result(response, "Check your profile details and try again.");
       onphoto(profile.photo);
       draft = undefined;
-      notice = "Profile changes saved.";
+      notice =
+        mode === "Edit personal details"
+          ? "Personal details saved. Your contact details are unchanged."
+          : "Profile changes saved.";
     } catch (e) {
       error = message(e);
     } finally {
@@ -151,7 +155,7 @@
     <div class="flex flex-wrap items-center gap-3">
       <button class={secondary} onclick={() => edit("Change photo")}>Change photo</button>
       <button class={secondary} onclick={() => edit("Customize fields")}>Customize fields</button>
-      {#if notice}<p role="status">{notice}</p>{/if}
+      {#if notice}<Toast message={notice} onclose={() => (notice = "")} />{/if}
     </div>
     {#each groups as group}
       <section class="rounded-lg border border-[#cbd3dd] bg-white p-5">
@@ -260,11 +264,17 @@
         <input class={field} required maxlength="300" bind:value={custom.value} />
       </label>
     {:else}
+      <datalist id="religion-options">
+        {#each ["Prefer not to say", "None", "Buddhism", "Catholicism"] as value}<option
+            {value}
+          ></option>{/each}
+      </datalist>
       {#each groups.find((g) => g.edit === mode)?.keys ?? [] as key}
         <label>
           {labels[key]}
           <input
             class={field}
+            list={key === "religion" ? "religion-options" : undefined}
             type={key === "personal_email" ? "email" : "text"}
             maxlength="300"
             bind:value={draft.fields[key]}

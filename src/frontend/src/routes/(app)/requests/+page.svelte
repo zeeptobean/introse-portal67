@@ -1,4 +1,15 @@
 <script lang="ts">
+  import { terms } from "#lib/academics/data";
+  import { dateKey, type Term } from "#lib/academics/calendar";
+  import Toast from "#lib/Toast.svelte";
+  let semesters = $state<Term[]>([]);
+  let semesterId = $state("");
+  let confirmation = $state("");
+  const semester = $derived(semesters.find((t) => t.id === semesterId));
+  import Panel from "#lib/Panel.svelte";
+  import RequestDetail from "./RequestDetail.svelte";
+  let openId = $state<string>();
+  let revising = $state(false);
   import { onMount } from "svelte";
   import EvidenceFields from "./EvidenceFields.svelte";
   import { cleanFields, formFor, type Templates } from "./forms";
@@ -20,7 +31,6 @@
   import Editor from "../(staff)/Editor.svelte";
   import { field } from "../(staff)/staff";
   import { pickupStatus } from "./forms";
-  import { dateKey } from "#lib/academics/calendar";
   import StatusBadge from "./StatusBadge.svelte";
   import { formatDateTime, apiErrorMessage } from "#lib/util";
   import {
@@ -63,12 +73,24 @@
     loading = false;
   }
 
+  onMount(() => {
+    void terms()
+      .then((data) => (semesters = data))
+      .catch(() => {
+        semesters = [];
+      });
+  });
+
   $effect(() => {
     loadRequests();
   });
 
   const filtered = $derived(
     requests.filter((r) => {
+      if (semester) {
+        const day = dateKey(new Date(r.submitted_at));
+        if (day < semester.starts_on || day > semester.ends_on) return false;
+      }
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
       const q = query.trim().toLowerCase();
       if (!q) return true;
@@ -119,7 +141,7 @@
     try {
       const attachments = await attachmentsFromFiles(files);
       for (let attempt = 0; ; attempt++) {
-        const { error, response } = await api.POST("/api/affairs/requests", {
+        const { data, error, response } = await api.POST("/api/affairs/requests", {
           body: {
             request_type_code: requestType,
             purpose: trimmed,
@@ -130,6 +152,10 @@
         });
 
         if (!error && response.ok) {
+          confirmation =
+            "Request submitted" +
+            (data?.tracking_code ? " · " + data.tracking_code : "") +
+            ". Follow it in your request history.";
           showNew = false;
           void loadRequests();
           return;
@@ -176,6 +202,7 @@
 
 <div class="mb-4 flex flex-wrap items-center gap-3">
   <select
+    aria-label="Request status"
     bind:value={statusFilter}
     class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
   >
@@ -183,6 +210,15 @@
     {#each REQUEST_STATUSES as status (status)}
       <option value={status}>{STATUS_LABELS[status]}</option>
     {/each}
+  </select>
+  <select
+    aria-label="Semester submitted"
+    bind:value={semesterId}
+    disabled={!semesters.length}
+    class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+  >
+    <option value="">All semesters</option>
+    {#each semesters as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
   </select>
   <input
     type="search"
@@ -228,7 +264,24 @@
               <p class="text-xs text-emerald-800">{pickupStatus(r, dateKey(new Date()))}</p>
             </td>
             <td class="px-4 py-3 text-right">
-              <a href="/requests/{r.id}" class="font-medium text-sky-700 hover:underline">Open</a>
+              <a
+                href="/requests/{r.id}"
+                onclick={(event) => {
+                  if (
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    event.button !== 0
+                  )
+                    return;
+                  event.preventDefault();
+                  openId = r.id;
+                }}
+                class="font-medium text-sky-700 hover:underline"
+              >
+                Open
+              </a>
             </td>
           </tr>
         {:else}
@@ -308,3 +361,11 @@
     {/if}
   </Editor>
 {/if}
+
+{#if openId}
+  <Panel drawer title="Request details" busy={revising} onclose={() => (openId = undefined)}>
+    <RequestDetail id={openId} onchanged={loadRequests} bind:savingRevise={revising} />
+  </Panel>
+{/if}
+
+{#if confirmation}<Toast message={confirmation} onclose={() => (confirmation = "")} />{/if}

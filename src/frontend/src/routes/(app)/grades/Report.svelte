@@ -95,8 +95,8 @@
             Grade conversion unavailable
           </p>{/if}
         {#if row.score != null}<Breakdown
-            course={row.course.code}
-            enrollment={row.enrollment_id}
+            {row}
+            term={semester.term}
             section={async () => row.section_id ?? section(row.enrollment_id)}
           />{/if}
       </li>

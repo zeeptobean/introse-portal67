@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Toast from "#lib/Toast.svelte";
+  let notice = $state("");
   import { api } from "#lib/api/client";
   import type { components } from "#lib/api";
   import { APPEAL_STATUS_LABELS, type GradeAppeal } from "./manage/grades-manager";
@@ -43,6 +45,8 @@
         "Could not submit the grade review. Check whether the appeal window is open.",
       );
       submitted = [saved, ...submitted];
+      notice =
+        "Grade review submitted for " + saved.component + ". Your official score is unchanged.";
       open = false;
     } catch (e) {
       error = message(e);
@@ -104,3 +108,5 @@
     </p>
   </Editor>
 {/if}
+
+{#if notice}<Toast message={notice} onclose={() => (notice = "")} />{/if}

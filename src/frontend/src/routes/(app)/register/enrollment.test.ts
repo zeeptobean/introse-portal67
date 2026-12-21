@@ -42,3 +42,15 @@ it("replays the same command after a lost response", async () => {
   expect(api.POST.mock.calls[0]).toEqual(api.POST.mock.calls[1]);
   expect(api.GET).not.toHaveBeenCalled();
 });
+
+it("distinguishes a full class on immediate and queued refusal", async () => {
+  api.POST.mockResolvedValueOnce({
+    response: { status: 409 },
+    error: { code: "SECTION_CAPACITY_EXCEEDED", error: "Unavailable" },
+  });
+  expect(await settleEnrollment(attempt())).toEqual({ status: "full" });
+  api.GET.mockResolvedValueOnce({
+    data: { status: "REJECTED", error_code: "SECTION_CAPACITY_EXCEEDED" },
+  });
+  expect(await settleEnrollment(attempt())).toEqual({ status: "full" });
+});

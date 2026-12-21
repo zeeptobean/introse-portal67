@@ -1,5 +1,8 @@
 <!-- src/routes/staff/requests/+page.svelte -->
 <script lang="ts">
+  import Toast from "#lib/Toast.svelte";
+  import Panel from "#lib/Panel.svelte";
+  import Editor from "../../(staff)/Editor.svelte";
   import { page } from "$app/state";
   import RevisionEvidence from "../RevisionEvidence.svelte";
   import { api } from "#lib/api/client";
@@ -35,6 +38,11 @@
   let detailLoading = $state(false);
   let detailError = $state("");
   let nextStatus = $state<RequestStatus | "">("");
+  let confirming = $state(false);
+  const needsConfirmation = $derived(
+    nextStatus === "REJECTED" || nextStatus === "REQUIRES_INFORMATION",
+  );
+  let outcome = $state("");
   let reason = $state("");
   let actionError = $state("");
   let actionPending = $state(false);
@@ -99,6 +107,8 @@
   );
 
   async function openDetail(id: string) {
+    confirming = false;
+    outcome = "";
     detailId = id;
     detail = null;
     nextStatus = "";
@@ -113,20 +123,25 @@
     const id = detailId;
     detailLoading = true;
     detailError = "";
-    const { data, error } = await api.GET("/api/affairs/requests/{id}", {
-      params: { path: { id: detailId } },
-    });
-    if (detailId !== id) return;
-    if (error || !data) {
-      detailError = apiErrorMessage(error, "Could not load the request.");
-    } else {
-      detail = data;
-      pickup = today;
-      verified = false;
-      nextStatus = "";
-      reason = "";
+    try {
+      const { data, error } = await api.GET("/api/affairs/requests/{id}", {
+        params: { path: { id: detailId } },
+      });
+      if (detailId !== id) return;
+      if (error || !data) {
+        detailError = apiErrorMessage(error, "Could not load the request.");
+      } else {
+        detail = data;
+        pickup = today;
+        verified = false;
+        nextStatus = "";
+        reason = "";
+      }
+    } catch {
+      if (detailId === id) detailError = "Could not load the request.";
+    } finally {
+      if (detailId === id) detailLoading = false;
     }
-    detailLoading = false;
   }
 
   function closeDetail() {
@@ -136,8 +151,14 @@
     actionError = "";
   }
 
-  async function applyReview(e: SubmitEvent) {
+  function startDecision(e: SubmitEvent) {
     e.preventDefault();
+    if (needsConfirmation) confirming = true;
+    else void applyReview();
+  }
+
+  async function applyReview() {
+    if (needsConfirmation && !confirming) return;
     if (!detail || !nextStatus || actionPending) return;
     if (nextStatus === "APPROVED" && isCertificate(detail.request_type_code) && !verified) return;
     if (nextStatus === "COMPLETED" && detail.pickup_date && detail.pickup_date > today) {
@@ -170,10 +191,20 @@
       if (error || !data) {
         actionError = apiErrorMessage(error, "Could not apply the decision.");
         // A conflict means the request moved on; re-read it so the reviewer sees current state.
-        if (error && typeof error === "object" && "version" in error) void loadDetail();
+        if (error && typeof error === "object" && "version" in error) {
+          confirming = false;
+          void loadDetail();
+        }
         return;
       }
 
+      confirming = false;
+      outcome = "Decision saved · " + STATUS_LABELS[data.status];
+      if (isCertificate(data.request_type_code)) {
+        if (data.status === "APPROVED") outcome = "Certificate verified.";
+        if (data.status === "REJECTED")
+          outcome = "Certificate rejected. The student can see your feedback.";
+      }
       detail = data;
       pickup = today;
       verified = false;
@@ -315,187 +346,205 @@
 </div>
 
 {#if detailId}
-  <div
-    class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-16"
-    role="dialog"
-    tabindex="-1"
-    aria-modal="true"
-    aria-label="Review request"
-    onclick={(e) => {
-      if (e.target === e.currentTarget && !actionPending) closeDetail();
-    }}
-    onkeydown={(e) => e.key === "Escape" && !actionPending && closeDetail()}
+  <Panel
+    drawer
+    title={"Review request " + (detail?.tracking_code ?? "")}
+    busy={actionPending}
+    onclose={closeDetail}
   >
-    <div class="w-full max-w-2xl rounded-lg bg-white shadow-xl">
-      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-        <h2 class="text-base font-semibold text-brand-950">
-          Review request {detail?.tracking_code ?? ""}
-        </h2>
-        <button
-          onclick={closeDetail}
-          disabled={actionPending}
-          aria-label="Close"
-          class="text-xl text-slate-400 hover:text-slate-600"
-        >
-          &times;
-        </button>
-      </div>
-
-      <div class="max-h-[70vh] space-y-5 overflow-y-auto p-5 text-sm">
-        {#if detailLoading}
-          <p class="py-8 text-center text-slate-500">Loading…</p>
-        {:else if detailError}
-          <div class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
-            {detailError}
-            <button onclick={loadDetail} class="ml-2 font-medium underline">Retry</button>
-          </div>
-        {:else if detail}
-          <dl class="grid grid-cols-2 gap-x-4 gap-y-2">
-            <div>
-              <dt class="text-xs uppercase text-slate-500">Student</dt>
-              <dd class="text-brand-950">
-                {detail.student.full_name} ({detail.student.institutional_id ?? "—"})
-              </dd>
-            </div>
-            <div>
-              <dt class="text-xs uppercase text-slate-400 text-slate-500">Type</dt>
-              <dd>{REQUEST_TYPE_LABELS[detail.request_type_code]}</dd>
-            </div>
-            <div>
-              <dt class="text-xs uppercase text-slate-500">Status</dt>
-              <dd><StatusBadge status={detail.status} /> · v{detail.version}</dd>
-            </div>
-            <div>
-              <dt class="text-xs uppercase text-slate-400 text-slate-500">Updated</dt>
-              <dd>{formatDateTime(detail.updated_at)}</dd>
-            </div>
-          </dl>
-
+    <div class="space-y-5 text-sm">
+      {#if detailLoading}
+        <p class="py-8 text-center text-slate-500">Loading…</p>
+      {:else if detailError}
+        <div class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+          {detailError}
+          <button onclick={loadDetail} class="ml-2 font-medium underline">Retry</button>
+        </div>
+      {:else if detail}
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-2">
           <div>
-            <h3 class="mb-1 font-medium text-slate-700">Purpose</h3>
-            <p class="whitespace-pre-wrap text-slate-600">{detail.purpose}</p>
+            <dt class="text-xs uppercase text-slate-500">Student</dt>
+            <dd class="text-brand-950">
+              {detail.student.full_name} ({detail.student.institutional_id ?? "—"})
+            </dd>
           </div>
+          <div>
+            <dt class="text-xs uppercase text-slate-400 text-slate-500">Type</dt>
+            <dd>{REQUEST_TYPE_LABELS[detail.request_type_code]}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase text-slate-500">Status</dt>
+            <dd><StatusBadge status={detail.status} /> · v{detail.version}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase text-slate-400 text-slate-500">Updated</dt>
+            <dd>{formatDateTime(detail.updated_at)}</dd>
+          </div>
+        </dl>
 
-          {#if detail.staff_reason}
-            <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
-              Latest staff note: {detail.staff_reason}
-            </div>
-          {/if}
+        <div>
+          <h3 class="mb-1 font-medium text-slate-700">Purpose</h3>
+          <p class="whitespace-pre-wrap text-slate-600">{detail.purpose}</p>
+        </div>
 
-          {#if detail.revisions?.length}
-            <div>
-              <h3 class="mb-1 font-medium text-slate-700">Revisions</h3>
-              <ol class="space-y-2">
-                {#each detail.revisions as rev (rev.revision_number)}
-                  <li class="rounded-md border border-slate-200 px-3 py-2">
-                    <p class="text-xs text-slate-400 text-slate-500">
-                      Revision {rev.revision_number} · {formatDateTime(rev.submitted_at)}
-                    </p>
-                    <p class="whitespace-pre-wrap">{rev.purpose}</p>
-                    <RevisionEvidence requestId={detail.id} revision={rev} />
-                  </li>
-                {/each}
-              </ol>
-            </div>
-          {/if}
-
-          {#if detail.history?.length}
-            <div>
-              <h3 class="mb-1 font-medium text-slate-700">History</h3>
-              <ul class="space-y-1">
-                {#each detail.history as event (event.id)}
-                  <li class="text-xs text-slate-500">
-                    {formatDateTime(event.created_at)} — {event.actor.full_name}
-                    {event.from_status
-                      ? `${STATUS_LABELS[event.from_status]} → `
-                      : ""}{STATUS_LABELS[event.to_status]}
-                    {event.reason ? `(${event.reason})` : ""}
-                  </li>
-                {/each}
-              </ul>
-            </div>
-          {/if}
-
-          {#if pickupStatus(detail, today)}<p class="font-medium text-emerald-800">
-              {pickupStatus(detail, today)}
-            </p>{/if}
-          {#if availableNext.length}
-            <form onsubmit={applyReview} class="space-y-3 border-t border-slate-200 pt-4">
-              <label class="block">
-                <span class="mb-1 block font-medium text-slate-700">Decision</span>
-                <select
-                  bind:value={nextStatus}
-                  required
-                  class="w-full rounded-md border border-slate-300 px-3 py-2"
-                >
-                  <option value="" disabled>Choose a next status…</option>
-                  {#each availableNext as status (status)}
-                    <option value={status}>
-                      {decisionLabel(detail.request_type_code, status) || STATUS_LABELS[status]}
-                    </option>
-                  {/each}
-                </select>
-              </label>
-
-              {#if nextStatus === "APPROVED" && requiresPickup(detail.request_type_code)}
-                <label class="block">
-                  Pickup date
-                  <input
-                    type="date"
-                    required
-                    min={today}
-                    bind:value={pickup}
-                    class="ml-3 rounded border border-slate-300 p-2"
-                  />
-                </label>
-                <p class="text-xs text-slate-600">
-                  Choose today to mark ready for pickup, or schedule a later collection date.
-                </p>
-              {:else if nextStatus === "APPROVED" && isCertificate(detail.request_type_code)}
-                <label class="flex items-center gap-2">
-                  <input required type="checkbox" bind:checked={verified} />
-                  I checked the certificate details and supporting evidence.
-                </label>
-              {/if}
-              {#if reasonRequired}
-                <label class="block">
-                  <span class="mb-1 block font-medium text-slate-700">Reason</span>
-                  <textarea
-                    bind:value={reason}
-                    required
-                    maxlength="1000"
-                    rows="3"
-                    placeholder="Explain the decision or ask for missing information…"
-                    class="w-full rounded-md border border-slate-300 px-3 py-2"></textarea>
-                </label>
-              {/if}
-
-              {#if actionError}
-                <p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
-                  {actionError}
-                </p>
-              {/if}
-
-              <div class="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={actionPending || !nextStatus}
-                  class="rounded-md bg-brand-950 px-4 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
-                >
-                  {actionPending
-                    ? "Saving…"
-                    : (nextStatus && decisionLabel(detail.request_type_code, nextStatus)) ||
-                      "Apply decision"}
-                </button>
-              </div>
-            </form>
-          {:else}
-            <p class="rounded-md bg-slate-50 px-3 py-2 text-slate-500">
-              This request is {STATUS_LABELS[detail.status].toLowerCase()} and needs no further action.
-            </p>
-          {/if}
+        {#if detail.staff_reason}
+          <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+            Latest staff note: {detail.staff_reason}
+          </div>
         {/if}
-      </div>
+
+        {#if detail.revisions?.length}
+          <div>
+            <h3 class="mb-1 font-medium text-slate-700">Revisions</h3>
+            <ol class="space-y-2">
+              {#each detail.revisions as rev (rev.revision_number)}
+                <li class="rounded-md border border-slate-200 px-3 py-2">
+                  <p class="text-xs text-slate-400 text-slate-500">
+                    Revision {rev.revision_number} · {formatDateTime(rev.submitted_at)}
+                  </p>
+                  <p class="whitespace-pre-wrap">{rev.purpose}</p>
+                  <RevisionEvidence requestId={detail.id} revision={rev} />
+                </li>
+              {/each}
+            </ol>
+          </div>
+        {/if}
+
+        {#if detail.history?.length}
+          <div>
+            <h3 class="mb-1 font-medium text-slate-700">History</h3>
+            <ul class="space-y-1">
+              {#each detail.history as event (event.id)}
+                <li class="text-xs text-slate-500">
+                  {formatDateTime(event.created_at)} — {event.actor.full_name}
+                  {event.from_status ? `${STATUS_LABELS[event.from_status]} → ` : ""}{STATUS_LABELS[
+                    event.to_status
+                  ]}
+                  {event.reason ? `(${event.reason})` : ""}
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+
+        {#if pickupStatus(detail, today)}<p class="font-medium text-emerald-800">
+            {pickupStatus(detail, today)}
+          </p>{/if}
+        {#if outcome}<Toast message={outcome} onclose={() => (outcome = "")} />{/if}
+        {#if availableNext.length}
+          <form onsubmit={startDecision} class="space-y-3 border-t border-slate-200 pt-4">
+            <label class="block">
+              <span class="mb-1 block font-medium text-slate-700">Decision</span>
+              <select
+                bind:value={nextStatus}
+                disabled={actionPending}
+                onchange={() => {
+                  actionError = "";
+                  reason = "";
+                  outcome = "";
+                }}
+                required
+                class="w-full rounded-md border border-slate-300 px-3 py-2"
+              >
+                <option value="" disabled>Choose a next status…</option>
+                {#each availableNext as status (status)}
+                  <option value={status}>
+                    {decisionLabel(detail.request_type_code, status) || STATUS_LABELS[status]}
+                  </option>
+                {/each}
+              </select>
+            </label>
+
+            {#if nextStatus === "APPROVED" && requiresPickup(detail.request_type_code)}
+              <label class="block">
+                Pickup date
+                <input
+                  type="date"
+                  required
+                  min={today}
+                  bind:value={pickup}
+                  class="ml-3 rounded border border-slate-300 p-2"
+                />
+              </label>
+              <p class="text-xs text-slate-600">
+                Choose today to mark ready for pickup, or schedule a later collection date.
+              </p>
+            {:else if nextStatus === "APPROVED" && isCertificate(detail.request_type_code)}
+              <label class="flex items-center gap-2">
+                <input required type="checkbox" bind:checked={verified} />
+                I checked the certificate details and supporting evidence.
+              </label>
+            {/if}
+            {#if reasonRequired && !needsConfirmation}
+              <label class="block">
+                <span class="mb-1 block font-medium text-slate-700">Reason</span>
+                <textarea
+                  bind:value={reason}
+                  required
+                  maxlength="1000"
+                  rows="3"
+                  placeholder="Explain the decision or ask for missing information…"
+                  class="w-full rounded-md border border-slate-300 px-3 py-2"></textarea>
+              </label>
+            {/if}
+
+            {#if actionError && !confirming}
+              <p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                {actionError}
+              </p>
+            {/if}
+
+            <div class="flex justify-end">
+              <button
+                type="submit"
+                disabled={actionPending || !nextStatus}
+                class="rounded-md bg-brand-950 px-4 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+              >
+                {actionPending
+                  ? "Saving…"
+                  : (nextStatus && decisionLabel(detail.request_type_code, nextStatus)) ||
+                    "Apply decision"}
+              </button>
+            </div>
+          </form>
+        {:else}
+          <p class="rounded-md bg-slate-50 px-3 py-2 text-slate-500">
+            This request is {STATUS_LABELS[detail.status].toLowerCase()} and needs no further action.
+          </p>
+        {/if}
+      {/if}
     </div>
-  </div>
+    {#if confirming && detail && needsConfirmation}
+      {@const reject = nextStatus === "REJECTED"}
+      <Editor
+        title={reject ? "Reject this request?" : "Ask for more information"}
+        description={[detail.tracking_code, detail.student.full_name].join(" · ")}
+        submit={reject ? "Reject request" : "Send to student"}
+        danger={reject}
+        busy={actionPending}
+        error={actionError}
+        onsave={applyReview}
+        onclose={() => {
+          confirming = false;
+          actionError = "";
+        }}
+      >
+        {#if reject}
+          <div class="rounded-lg bg-red-50 p-4 text-red-900">
+            <strong>The student sees this reason</strong>
+            <p class="mt-1">A rejected request stays in the history and cannot be reopened.</p>
+          </div>
+        {/if}
+        <label>
+          {reject ? "Reason, required" : "What does the student need to provide?"}
+          <textarea
+            required
+            maxlength="1000"
+            bind:value={reason}
+            rows="4"
+            class="mt-2 block w-full rounded-md border border-slate-300 p-3"></textarea>
+        </label>
+      </Editor>
+    {/if}
+  </Panel>
 {/if}

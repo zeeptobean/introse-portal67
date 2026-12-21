@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Panel from "#lib/Panel.svelte";
+  import Editor from "../(staff)/Editor.svelte";
+  import { primary, secondary } from "../(staff)/staff";
   import { onMount } from "svelte";
   import { api, withAuth } from "#lib/api/client";
   import ProjectCatalog from "./ProjectCatalog.svelte";
@@ -70,6 +73,8 @@
 
   let q = $state("");
   let kindFilter = $state<"all" | "course" | "specialized_topic">("all");
+  let departments = $state<{ id: string; department_name: string }[]>([]);
+  let departmentFilter = $state("all");
   let campusFilter = $state("all");
   let pickerGroup = $state<CourseGroup | null>(null);
 
@@ -110,6 +115,7 @@
       const text = `${s.course.code} ${s.course.name}`.toLowerCase();
       return (
         (q.trim() === "" || text.includes(q.trim().toLowerCase())) &&
+        (departmentFilter === "all" || s.department_id === departmentFilter) &&
         (kindFilter === "all" || s.course.kind === kindFilter) &&
         (campusFilter === "all" || s.schedules.some((sc) => sc.classroom.campus === campusFilter))
       );
@@ -230,11 +236,19 @@
   }
 
   onMount(() => {
+    void api
+      .GET("/api/academic/departments")
+      .then((r) => (departments = r.data ?? []))
+      .catch(() => {
+        departments = [];
+      });
     void loadAll();
     void loadPetitions();
   });
 
-  type Pending = EnrollmentAttempt & { label: string };
+  type Pending = EnrollmentAttempt & { label: string; courseId: string };
+  let checkingSeat = $state<Pending>();
+  let full = $state<Pending>();
   let pending = $state<Pending[]>([]);
 
   async function register(section: Section) {
@@ -244,6 +258,7 @@
     await checkEnrollment(
       existing ?? {
         sectionId: section.id,
+        courseId: section.course.id,
         key: crypto.randomUUID(),
         label: section.course.code + " " + section.section_code,
       },
@@ -254,6 +269,7 @@
     if (busy) return;
     busy = true;
     notice = null;
+    checkingSeat = attempt;
     try {
       const result = await settleEnrollment(attempt);
       pending = pending.filter((item) => item.key !== attempt.key);
@@ -261,7 +277,10 @@
         pending.push(attempt);
         return;
       }
-      if (result.status === "confirmed") flash("ok", attempt.label + " · Enrollment confirmed.");
+      checkingSeat = undefined;
+      if (result.status === "full") full = attempt;
+      else if (result.status === "confirmed")
+        flash("ok", attempt.label + " · Enrollment confirmed.");
       else flash("err", attempt.label + " · " + result.message);
       await Promise.all([loadSections(), loadMine()]);
     } catch {
@@ -271,24 +290,48 @@
     }
   }
 
-  async function drop(enrollment: Enrollment) {
-    if (!confirm(`Drop ${enrollment.course.code} ${enrollment.section_code}?`)) return;
+  let dropping = $state<Enrollment>();
+  let dropKey = "";
+  let dropError = $state("");
+  async function drop() {
+    if (!dropping || busy) return;
+    if (!canDrop) {
+      dropError = "The drop deadline has passed.";
+      return;
+    }
     busy = true;
-    const res = await api.DELETE("/api/registration/sections/{id}", {
-      fetch: withAuth(fetch),
-      headers: authHeaders(),
-      params: {
-        path: { id: String(enrollment.section_id) },
-        header: { "Idempotency-Key": crypto.randomUUID() },
-      },
-    });
-    busy = false;
-    if (res.response.ok) {
+    dropError = "";
+    try {
+      const res = await api.DELETE("/api/registration/sections/{id}", {
+        params: {
+          path: { id: String(dropping.section_id) },
+          header: { "Idempotency-Key": dropKey },
+        },
+      });
+      if (!res.response.ok || res.data?.status !== "cancelled") {
+        dropError = res.error?.error ?? "Could not confirm the drop. Refresh your registrations.";
+        return;
+      }
+      dropping = undefined;
       flash("ok", "Dropped. The seat was released.");
       await Promise.all([loadSections(), loadMine()]);
-    } else {
-      flash("err", res.error?.error ?? "Could not drop the enrollment.");
+    } catch {
+      if (dropping) dropError = "Could not confirm the drop. Refresh your registrations.";
+      else catalogError = "Refresh to see the latest registrations.";
+    } finally {
+      busy = false;
     }
+  }
+
+  function chooseAnother(attempt: Pending) {
+    full = undefined;
+    tab = "catalog";
+    const alternatives = sections.filter(
+      (s) =>
+        s.course.id === attempt.courseId && s.id !== attempt.sectionId && s.seats_available > 0,
+    );
+    if (alternatives.length && canAdd) choose(groupByCourse(alternatives)[0]);
+    else flash("err", "No other class is currently available for this course.");
   }
 
   const tabs = [
@@ -320,6 +363,7 @@
 
 {#if notice}
   <div
+    role="status"
     class="mb-4 rounded border px-4 py-3 text-sm {notice.kind === 'ok'
       ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
       : 'border-red-300 bg-red-50 text-red-900'}"
@@ -395,7 +439,7 @@
     {/if}
 
     {#if !catalogError}
-      <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label class="lg:col-span-2 text-sm">
           <span class="mb-1 block font-medium text-slate-700">Search</span>
           <input
@@ -414,6 +458,19 @@
             <option value="all">All campuses</option>
             {#each Object.entries(CAMPUS_LABELS) as [value, label] (value)}<option {value}>
                 {label}
+              </option>{/each}
+          </select>
+        </label>
+        <label class="text-sm">
+          <span class="mb-1 block font-medium text-slate-700">Department</span>
+          <select
+            bind:value={departmentFilter}
+            disabled={!departments.length}
+            class="w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="all">All departments</option>
+            {#each departments as dep (dep.id)}<option value={dep.id}>
+                {dep.department_name}
               </option>{/each}
           </select>
         </label>
@@ -524,7 +581,7 @@
         </thead>
         <tbody>
           {#each myGroups as group (group.code)}
-            {@const en = group.items[0]}
+            {@const en = group.items.find((item) => item.status === "enrolled")}
             <tr class="border-b border-slate-100 last:border-0">
               <td class="px-4 py-3">
                 <span
@@ -551,7 +608,11 @@
               <td class="px-4 py-3 text-right">
                 {#if en && en.status === "enrolled" && !en.graded && canDrop}
                   <button
-                    onclick={() => drop(en)}
+                    onclick={() => {
+                      dropError = "";
+                      dropKey = crypto.randomUUID();
+                      dropping = en;
+                    }}
                     disabled={busy}
                     class="font-medium text-red-700 hover:underline disabled:opacity-50"
                   >
@@ -591,4 +652,59 @@
     onCancel={() => (pickerGroup = null)}
     onConfirm={register}
   />
+{/if}
+
+{#if dropping}
+  <Editor
+    title={"Drop " + dropping.course.code + "?"}
+    description={dropping.course.name + " · " + dropping.section_code}
+    submit="Drop course"
+    cancel="Keep course"
+    danger
+    {busy}
+    error={dropError}
+    onclose={() => (dropping = undefined)}
+    onsave={drop}
+  >
+    <p>All meetings for this section will be released together.</p>
+    <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-950">
+      <strong>You may not get this seat back</strong>
+      <p class="mt-1">
+        Dropping does not create a tuition refund. Getting a seat again depends on availability.
+      </p>
+    </div>
+  </Editor>
+{/if}
+
+{#if checkingSeat}
+  {@const attempt = checkingSeat}
+  <Panel
+    title="Confirming your registration"
+    description={attempt.label}
+    onclose={() => (checkingSeat = undefined)}
+  >
+    <div role="status" class="rounded-lg bg-blue-50 p-4 text-blue-950">
+      <strong>{busy ? "Please wait for the result" : "Registration is still unconfirmed"}</strong>
+      <p class="mt-1">Do not submit again. A queued seat is not confirmed.</p>
+    </div>
+    <div class="mt-5 flex gap-3">
+      <button class={primary} disabled={busy} onclick={() => checkEnrollment(attempt)}>
+        {busy ? "Checking…" : "Check result"}
+      </button>
+      <button class={secondary} onclick={() => (checkingSeat = undefined)}>Close</button>
+    </div>
+  </Panel>
+{:else if full}
+  {@const attempt = full}
+  <Panel
+    title="This group is now full"
+    description={attempt.label}
+    onclose={() => (full = undefined)}
+  >
+    <p>No registration was created. Your other courses are unchanged.</p>
+    <p class="mt-2 text-slate-600">Choose another class or check back later.</p>
+    <button class={primary + " mt-5"} disabled={busy} onclick={() => chooseAnother(attempt)}>
+      Choose another class
+    </button>
+  </Panel>
 {/if}

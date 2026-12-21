@@ -1,23 +1,8 @@
 import type { components } from "#lib/api";
-import { campusZone, dateKey } from "#lib/academics/calendar";
+import { campusZone, dateKey, periods } from "#lib/academics/calendar";
 import type { TimetableEntry } from "../register/registration";
 import type { StudentRequest } from "#lib/requests";
 
-// Period boundaries from db/services/00016_section_schedules.sql, in campus time.
-const periods = [
-  ["07:30", "08:20"],
-  ["08:20", "09:10"],
-  ["09:10", "10:00"],
-  ["10:00", "10:50"],
-  ["10:50", "11:40"],
-  ["13:30", "14:20"],
-  ["14:20", "15:10"],
-  ["15:10", "16:00"],
-  ["16:00", "16:50"],
-  ["16:50", "17:40"],
-  ["17:50", "18:40"],
-  ["18:40", "19:30"],
-];
 const clock = new Intl.DateTimeFormat("en-GB", {
   timeZone: campusZone,
   hour: "2-digit",

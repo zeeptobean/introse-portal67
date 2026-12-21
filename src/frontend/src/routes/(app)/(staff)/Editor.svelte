@@ -36,11 +36,11 @@
   }}
 >
   <Dialog.Portal>
-    <Dialog.Overlay class="fixed inset-0 z-40 bg-slate-950/40" />
+    <Dialog.Overlay class="fixed inset-0 z-[60] bg-slate-950/40" />
     <Dialog.Content
       escapeKeydownBehavior={busy ? "ignore" : "close"}
       interactOutsideBehavior={busy ? "ignore" : "close"}
-      class="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-white text-sm text-[#172c42] shadow-xl {wide
+      class="fixed top-1/2 left-1/2 z-[61] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-white text-sm text-[#172c42] shadow-xl {wide
         ? 'max-w-[880px]'
         : 'max-w-[720px]'}"
     >

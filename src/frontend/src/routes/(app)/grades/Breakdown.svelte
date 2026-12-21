@@ -1,16 +1,22 @@
 <script lang="ts">
   import Appeal from "./Appeal.svelte";
-  import { Collapsible } from "bits-ui";
-  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import Panel from "#lib/Panel.svelte";
+  import type { components } from "#lib/api";
   import { api } from "#lib/api/client";
   import Resource from "#lib/academics/Resource.svelte";
   import { unwrap } from "#lib/academics/data";
   import { scoreText, weightText } from "./grades";
   let {
     section,
-    course,
-    enrollment,
-  }: { enrollment: string; section: () => Promise<string | undefined>; course: string } = $props();
+    row,
+    term,
+  }: {
+    row: components["schemas"]["CourseResult"];
+    term: components["schemas"]["Term"];
+    section: () => Promise<string | undefined>;
+  } = $props();
+  const course = $derived(row.course.code);
+  const enrollment = $derived(row.enrollment_id);
   let open = $state(false);
   async function load() {
     const id = await section();
@@ -27,35 +33,64 @@
   }
 </script>
 
-<Collapsible.Root bind:open>
-  <Collapsible.Trigger
-    class="inline-flex items-center gap-1 text-xs font-semibold text-blue-800 hover:underline"
-    aria-label={"Assessment breakdown for " + course}
+<button
+  type="button"
+  class="inline-flex text-xs font-semibold text-blue-800 hover:underline"
+  aria-label={"Assessment breakdown for " + course}
+  onclick={() => (open = true)}
+>
+  Assessment breakdown
+</button>
+{#if open}
+  <Panel
+    title={course + " " + row.course.name}
+    description={[term.name, row.section_code, row.course.credits + " credits"].join(" · ")}
+    onclose={() => (open = false)}
   >
-    Assessment breakdown <CaretDownIcon class={open ? "rotate-180" : ""} />
-  </Collapsible.Trigger>
-  <Collapsible.Content>
-    {#if open}
-      <Resource {load} label="assessment scores">
-        {#snippet children({ id, items })}
-          <ul class="mt-2 space-y-1 rounded-md bg-slate-50 p-3 text-sm">
+    <dl
+      class="mb-5 grid grid-cols-3 gap-3 rounded-lg bg-slate-50 p-4 text-slate-600 [&_dd]:mt-1 [&_dd]:text-lg [&_dd]:font-semibold [&_dd]:text-brand-950"
+    >
+      <div>
+        <dt>Score / 10</dt>
+        <dd>{scoreText(row.score)}</dd>
+      </div>
+      <div>
+        <dt>Points / 4</dt>
+        <dd>{row.grade_points?.toFixed(2) ?? "—"}</dd>
+      </div>
+      <div>
+        <dt>Letter</dt>
+        <dd>{row.letter_grade ?? "—"}</dd>
+      </div>
+    </dl>
+    <Resource {load} label="assessment scores">
+      {#snippet children({ id, items })}
+        <table class="mb-4 w-full text-left">
+          <thead class="text-slate-600">
+            <tr>
+              <th class="pb-2">Component</th>
+              <th>Weight</th>
+              <th class="text-right">Score / 10</th>
+            </tr>
+          </thead>
+          <tbody>
             {#each items as item}
-              <li class="flex justify-between gap-3">
-                <span>{item.name} · {weightText(item.weight_basis_points)}</span>
-                <strong>{scoreText(item.score)} / 10</strong>
-              </li>
-            {:else}<li>No published component scores.</li>
-            {/each}
-          </ul>
-          {#if id && items.length}
-            <Resource load={loadAppeals} label="grade reviews">
-              {#snippet children(appeals)}
-                <Appeal {appeals} {items} {course} section={id} />
-              {/snippet}
-            </Resource>
-          {/if}
-        {/snippet}
-      </Resource>
-    {/if}
-  </Collapsible.Content>
-</Collapsible.Root>
+              <tr class="border-t border-slate-200">
+                <td class="py-2">{item.name}</td>
+                <td>{weightText(item.weight_basis_points)}</td>
+                <td class="text-right font-semibold">{scoreText(item.score)}</td>
+              </tr>
+            {:else}<tr><td class="py-3" colspan="3">No published component scores.</td></tr>{/each}
+          </tbody>
+        </table>
+        {#if id && items.length}
+          <Resource load={loadAppeals} label="grade reviews">
+            {#snippet children(appeals)}
+              <Appeal {appeals} {items} {course} section={id} />
+            {/snippet}
+          </Resource>
+        {/if}
+      {/snippet}
+    </Resource>
+  </Panel>
+{/if}
