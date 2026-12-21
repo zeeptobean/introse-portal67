@@ -155,6 +155,8 @@ These are illustrative Portal67 API endpoints synchronized with `T02-PA2.pdf` an
 | Auth (`8081`) | `GET /api/auth/oauth/callback` | Exchange/verify institutional OAuth/SSO callback |
 | Auth (`8081`) | `POST /api/auth/demo-login` | Evaluation/demo login switcher only (`FR-02`) |
 | Auth (`8081`) | `GET /api/auth/me` | Return current identity and permitted roles |
+| Auth (`8081`) | `GET /api/auth/me/profile` | *(Post-PA3)* Read own private self-declared profile (`PersonalProfile`; version `0` if empty, `Cache-Control: no-store`) |
+| Auth (`8081`) | `PUT /api/auth/me/profile` | *(Post-PA3)* Replace own private profile with optimistic concurrency (`version`); returns `409 Conflict` on stale writes |
 | Academic (`8082`) | `GET /api/academic/programs` | List degree tracks (`STANDARD` vs. `PROJECT_BASED`) |
 | Academic (`8082`) | `GET /api/academic/terms` | List academic terms (2 terms for Standard, 3 trimesters for CTĐA) |
 | Academic (`8082`) | `GET /api/academic/classrooms` | List physical classroom inventory across CS1/CS2 |
@@ -197,6 +199,13 @@ Use consistent errors, for example:
 ```
 
 The error message should be useful without leaking private data. A failed registration should not reveal another student's identity or private registration details.
+
+### Implemented Post-PA3 Contract Extensions (`src/backend/openapi/openapi.yaml`)
+
+- **Request templates:** `GET` request templates endpoint now defines a typed array schema with `code` (`RequestType`), `name`, `category`, and `required_evidence` (`attachment: boolean`, `fields: string[]`).
+- **Grade sheets (`GradeSheet`):** Extended with `students` (current roster `{ enrollment_id, full_name, institutional_id }` for Academic Affairs review), `bands` (semester conversion bands `{ minimum, letter, points }` in descending score order), and `return_reason` (latest staff feedback when returned to `DRAFT`).
+- **Grade appeals:** Component/grade entries include `appeal_closes_at` (`date-time | null`) indicating the active review window deadline.
+- **Personal profile (`PersonalProfile`):** Owner-only object `{ version, fields, hidden, custom, photo }` served exclusively via `GET`/`PUT /api/auth/me/profile` with `Cache-Control: no-store` and optimistic locking (`409 Conflict` if version changed).
 
 ---
 
