@@ -20,9 +20,9 @@ node --input-type=module -e "import {parseScore} from './src/routes/(app)/lectur
 
 Expected rejection. The helper returned 8.3. TestSaveGradesValidation rejects 8.25 on the server. The input uses step 0.1. Browser submission and persistence of a rounded score remain unconfirmed. Retest typed and pasted values, verify that an invalid batch leaves all grades unchanged and confirm 0.0 and 10.0 still save.
 
-## D04 · TC-30 · Tuition description · Open question
+## D04 · TC-30 · Tuition description · Confirmed against PA04
 
-PA04 specifies 200 characters. The tuition model's validateText permits up to 500. Verify 200, 201 and 500 through the write endpoint with disposable records before classifying this as a runtime defect.
+With the pa5 build tag, TestPA5ChargeDescription posts a charge to /api/affairs/staff/charges as Affairs staff for student 1 and term 1 with amount 1000. A 200-character description returned 201 Created as expected. A 201-character description also returned 201 Created instead of 400. The test uses an isolated migrated database. Retest both lengths after reconciling the implementation with PA04.
 
 ## Regression order
 

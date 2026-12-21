@@ -1,5 +1,11 @@
 # PA5 test execution and summary
 
+## Additional regression evidence
+
+On the test branch based on cb5f346, the local Windows Go 1.26.12 run with PostgreSQL 18 and Redis 8.12.2 used the pa5 tag, one package at a time and no race detector. Of 83 top-level tests, 82 passed, one failed (D04) and none skipped. Core statement coverage was 75.0%. The payment void and replacement amount checks and the seven-event request workflow passed. The new drop replay test passed separately after this run. These counts describe Go tests, not PA04 verdicts.
+
+The quick wrapper passed all four stages and produced the 45-row CSV and compressed archive. The expanded gateway, browser, accessibility, Lighthouse, Linux performance and containerized race runs remain unverified on this revision. Use the [manual checklist](manual-test-checklist.md) to complete the evidence.
+
 ## Regression update after merging main on 21 December 2026
 
 [How to run the suites](how-to-run.md)

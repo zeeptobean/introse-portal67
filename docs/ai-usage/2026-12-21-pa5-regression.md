@@ -8,3 +8,7 @@
 - Assistance — Added grade submission, enrollment, API and browser checks and an isolated Go runner. Wrote the reproduction guide.
 - Verification — Node grade tests and PostgreSQL enrollment checks passed locally. The browser launched and Compose configuration validated. Integrated Docker execution remains pending.
 - Human review — Review fixture assumptions and compare actual results with PA04 before acceptance.
+
+## Follow-up
+
+The tester requested missing workflow checks and evidence packaging on the testing branch. Codex added isolated database cases, gateway workflows, browser checks, runners and a manual matrix. The local Go run exposed D04. The quick wrapper generated a report, CSV and archive. The team still needs to review test data, verify the Docker run and complete acceptance sign-off.

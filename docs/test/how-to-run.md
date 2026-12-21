@@ -1,5 +1,25 @@
 # Portal67 PA5 test guide
 
+## Recommended run for PA05
+
+Use a clean checkout of `test/pa5-execution`, Node 24, pnpm, Docker Compose v2, Edge on Windows and Chrome for Lighthouse. Start Docker and wait for `docker info` to show a server. Stop other Portal67 stacks first. Do not start the demo manually when using these wrappers. Run only on a local machine with disposable data and default ports. Use the demo password in [the frontend guide](../../src/frontend/README.md).
+
+On Windows with PowerShell 7, run from the repository root.
+
+```powershell
+git switch test/pa5-execution
+git pull --ff-only
+pwsh -File tests/pa5/run-all.ps1
+```
+
+Use `pwsh -File tests/pa5/run-all.ps1 -Quick` for frontend tests, score submission, type checks and build only. On Linux with Chrome, run `bash tests/pa5/run-all.sh`. Add `--performance` on a native Linux Docker host with k6, Python 3, curl and awk for the load, registration, health and isolation scripts. Move any previous perf-results folder before that run. Windows runs omit these Linux checks.
+
+The full wrapper builds services sequentially, creates timestamped test projects and removes their volumes on normal completion. It creates demo requests and announcements. It runs Go with the pa5 build tag, including the known 201-character charge defect. The ordinary Go suite excludes that disputed boundary. A failed suite returns a nonzero exit code after collecting evidence. If Docker is unavailable, the engine log records the failure and integration tests remain unrun.
+
+Open `test-results/<timestamp>/report.html`. Review the logs and complete `cases.csv` using the [manual checklist](manual-test-checklist.md) and [45-case matrix](traceability-matrix.md). The original ZIP or tar.gz is created before manual review. Repack the reviewed folder with the additional evidence. Review screenshots, logs and network metadata for personal data before sharing privately. Never commit raw archives. Dashboard and route checks save screenshots and filtered HTTP metadata, without request bodies or authorization headers. Failed setup can prevent screenshot creation.
+
+## Individual suites and troubleshooting
+
 Use branch `test/pa5-execution`. Run commands from the repository root in PowerShell 7. Use Node 24, pnpm as pinned in src/frontend/package.json, Microsoft Edge and Docker Desktop in Linux container mode. Use disposable demo data only. Never point these tests at a shared environment.
 
 ## 1. Fast checks without Docker
@@ -57,7 +77,7 @@ Read the demo password in [the frontend guide](../../src/frontend/README.md). En
 ```powershell
 $env:PA5_PASSWORD = Read-Host "Local seed password" -MaskInput
 $tools = Join-Path ([IO.Path]::GetTempPath()) "portal67-pa5-tools"
-npm install --prefix $tools --no-save playwright-core@1.66.1
+npm install --prefix $tools --no-save playwright-core@1.66.1 axe-core@4
 $env:NODE_PATH = Join-Path $tools "node_modules"
 node --test tests/pa5/student-api.test.mjs
 $apiResult = $LASTEXITCODE
