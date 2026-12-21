@@ -63,7 +63,9 @@
             {@render children()}
           </fieldset>
         </div>
-        {#if error}<p role="alert" class="shrink-0 bg-red-50 px-6 py-3 text-red-900">{error}</p>{/if}
+        {#if error}
+          <p role="alert" class="shrink-0 bg-red-50 px-6 py-3 text-red-900">{error}</p>
+        {/if}
         <footer class="flex shrink-0 flex-wrap gap-3 border-t border-[#cbd3dd] bg-white px-6 py-4">
           <button
             type="submit"
