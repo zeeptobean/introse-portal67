@@ -1,4 +1,7 @@
 <script lang="ts">
+  import UsersIcon from "phosphor-svelte/lib/UsersIcon";
+  import ShieldCheckIcon from "phosphor-svelte/lib/ShieldCheckIcon";
+  import LockKeyIcon from "phosphor-svelte/lib/LockKeyIcon";
   import BooksIcon from "phosphor-svelte/lib/BooksIcon";
   import MegaphoneIcon from "phosphor-svelte/lib/MegaphoneIcon";
   import BellIcon from "phosphor-svelte/lib/BellIcon";
@@ -36,7 +39,7 @@
   }
 
   $effect(() => {
-    void loadNotifications();
+    if (data.user?.role !== "SYSTEM_ADMIN") void loadNotifications();
   });
 
   async function markRead(n: Notification) {
@@ -107,6 +110,11 @@
   let role = $derived(user?.role ?? "UNKNOWN");
 
   const staff = $derived(role === "ACADEMIC_STAFF" || role === "AFFAIRS_STAFF");
+  const admin = $derived(role === "SYSTEM_ADMIN");
+  const home = $derived.by(() => {
+    if (admin) return "/admin/accounts";
+    return staff ? "/work" : "/";
+  });
   const studentNavItems = $derived([
     { label: "Today", icon: ClockIcon, href: "/dashboard" },
     { label: "Registration", icon: ListBulletsIcon, href: "/register" },
@@ -137,6 +145,14 @@
 
   const navItems = $derived.by(() => {
     let tempNavItems = [{ label: "My profile", icon: UserCircleIcon, href: "/profile" }];
+    if (admin) {
+      return [
+        { label: "Accounts", icon: UsersIcon, href: "/admin/accounts" },
+        { label: "Access policies", icon: ShieldCheckIcon, href: "/admin/policies" },
+        { label: "Security settings", icon: LockKeyIcon, href: "/admin/security" },
+        { label: "Audit log", icon: ClipboardTextIcon, href: "/admin/audit" },
+      ];
+    }
     if (role === "STUDENT") {
       tempNavItems = [...tempNavItems, ...studentNavItems];
     } else if (role === "AFFAIRS_STAFF") {
@@ -189,11 +205,12 @@
 
 <div class="min-h-screen bg-slate-100 text-slate-900 lg:flex">
   <aside
-    class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex {staff
+    class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex {staff ||
+    admin
       ? 'lg:w-[232px]'
       : 'lg:w-[195px]'} lg:flex-col lg:border-r lg:border-b-0"
   >
-    <a href={staff ? "/work" : "/"} class="block border-b border-slate-200 px-4 py-3 lg:py-4">
+    <a href={home} class="block border-b border-slate-200 px-4 py-3 lg:py-4">
       <span class="block text-xl font-bold tracking-tight text-brand-950">Portal67</span>
       <span class="mt-0.5 block text-xs text-slate-500">
         {roleMap[user?.role ?? "undefined"]} portal
@@ -201,7 +218,9 @@
     </a>
     <nav
       aria-label="Main navigation"
-      class="flex gap-1 overflow-x-auto p-2 lg:block lg:space-y-0.5 lg:overflow-visible lg:px-2 lg:py-4"
+      class="{admin
+        ? 'grid grid-cols-2 sm:grid-cols-4'
+        : 'flex overflow-x-auto'} gap-1 p-2 lg:block lg:space-y-0.5 lg:overflow-visible lg:px-2 lg:py-4"
     >
       {#each navItems as item}
         {@const Icon = item.icon}
@@ -217,89 +236,92 @@
     </nav>
   </aside>
 
-  <div class="min-w-0 flex-1 {staff ? 'lg:ml-[232px]' : 'lg:ml-[195px]'}">
+  <div class="min-w-0 flex-1 {staff || admin ? 'lg:ml-[232px]' : 'lg:ml-[195px]'}">
     <header
-      class="flex {staff
+      class="flex {staff || admin
         ? 'h-16'
         : 'h-[54px]'} items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7"
     >
       <p class="truncate text-xs text-slate-600 sm:text-sm">
-        {staff ? "HCMUS, Office of Academic Affairs" : "HCMUS, Faculty of Information Technology"}
+        {#if admin}HCMUS, System administration{:else}{staff
+            ? "HCMUS, Office of Academic Affairs"
+            : "HCMUS, Faculty of Information Technology"}{/if}
       </p>
       <div class="ml-4 flex shrink-0 items-center gap-3 sm:gap-5">
-        <div class="relative select-none" data-notifications>
-          <details bind:open={notifOpen}>
-            <summary
-              class="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100"
-              aria-label={unreadCount > 0
-                ? `Notifications (${unreadCount} unread)`
-                : "Notifications"}
-            >
-              <BellIcon size={20} weight="regular" />
-              {#if unreadCount > 0}
-                <span
-                  class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-bold text-white"
-                >
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
-              {/if}
-            </summary>
-
-            <div
-              class="absolute right-0 z-30 mt-2 w-80 rounded border border-slate-200 bg-white shadow-lg"
-            >
-              <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                <h2 class="text-sm font-semibold text-brand-950">Notifications</h2>
+        {#if !admin}<div class="relative select-none" data-notifications>
+            <details bind:open={notifOpen}>
+              <summary
+                class="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100"
+                aria-label={unreadCount > 0
+                  ? `Notifications (${unreadCount} unread)`
+                  : "Notifications"}
+              >
+                <BellIcon size={20} weight="regular" />
                 {#if unreadCount > 0}
-                  <button
-                    onclick={markAllRead}
-                    class="text-xs font-medium text-emerald-800 hover:underline"
+                  <span
+                    class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-bold text-white"
                   >
-                    Mark all as read
-                  </button>
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                {/if}
+              </summary>
+
+              <div
+                class="absolute right-0 z-30 mt-2 w-80 rounded border border-slate-200 bg-white shadow-lg"
+              >
+                <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                  <h2 class="text-sm font-semibold text-brand-950">Notifications</h2>
+                  {#if unreadCount > 0}
+                    <button
+                      onclick={markAllRead}
+                      class="text-xs font-medium text-emerald-800 hover:underline"
+                    >
+                      Mark all as read
+                    </button>
+                  {/if}
+                </div>
+
+                {#if notifLoading && notifications.length === 0}
+                  <p class="px-4 py-6 text-center text-xs text-slate-500">Loading…</p>
+                {:else if notifications.length === 0}
+                  <p class="px-4 py-6 text-centext-xs text-slate-5text-slate-500">
+                    You have no notifications.
+                  </p>
+                {:else}
+                  <ul class="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                    {#each notifications as n (n.event_id)}
+                      <li>
+                        <button
+                          onclick={() => markRead(n)}
+                          class="flex w-full items-start gap-2 px-4 py-3 text-left text-xs hover:bg-slate-50"
+                        >
+                          <span
+                            class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full {n.read_at
+                              ? 'bg-transparent'
+                              : 'bg-red-700'}"
+                            aria-hidden="true"
+                          ></span>
+                          <span class="min-w-0 flex-1">
+                            <span
+                              class={n.read_at
+                                ? "block text-slate-500"
+                                : "block font-medium text-slate-800"}
+                            >
+                              {n.message}
+                            </span>
+                            <span class="mt-0.5 block text-[11px] text-slate-400">
+                              {relativeTime(n.occurred_at)}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
                 {/if}
               </div>
-
-              {#if notifLoading && notifications.length === 0}
-                <p class="px-4 py-6 text-center text-xs text-slate-500">Loading…</p>
-              {:else if notifications.length === 0}
-                <p class="px-4 py-6 text-centext-xs text-slate-5text-slate-500">
-                  You have no notifications.
-                </p>
-              {:else}
-                <ul class="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                  {#each notifications as n (n.event_id)}
-                    <li>
-                      <button
-                        onclick={() => markRead(n)}
-                        class="flex w-full items-start gap-2 px-4 py-3 text-left text-xs hover:bg-slate-50"
-                      >
-                        <span
-                          class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full {n.read_at
-                            ? 'bg-transparent'
-                            : 'bg-red-700'}"
-                          aria-hidden="true"
-                        ></span>
-                        <span class="min-w-0 flex-1">
-                          <span
-                            class={n.read_at
-                              ? "block text-slate-500"
-                              : "block font-medium text-slate-800"}
-                          >
-                            {n.message}
-                          </span>
-                          <span class="mt-0.5 block text-[11px] text-slate-400">
-                            {relativeTime(n.occurred_at)}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
-          </details>
-        </div>
+            </details>
+          </div>
+        {/if}
         <details class="relative select-none">
           <summary
             class="flex cursor-pointer list-none items-center gap-2 rounded py-1 text-left hover:bg-slate-50"
@@ -359,7 +381,7 @@
     </header>
 
     <main
-      class="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 {staff
+      class="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 {staff || admin
         ? 'lg:px-8 lg:py-5'
         : 'lg:px-7 lg:py-6'}"
     >
