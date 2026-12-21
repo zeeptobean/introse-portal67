@@ -367,7 +367,7 @@
                   </th>
                   {#each sheet?.components as component (component.name)}
                     <th class="px-5 py-3 text-center text-xs font-semibold tracking-wide uppercase">
-                      {component.name}
+                      {component.name} ({+(component.weight_basis_points / 100).toFixed(2)}%)
                     </th>
                   {/each}
                 </tr>

@@ -53,7 +53,7 @@
     semester.conversion_missing,
   )}
   {@render summary(
-    "Cumulative GPA",
+    "Cumulative GPA (all terms)",
     report.cumulative_gpa,
     report.earned_credits,
     report.graded_credits,
