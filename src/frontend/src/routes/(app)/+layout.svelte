@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BooksIcon from "phosphor-svelte/lib/BooksIcon";
+  import MegaphoneIcon from "phosphor-svelte/lib/MegaphoneIcon";
   import BellIcon from "phosphor-svelte/lib/BellIcon";
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import ClockIcon from "phosphor-svelte/lib/ClockIcon";
@@ -11,7 +13,7 @@
   import UserCircleIcon from "phosphor-svelte/lib/UserCircleIcon";
   import type { LayoutProps } from "./$types";
   import { goto } from "$app/navigation";
-  import { api, withAuth } from "#lib/api/client";
+  import { api, withAuth, clearSession } from "#lib/api/client";
   import { page } from "$app/state";
   import type { paths } from "#lib/api";
 
@@ -103,6 +105,7 @@
   };
   let role = $derived(user?.role ?? "UNKNOWN");
 
+  const staff = $derived(role === "ACADEMIC_STAFF" || role === "AFFAIRS_STAFF");
   const studentNavItems = $derived([
     { label: "Today", icon: ClockIcon, href: "/dashboard" },
     { label: "Registration", icon: ListBulletsIcon, href: "/register" },
@@ -114,12 +117,15 @@
   ]);
 
   const affairsNavItems = $derived([
-    { label: "Manage Request", icon: ClipboardTextIcon, href: "/requests/manage" },
-    { label: "Manage Tuition", icon: CreditCardIcon, href: "/tuition/manage" },
+    { label: "Student requests", icon: ClipboardTextIcon, href: "/requests/manage" },
+    { label: "Announcements", icon: MegaphoneIcon, href: "/announcements" },
+    { label: "Tuition records", icon: CreditCardIcon, href: "/tuition/manage" },
   ]);
 
   const academicNavItems = $derived([
-    { label: "Manage grades", icon: GraduationCapIcon, href: "/grades/manage" },
+    { label: "Grade approvals", icon: GraduationCapIcon, href: "/grades/manage" },
+    { label: "Courses and sections", icon: BooksIcon, href: "/sections" },
+    { label: "Registration periods", icon: CalendarBlankIcon, href: "/windows" },
     { label: "Grade appeal", icon: GraduationCapIcon, href: "/grades/appeals" },
   ]);
 
@@ -137,13 +143,6 @@
       tempNavItems = [...tempNavItems, ...academicNavItems];
     } else if (role === "LECTURER") {
       tempNavItems = [...tempNavItems, ...lecturerNavItems];
-    } else if (role === "SYSTEM_ADMIN") {
-      tempNavItems = [
-        ...tempNavItems,
-        ...affairsNavItems,
-        ...academicNavItems,
-        ...lecturerNavItems,
-      ];
     }
     return tempNavItems;
   });
@@ -156,10 +155,7 @@
     });
     if (response.ok) {
       notifications = [];
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("access_token_expiry");
-      localStorage.removeItem("refresh_token");
-      localStorage.removeItem("refresh_token_expiry");
+      clearSession();
       signingOut = true;
       await goto("/login", { refreshAll: true });
     } else {
@@ -169,7 +165,7 @@
 </script>
 
 <svelte:head>
-  <title>Portal67 - Student portal</title>
+  <title>Portal67 - {roleMap[user?.role ?? "undefined"]}</title>
 </svelte:head>
 
 <svelte:window
@@ -180,11 +176,15 @@
 
 <div class="min-h-screen bg-slate-100 text-slate-900 lg:flex">
   <aside
-    class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[195px] lg:flex-col lg:border-r lg:border-b-0"
+    class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex {staff
+      ? 'lg:w-[232px]'
+      : 'lg:w-[195px]'} lg:flex-col lg:border-r lg:border-b-0"
   >
     <a href="/" class="block border-b border-slate-200 px-4 py-3 lg:py-4">
       <span class="block text-xl font-bold tracking-tight text-brand-950">Portal67</span>
-      <span class="mt-0.5 block text-xs text-slate-500">Student portal</span>
+      <span class="mt-0.5 block text-xs text-slate-500">
+        {roleMap[user?.role ?? "undefined"]} portal
+      </span>
     </a>
     <nav
       aria-label="Main navigation"
@@ -195,7 +195,7 @@
         <a
           href={item.href}
           aria-current={isRouteActive(page.url.pathname, item.href) ? "page" : undefined}
-          class="flex shrink-0 items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-950 aria-[current=page]:bg-emerald-50 aria-[current=page]:text-emerald-900 lg:w-full"
+          class="flex shrink-0 items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-950 aria-[current=page]:bg-[#e7f2ee] aria-[current=page]:text-emerald-900 lg:w-full"
         >
           <Icon size={18} weight="regular" />
           <span>{item.label}</span>
@@ -204,12 +204,14 @@
     </nav>
   </aside>
 
-  <div class="min-w-0 flex-1 lg:ml-[195px]">
+  <div class="min-w-0 flex-1 {staff ? 'lg:ml-[232px]' : 'lg:ml-[195px]'}">
     <header
-      class="flex h-[54px] items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7"
+      class="flex {staff
+        ? 'h-16'
+        : 'h-[54px]'} items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7"
     >
       <p class="truncate text-xs text-slate-600 sm:text-sm">
-        HCMUS, Faculty of Information Technology
+        {staff ? "HCMUS, Office of Academic Affairs" : "HCMUS, Faculty of Information Technology"}
       </p>
       <div class="ml-4 flex shrink-0 items-center gap-3 sm:gap-5">
         <div class="relative select-none" data-notifications>
@@ -332,7 +334,11 @@
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-7 lg:py-6">
+    <main
+      class="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 {staff
+        ? 'lg:px-8 lg:py-5'
+        : 'lg:px-7 lg:py-6'}"
+    >
       {@render children()}
     </main>
   </div>

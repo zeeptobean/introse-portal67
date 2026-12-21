@@ -1,4 +1,4 @@
-import type { components } from "#lib/api";
+import type { components, operations } from "#lib/api";
 
 export type GradeSheet = components["schemas"]["GradeSheet"];
 export type GradeComponent = components["schemas"]["GradeComponent"];
@@ -12,16 +12,36 @@ export type GradeAppealState = components["schemas"]["GradeAppealState"];
 export type AppealStatus = components["schemas"]["GradeAppealState"]["status"];
 
 /** Item of `GET /api/grades/sheets/submitted` — inline in the spec, not a named schema. */
-export type SubmittedSheetSummary = {
-  section_id: string;
-  term_id: string;
-  section_code: string;
-  course_code: string;
-  primary_lecturer: string;
-  submitted_at: string;
-  version: number;
-  student_count: number;
-};
+type QueueItem =
+  operations["submittedSheets"]["responses"][200]["content"]["application/json"][number];
+export type SubmittedSheetSummary = Required<QueueItem>;
+
+export function isCompleteSummary(row: QueueItem): row is SubmittedSheetSummary {
+  return !!(
+    row.section_id &&
+    row.term_id &&
+    row.section_code &&
+    row.course_code &&
+    row.primary_lecturer &&
+    row.submitted_at &&
+    row.version != null &&
+    row.student_count != null
+  );
+}
+
+export function enrollmentRows(sheet: GradeSheet) {
+  const groups = new Map<string, ComponentScore[]>();
+  for (const score of sheet.scores) {
+    const scores = groups.get(score.enrollment_id) ?? [];
+    scores.push(score);
+    groups.set(score.enrollment_id, scores);
+  }
+  return Array.from(groups, ([id, scores]) => ({
+    id,
+    scores: sheet.components.map((c) => scores.find((s) => s.component === c.name)?.score),
+    total: weightedTotal(sheet.components, scores),
+  }));
+}
 
 export const SHEET_STATUS_LABELS: Record<SheetStatus, string> = {
   DRAFT: "Draft",

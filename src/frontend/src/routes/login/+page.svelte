@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { api } from "#lib/api/client";
+  import { api, saveSession } from "#lib/api/client";
 
   let identifier = $state("");
   let password = $state("");
@@ -16,8 +16,7 @@
       return;
     }
     if (data) {
-      localStorage.setItem("access_token", data.access_token);
-      localStorage.setItem("refresh_token", data.refresh_token);
+      saveSession(data);
       await goto(data.user.role === "STUDENT" ? "/dashboard" : "/profile", { refreshAll: true });
     }
   }

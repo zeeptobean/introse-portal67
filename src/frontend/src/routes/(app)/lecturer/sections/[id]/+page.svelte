@@ -30,6 +30,7 @@
   let messageKind = $state<"ok" | "err">("ok");
 
   const hasRubric = $derived(sheet !== null && sheet.components.length > 0);
+  const readOnly = $derived(sheet !== null && sheet.status !== "DRAFT");
   const canSubmit = $derived(role === "PRIMARY" && sheet?.status === "DRAFT");
 
   function setMessage(kind: "ok" | "err", text: string) {
@@ -75,7 +76,7 @@
     loading = true;
     loadError = "";
     const [rosterRes, sheetRes, sectionsRes] = await Promise.all([
-      api.GET("/api/grades/sections/:id/grades".replace(":id", "{id}"), {
+      api.GET("/api/grades/sections/{id}/grades", {
         params: { path: { id: params.id } },
       }),
       api.GET("/api/grades/sections/{id}/sheet", { params: { path: { id: params.id } } }),
@@ -144,7 +145,7 @@
       const grades = cells.map(({ enrollment_id, score }) => ({
         enrollment_id,
         score,
-      })) as GradeInput[];
+      }));
       const res = await api.PUT("/api/grades/sections/{id}/grades", {
         params: { path: { id: params.id } },
         body: { grades },
@@ -282,6 +283,7 @@
                           max="10"
                           step="0.1"
                           aria-label={`Score for ${entry.full_name}, ${component.name}`}
+                          disabled={readOnly || saving}
                           bind:value={draft[entry.enrollment_id][component.name]}
                           class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none"
                         />
@@ -324,6 +326,7 @@
                         max="10"
                         step="0.1"
                         aria-label={`Total score for ${entry.full_name}`}
+                        disabled={readOnly || saving}
                         bind:value={draft[entry.enrollment_id].TOTAL}
                         class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none"
                       />
@@ -340,7 +343,7 @@
       <div class="mt-5 flex flex-wrap items-center gap-3">
         <button
           onclick={save}
-          disabled={saving}
+          disabled={saving || readOnly}
           class="cursor-pointer rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:cursor-default disabled:opacity-60"
         >
           Save scores

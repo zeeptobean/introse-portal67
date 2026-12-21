@@ -1,14 +1,10 @@
 <script lang="ts">
+  import RevisionEvidence from "../RevisionEvidence.svelte";
   import { page } from "$app/state";
   import { api } from "#lib/api/client";
   import StatusBadge from "../StatusBadge.svelte";
   import { formatDateTime, apiErrorMessage } from "#lib/util";
-  import {
-    REQUEST_TYPE_LABELS,
-    STATUS_LABELS,
-    type RequestAttachment,
-    type StudentRequest,
-  } from "#lib/requests.js";
+  import { REQUEST_TYPE_LABELS, STATUS_LABELS, type StudentRequest } from "#lib/requests.js";
   import { attachmentsFromFiles } from "#lib/attachments.js";
 
   const id = $derived(page.params.id);
@@ -98,33 +94,6 @@
       reviseError = err instanceof Error ? err.message : "Something went wrong. Try again.";
     } finally {
       savingRevise = false;
-    }
-  }
-
-  // --- attachment downloads (need the Authorization header, so fetch a Blob) ---
-  let downloadingId = $state<string | null>(null);
-  let downloadError = $state("");
-
-  async function download(attachment: RequestAttachment) {
-    if (!request || downloadingId) return;
-    downloadingId = attachment.public_id;
-    downloadError = "";
-    try {
-      const { data, error } = await api.GET("/api/affairs/requests/{id}/attachments/{attachment}", {
-        params: { path: { id: request.id, attachment: attachment.public_id } },
-        parseAs: "blob",
-      });
-      if (error || !data) throw new Error();
-      const url = URL.createObjectURL(data);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = attachment.original_name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      downloadError = "Could not download the attachment.";
-    } finally {
-      downloadingId = null;
     }
   }
 </script>
@@ -280,13 +249,6 @@
 
     <section class="rounded-md border border-slate-200 bg-white p-6 shadow-sm">
       <h2 class="text-sm font-semibold text-slate-700">Revisions</h2>
-      {#if downloadError}
-        <p
-          class="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
-        >
-          {downloadError}
-        </p>
-      {/if}
       <ol class="mt-4 space-y-4">
         {#each request.revisions ?? [] as revision (revision.revision_number)}
           <li class="rounded-md border border-slate-100 p-3 text-sm">
@@ -294,23 +256,7 @@
               Revision {revision.revision_number} &middot; {formatDateTime(revision.submitted_at)}
             </p>
             <p class="mt-1 whitespace-pre-line text-slate-700">{revision.purpose}</p>
-            {#if revision.attachments?.length}
-              <ul class="mt-2 space-y-1">
-                {#each revision.attachments as attachment (attachment.public_id)}
-                  <li>
-                    <button
-                      onclick={() => download(attachment)}
-                      disabled={downloadingId !== null}
-                      class="text-sky-700 hover:underline disabled:opacity-60"
-                    >
-                      {downloadingId === attachment.public_id
-                        ? `Downloading ${attachment.original_name}…`
-                        : `📎 ${attachment.original_name}`}
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
+            <RevisionEvidence requestId={request.id} {revision} />
           </li>
         {:else}
           <li class="text-sm text-slate-400">No revisions.</li>
