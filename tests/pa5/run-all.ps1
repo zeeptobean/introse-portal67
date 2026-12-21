@@ -1,4 +1,5 @@
-param([switch]$Quick)
+param([switch]$Quick, [switch]$Local)
+if ($Quick -and $Local) { throw 'Choose either -Quick or -Local' }
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '../..')
 $oldPath = $env:NODE_PATH
@@ -14,7 +15,8 @@ try {
     if ($LASTEXITCODE) { throw 'Test dependency installation failed' }
     $env:NODE_PATH = Join-Path $tools 'node_modules'
     if (!$env:PA5_PASSWORD) { $env:PA5_PASSWORD = Read-Host 'Local seed password' -MaskInput }
-    node tests/pa5/run-all.mjs
+    if ($Local) { node tests/pa5/run-all.mjs --local }
+    else { node tests/pa5/run-all.mjs }
   } else {
     node tests/pa5/run-all.mjs --quick
   }
