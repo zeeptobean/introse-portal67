@@ -156,7 +156,7 @@ func (c SectionSetup) checkReferences(ctx context.Context, tx pgx.Tx, id int64) 
 		return err
 	}
 	var duplicate bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM sections WHERE term_id=$1 AND section_code=$2 AND id<>$3)", c.Term, c.Code, id).Scan(&duplicate); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM sections WHERE term_id=$1 AND course_id=$2 AND section_code=$3 AND id<>$4)", c.Term, c.Course, c.Code, id).Scan(&duplicate); err != nil {
 		return err
 	}
 	if duplicate {
