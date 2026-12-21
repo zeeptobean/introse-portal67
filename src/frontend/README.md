@@ -4,7 +4,7 @@ SvelteKit 3, Svelte 5, TypeScript, Vite+, Zod 4, and Superforms 3. Pages render 
 
 ## Run locally
 
-For the full demo, run `docker compose up --build -d` from the repository root and open [Portal67](http://127.0.0.1:3000/sign-in).
+For the full demo, run `docker compose up --build -d` from the repository root and open [Portal67](http://127.0.0.1:3000/login).
 
 For live frontend edits, use the Node.js and pnpm versions in [package.json](package.json). Start the [backend](../backend/README.md) in one terminal from the repository root.
 
@@ -21,7 +21,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [the sign-in page](http://localhost:5173/sign-in). Sign in with student ID `24120001`, lecturer ID `GV0001` or staff ID `NV0001`. All [demo accounts](../backend/db/seeds/00001_demo_users.sql) use the password `portal67`. Stop the dev server with Ctrl+C and run `docker compose down` in the backend terminal when finished.
+Open [the sign-in page](http://localhost:5173/login). Sign in with student ID `24120001`, lecturer ID `GV0001` or staff ID `NV0001`. All [demo accounts](../backend/db/seeds/00001_demo_users.sql) use the password `portal67`. Stop the dev server with Ctrl+C and run `docker compose down` in the backend terminal when finished.
 
 ### Frontend configuration
 
@@ -41,7 +41,7 @@ pnpm check       # Svelte and TypeScript diagnostics
 pnpm lint        # Vite+ formatting, lint and type checks
 pnpm format      # Vite+ formatting, including Svelte files
 pnpm test        # Domain and API recovery contract tests
-pnpm test:browser # Browser smoke tests; running seeded Go + frontend required
+pnpm test:browser # Planned Playwright E2E script (not yet configured in package.json; skipped in e2e.yml)
 pnpm build       # Production build
 pnpm preview     # Preview the production build locally
 ```
@@ -63,7 +63,7 @@ Put an HTTPS reverse proxy in front of the Node server and keep Go reachable fro
 
 Without a fixed build-time `ORIGIN`, adapter-node assumes HTTPS and derives the host from the request. Behind a trusted ingress, configure `PROTOCOL_HEADER`, `HOST_HEADER`, and any client-address settings according to the [Node adapter documentation](https://svelte.dev/docs/kit/adapter-node). Never disable CSRF checks to work around an origin mismatch.
 
-For a local production-build smoke test, build with `ORIGIN=http://localhost:4173`, then run Node on port 4173. The browser suite accepts `PLAYWRIGHT_BASE_URL` and optional `PLAYWRIGHT_CHANNEL=msedge`. Otherwise install Chromium once with `pnpm exec playwright install chromium`. Browser tests write synthetic requests, payments, charges, and grades; run them only against an isolated seeded database.
+For a local production-build smoke test, build with `ORIGIN=http://localhost:4173`, then run Node on port 4173. Once `test:browser` is configured in `package.json`, the browser suite will accept `PLAYWRIGHT_BASE_URL` and optional `PLAYWRIGHT_CHANNEL=msedge` (otherwise install Chromium once with `pnpm exec playwright install chromium`). Browser tests write synthetic requests, payments, charges, and grades; run them only against an isolated seeded database.
 
 ## Workspaces
 
