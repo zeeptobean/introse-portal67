@@ -93,6 +93,14 @@ func TestGradeSheetLifecycle(t *testing.T) {
 	if _, err := svc.SaveComponentScores(ctx, ta, sectionID, version, []ComponentScore{score}); !errors.Is(err, ErrGradeSheetConflict) {
 		t.Fatalf("submitted sheet accepted draft edits: %v", err)
 	}
+	review, err := svc.GradeSheet(ctx, reviewer, sectionID, true)
+	if err != nil || len(review.Students) == 0 || review.Students[0].FullName == "" {
+		t.Fatalf("staff roster: %v", err)
+	}
+	teaching, err := svc.GradeSheet(ctx, primary, sectionID, false)
+	if err != nil || len(teaching.Students) > 0 {
+		t.Fatalf("staff-only review details: %v", err)
+	}
 	version, err = svc.ReviewGradeSheet(ctx, reviewer, sectionID, version, false, "Check the final score")
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +116,7 @@ func TestGradeSheetLifecycle(t *testing.T) {
 	if _, err := svc.SaveGrades(ctx, primary, sectionID, []GradeInput{{EnrollmentID: score.EnrollmentID, Score: 1}}); !errors.Is(err, ErrGradeSheetFinalized) {
 		t.Fatalf("legacy write bypassed finalized sheet: %v", err)
 	}
-	if items, err := svc.FinalizedComponents(ctx, students[0], sectionID); err != nil || len(items) != 2 {
+	if items, err := svc.FinalizedComponents(ctx, students[0], sectionID); err != nil || len(items) != 2 || items[0].AppealClosesAt != nil {
 		t.Fatalf("finalized components = %+v, %v", items, err)
 	}
 	if _, err := svc.submitGradeAppeal(ctx, students[0], sectionID, score.Component, "Check score"); !errors.Is(err, ErrAppealClosed) {
@@ -119,6 +127,9 @@ func TestGradeSheetLifecycle(t *testing.T) {
 		SELECT term_id, now() - interval '1 hour', now() + interval '1 hour', 'OPEN'
 		FROM sections WHERE id = $1`, sectionID); err != nil {
 		t.Fatal(err)
+	}
+	if items, err := svc.FinalizedComponents(ctx, students[0], sectionID); err != nil || len(items) != 2 || items[0].AppealClosesAt == nil {
+		t.Fatalf("missing open appeal deadline: %v", err)
 	}
 	appeal, err := svc.submitGradeAppeal(ctx, students[0], sectionID, score.Component, "Check score")
 	if err != nil {

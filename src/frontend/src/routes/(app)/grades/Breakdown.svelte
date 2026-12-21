@@ -1,18 +1,28 @@
 <script lang="ts">
+  import Appeal from "./Appeal.svelte";
   import { Collapsible } from "bits-ui";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import { api } from "#lib/api/client";
   import Resource from "#lib/academics/Resource.svelte";
   import { unwrap } from "#lib/academics/data";
   import { scoreText, weightText } from "./grades";
-  let { section, course }: { section: () => Promise<string | undefined>; course: string } =
-    $props();
+  let {
+    section,
+    course,
+    enrollment,
+  }: { enrollment: string; section: () => Promise<string | undefined>; course: string } = $props();
   let open = $state(false);
   async function load() {
     const id = await section();
-    if (!id) return [];
-    return unwrap(
+    if (!id) return { id, items: [] };
+    const items = unwrap(
       await api.GET("/api/grades/me/sections/{id}/components", { params: { path: { id } } }),
+    );
+    return { id, items };
+  }
+  async function loadAppeals() {
+    return unwrap(await api.GET("/api/grades/me/appeals")).filter(
+      (a) => a.enrollment_id === enrollment,
     );
   }
 </script>
@@ -27,7 +37,7 @@
   <Collapsible.Content>
     {#if open}
       <Resource {load} label="assessment scores">
-        {#snippet children(items)}
+        {#snippet children({ id, items })}
           <ul class="mt-2 space-y-1 rounded-md bg-slate-50 p-3 text-sm">
             {#each items as item}
               <li class="flex justify-between gap-3">
@@ -37,6 +47,13 @@
             {:else}<li>No published component scores.</li>
             {/each}
           </ul>
+          {#if id && items.length}
+            <Resource load={loadAppeals} label="grade reviews">
+              {#snippet children(appeals)}
+                <Appeal {appeals} {items} {course} section={id} />
+              {/snippet}
+            </Resource>
+          {/if}
         {/snippet}
       </Resource>
     {/if}

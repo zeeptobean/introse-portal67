@@ -1,4 +1,22 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import EvidenceFields from "../EvidenceFields.svelte";
+  import { cleanFields, formFor, type Templates } from "../forms";
+  let templates = $state<Templates>([]);
+  let values = $state<Record<string, string | number | undefined>>({});
+  onMount(() => {
+    void api
+      .GET("/api/affairs/request-types")
+      .then((r) => {
+        if (r.data) templates = r.data;
+      })
+      .catch(() => {
+        /* The bundled forms remain usable offline. */
+      });
+  });
+
+  import { dateKey } from "#lib/academics/calendar";
+  import { pickupStatus } from "../forms";
   import RevisionEvidence from "../RevisionEvidence.svelte";
   import { page } from "$app/state";
   import { api } from "#lib/api/client";
@@ -32,6 +50,7 @@
       loadError = apiErrorMessage(error, "Could not load this request.");
     } else {
       request = data;
+      values = { ...data.revisions?.at(-1)?.fields };
     }
     loading = false;
   }
@@ -72,6 +91,7 @@
         params: { path: { id: request.id } },
         body: {
           purpose: trimmed,
+          fields: cleanFields(values),
           version: request.version,
           ...(attachments.length ? { attachments } : {}),
         },
@@ -137,6 +157,11 @@
       <StatusBadge status={request.status} />
     </div>
 
+    {#if pickupStatus(request, dateKey(new Date()))}<p
+        class="my-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900"
+      >
+        {pickupStatus(request, dateKey(new Date()))}
+      </p>{/if}
     {#if needsInfo && request.staff_reason}
       <div
         class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
@@ -195,10 +220,15 @@
         </label>
 
         <div>
-          <span class="mb-1 block font-medium text-slate-700">Additional evidence (optional)</span>
+          <EvidenceFields code={request.request_type_code} {templates} bind:values />
+          <p class="my-2">
+            {formFor(request.request_type_code, templates).attachment ||
+              "Additional evidence (optional)"}
+          </p>
           <input
             type="file"
             onchange={onRevFiles}
+            required={!!formFor(request.request_type_code, templates).attachment}
             multiple
             accept="application/pdf,image/jpeg,image/png"
             class="block w-full text-xs text-slate-500 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm"

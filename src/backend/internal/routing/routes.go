@@ -22,7 +22,7 @@ var Routes = map[string][]string{
 		"PUT /api/admin/policies",
 		"GET /api/admin/security",
 		"PUT /api/admin/security",
-		"POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/staff/students",
+		"POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/me/profile", "PUT /api/auth/me/profile", "GET /api/auth/staff/students",
 	},
 	Academic: {
 		"GET /api/academic/dashboard",

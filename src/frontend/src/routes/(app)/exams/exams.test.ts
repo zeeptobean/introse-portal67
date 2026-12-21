@@ -20,3 +20,11 @@ it("resolves conflicting exam IDs without inferring conflicts between adjacent s
   expect(conflictNames({ conflicts_with: ["5"] }, exams)).toEqual(["CSC · Final"]);
   expect(conflictNames({ conflicts_with: [] }, exams)).toEqual([]);
 });
+
+import { examGroup } from "./exams";
+it("prioritizes retakes, supports Vietnamese labels and keeps unknown exams visible", () => {
+  expect(examGroup("Retake final")).toBe("Deferred and retake");
+  expect(examGroup("Thi giữa kỳ")).toBe("Midterm");
+  expect(examGroup("Final exam")).toBe("Final");
+  expect(examGroup("Viva")).toBe("Other");
+});

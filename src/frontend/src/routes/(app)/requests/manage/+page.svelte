@@ -14,6 +14,12 @@
     type StudentRequest,
   } from "#lib/requests.js";
 
+  import { dateKey } from "#lib/academics/calendar";
+  import { decisionLabel, pickupStatus, isCertificate, requiresPickup } from "../forms";
+  let pickup = $state(""),
+    verified = $state(false),
+    typeFilter = $state("all");
+  const today = dateKey(new Date());
   let review = page.url.searchParams.get("review");
   let requests = $state<StudentRequest[]>([]);
   let loading = $state(true);
@@ -76,6 +82,7 @@
 
   const filtered = $derived(
     requests.filter((r) => {
+      if (typeFilter !== "all" && r.request_type_code !== typeFilter) return false;
       const q = query.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -114,6 +121,8 @@
       detailError = apiErrorMessage(error, "Could not load the request.");
     } else {
       detail = data;
+      pickup = today;
+      verified = false;
       nextStatus = "";
       reason = "";
     }
@@ -129,7 +138,12 @@
 
   async function applyReview(e: SubmitEvent) {
     e.preventDefault();
-    if (!detail || !nextStatus) return;
+    if (!detail || !nextStatus || actionPending) return;
+    if (nextStatus === "APPROVED" && isCertificate(detail.request_type_code) && !verified) return;
+    if (nextStatus === "COMPLETED" && detail.pickup_date && detail.pickup_date > today) {
+      actionError = "This request is not ready for collection yet.";
+      return;
+    }
 
     const trimmed = reason.trim();
     if (REASON_REQUIRED.includes(nextStatus as RequestStatus) && !trimmed) {
@@ -140,28 +154,37 @@
     actionPending = true;
     actionError = "";
 
-    const { data, error } = await api.PATCH("/api/affairs/requests/{id}", {
-      params: { path: { id: detail.id } },
-      body: {
-        status: nextStatus as RequestStatus,
-        version: detail.version,
-        ...(trimmed ? { reason: trimmed } : {}),
-      },
-    });
+    try {
+      const { data, error } = await api.PATCH("/api/affairs/requests/{id}", {
+        params: { path: { id: detail.id } },
+        body: {
+          status: nextStatus as RequestStatus,
+          version: detail.version,
+          ...(nextStatus === "APPROVED" && requiresPickup(detail.request_type_code)
+            ? { pickup_date: pickup }
+            : {}),
+          ...(trimmed ? { reason: trimmed } : {}),
+        },
+      });
 
-    actionPending = false;
+      if (error || !data) {
+        actionError = apiErrorMessage(error, "Could not apply the decision.");
+        // A conflict means the request moved on; re-read it so the reviewer sees current state.
+        if (error && typeof error === "object" && "version" in error) void loadDetail();
+        return;
+      }
 
-    if (error || !data) {
-      actionError = apiErrorMessage(error, "Could not apply the decision.");
-      // A conflict means the request moved on; re-read it so the reviewer sees current state.
-      if (error && typeof error === "object" && "version" in error) void loadDetail();
-      return;
+      detail = data;
+      pickup = today;
+      verified = false;
+      nextStatus = "";
+      reason = "";
+      void loadRequests();
+    } catch {
+      actionError = "Unable to confirm the decision. Refresh the request before retrying.";
+    } finally {
+      actionPending = false;
     }
-
-    detail = data;
-    nextStatus = "";
-    reason = "";
-    void loadRequests();
   }
 </script>
 
@@ -217,6 +240,14 @@
     </select>
   {/if}
 
+  <select
+    aria-label="Filter by request type"
+    class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+    bind:value={typeFilter}
+  >
+    <option value="all">All request types</option>
+    {#each REQUEST_TYPES as code}<option value={code}>{REQUEST_TYPE_LABELS[code]}</option>{/each}
+  </select>
   <input
     type="search"
     bind:value={query}
@@ -225,7 +256,7 @@
   />
 </div>
 
-<div class="overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
+<div class="overflow-x-auto rounded-md border border-slate-200 bg-white shadow-sm">
   <table class="w-full text-left text-sm">
     <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
       <tr>
@@ -254,13 +285,16 @@
           <tr class="hover:bg-slate-50">
             <td class="px-4 py-3 font-medium text-brand-950">{r.tracking_code ?? `#${r.id}`}</td>
             <td class="px-4 py-3 text-slate-700">{r.student.full_name}</td>
-            <td class="px-4 py-3 text-white text-slate-600">
+            <td class="px-4 py-3 text-slate-600">
               {REQUEST_TYPE_LABELS[r.request_type_code]}
             </td>
             <td class="px-4 py-3 whitespace-nowrap text-slate-500">
               {formatDateTime(r.submitted_at)}
             </td>
-            <td class="px-4 py-3"><StatusBadge status={r.status} /></td>
+            <td class="px-4 py-3">
+              <StatusBadge status={r.status} />
+              <p class="text-xs text-emerald-800">{pickupStatus(r, today)}</p>
+            </td>
             <td class="px-4 py-3 text-right">
               <button
                 onclick={() => openDetail(r.id)}
@@ -382,6 +416,9 @@
             </div>
           {/if}
 
+          {#if pickupStatus(detail, today)}<p class="font-medium text-emerald-800">
+              {pickupStatus(detail, today)}
+            </p>{/if}
           {#if availableNext.length}
             <form onsubmit={applyReview} class="space-y-3 border-t border-slate-200 pt-4">
               <label class="block">
@@ -393,11 +430,33 @@
                 >
                   <option value="" disabled>Choose a next status…</option>
                   {#each availableNext as status (status)}
-                    <option value={status}>{STATUS_LABELS[status]}</option>
+                    <option value={status}>
+                      {decisionLabel(detail.request_type_code, status) || STATUS_LABELS[status]}
+                    </option>
                   {/each}
                 </select>
               </label>
 
+              {#if nextStatus === "APPROVED" && requiresPickup(detail.request_type_code)}
+                <label class="block">
+                  Pickup date
+                  <input
+                    type="date"
+                    required
+                    min={today}
+                    bind:value={pickup}
+                    class="ml-3 rounded border border-slate-300 p-2"
+                  />
+                </label>
+                <p class="text-xs text-slate-600">
+                  Choose today to mark ready for pickup, or schedule a later collection date.
+                </p>
+              {:else if nextStatus === "APPROVED" && isCertificate(detail.request_type_code)}
+                <label class="flex items-center gap-2">
+                  <input required type="checkbox" bind:checked={verified} />
+                  I checked the certificate details and supporting evidence.
+                </label>
+              {/if}
               {#if reasonRequired}
                 <label class="block">
                   <span class="mb-1 block font-medium text-slate-700">Reason</span>
@@ -423,7 +482,10 @@
                   disabled={actionPending || !nextStatus}
                   class="rounded-md bg-brand-950 px-4 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
                 >
-                  {actionPending ? "Saving…" : "Apply decision"}
+                  {actionPending
+                    ? "Saving…"
+                    : (nextStatus && decisionLabel(detail.request_type_code, nextStatus)) ||
+                      "Apply decision"}
                 </button>
               </div>
             </form>

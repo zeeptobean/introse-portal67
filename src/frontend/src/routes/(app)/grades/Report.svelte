@@ -96,7 +96,8 @@
           </p>{/if}
         {#if row.score != null}<Breakdown
             course={row.course.code}
-            section={() => section(row.enrollment_id)}
+            enrollment={row.enrollment_id}
+            section={async () => row.section_id ?? section(row.enrollment_id)}
           />{/if}
       </li>
     {:else}<li class="p-4 text-sm text-slate-600">No results for this semester.</li>

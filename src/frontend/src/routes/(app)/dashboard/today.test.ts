@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { dailyClasses, pendingRequests } from "./today";
+import { dailyClasses, pendingRequests, openWindows, upcoming } from "./today";
 const monday = {
   term: { starts_on: "2026-09-07", ends_on: "2026-09-13" },
   day_of_week: 2,
@@ -45,4 +45,20 @@ it("puts requests requiring student action first and excludes resolved items", (
     "UNDER_REVIEW",
     "SUBMITTED",
   ]);
+});
+
+it("keeps the drop-only period visible until its deadline and ignores suspended windows", () => {
+  const period = {
+    term_id: "2",
+    cohort_year: 2024,
+    program_track: "STANDARD",
+    status: "OPEN",
+    opens_at: "2026-12-01T00:00Z",
+    closes_at: "2026-12-03T00:00Z",
+    drop_deadline: "2026-12-04T00:00Z",
+  } as const;
+  const now = new Date(period.closes_at);
+  expect(openWindows([period, { ...period, status: "SUSPENDED" }], now)).toEqual([period]);
+  expect(upcoming([period], [], now).map((e) => e.name)).toEqual(["Drop deadline"]);
+  expect(openWindows([period], new Date(period.drop_deadline))).toEqual([]);
 });

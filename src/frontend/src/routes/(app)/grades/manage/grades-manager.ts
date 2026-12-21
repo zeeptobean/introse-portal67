@@ -94,3 +94,21 @@ export function weightedTotal(
   }
   return weight > 0 ? sum / weight : null;
 }
+
+export function reviewRows(sheet: GradeSheet) {
+  const roster = new Map(sheet.students?.map((s) => [s.enrollment_id, s]));
+  const scores = new Map(enrollmentRows(sheet).map((r) => [r.id, r]));
+  const ids = new Set([...roster.keys(), ...scores.keys()]);
+  return [...ids].map((id) => {
+    const row = scores.get(id);
+    // The backend rounds the weighted total to tenths before applying the term's scale.
+    const total = row?.total == null ? null : Math.round((row.total + 1e-10) * 10) / 10;
+    return {
+      id,
+      student: roster.get(id),
+      scores: row?.scores ?? sheet.components.map(() => undefined),
+      total,
+      band: sheet.bands?.find((b) => total !== null && total >= b.minimum),
+    };
+  });
+}

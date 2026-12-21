@@ -1,3 +1,4 @@
+import type { components } from "#lib/api";
 import { campusZone, dateKey } from "#lib/academics/calendar";
 import type { TimetableEntry } from "../register/registration";
 import type { StudentRequest } from "#lib/requests";
@@ -63,4 +64,35 @@ export function pendingRequests<T extends Pick<StudentRequest, "status" | "updat
         Number(b.status === "REQUIRES_INFORMATION") - Number(a.status === "REQUIRES_INFORMATION") ||
         Date.parse(b.updated_at) - Date.parse(a.updated_at),
     );
+}
+
+type Window = components["schemas"]["RegistrationWindow"];
+type Exam = components["schemas"]["ExamEntry"];
+export function openWindows(windows: Window[], now: Date) {
+  return windows.filter(
+    (w) =>
+      w.status === "OPEN" &&
+      Date.parse(w.opens_at) <= now.getTime() &&
+      Math.max(Date.parse(w.closes_at), Date.parse(w.drop_deadline)) > now.getTime(),
+  );
+}
+export function upcoming(windows: Window[], exams: Exam[], now: Date) {
+  const events = exams.map((e) => ({
+    at: e.starts_at,
+    name: e.course_code + " · " + e.label + " · " + (e.room || "Room pending"),
+    href: "/exams",
+  }));
+  for (const w of windows) {
+    if (w.status === "SCHEDULED" || w.status === "OPEN")
+      events.push({ at: w.opens_at, name: "Registration opens", href: "/register" });
+    if (w.status === "OPEN") {
+      events.push({ at: w.closes_at, name: "Registration closes", href: "/register" });
+      if (w.drop_deadline !== w.closes_at)
+        events.push({ at: w.drop_deadline, name: "Drop deadline", href: "/register" });
+    }
+  }
+  return events
+    .filter((e) => Date.parse(e.at) > now.getTime())
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .slice(0, 4);
 }
