@@ -1,6 +1,16 @@
 <script lang="ts">
   import type { components } from "#lib/api";
   import type { PageProps } from "./$types";
+  import Editor from "../../(staff)/Editor.svelte";
+  import { action, result } from "../../(staff)/staff";
+  let matches = $state<components["schemas"]["User"][]>([]);
+  let preview = $state<{
+    student_id: string;
+    term_id: string;
+    amount_vnd: number;
+    note: string | null;
+    balance: number;
+  }>();
   import WarningIcon from "phosphor-svelte/lib/WarningIcon";
   import { api } from "#lib/api/client";
 
@@ -82,30 +92,57 @@
     tuition = await fetchTuition(loadedStudentId);
   }
 
-  async function findStudent(event: SubmitEvent): Promise<void> {
+  async function findStudent(event: SubmitEvent) {
     event.preventDefault();
-    const id = parsePositiveInteger(studentRecordId);
-    if (id === null) {
-      errorMessage = "Enter a positive numeric student record ID.";
-      successMessage = "";
-      return;
-    }
-
+    if (loadingStudent || savingCharge || savingPayment) return;
+    const q = studentRecordId.trim();
+    if (!q) return;
     loadingStudent = true;
     errorMessage = "";
     successMessage = "";
     tuition = null;
     loadedStudentId = null;
+    matches = [];
+    paymentNote = "";
+    paymentAmount = "";
+    chargeDescription = "";
+    chargeAmount = "";
     try {
-      tuition = await fetchTuition(id);
-      loadedStudentId = id;
-    } catch (error) {
-      errorMessage = thrownErrorMessage(error);
+      matches = result(
+        await api.GET("/api/auth/staff/students", { params: { query: { q } } }),
+        "Could not search the student directory.",
+      );
+      if (!matches.length) errorMessage = "No matching students. Try a student ID, name or email.";
+    } catch (e) {
+      errorMessage = thrownErrorMessage(e);
     } finally {
       loadingStudent = false;
     }
   }
-
+  async function selectStudent(student: components["schemas"]["User"]) {
+    if (loadingStudent || savingCharge || savingPayment) return;
+    const id = parsePositiveInteger(student.id);
+    if (!id) {
+      errorMessage = "Invalid student record.";
+      return;
+    }
+    loadingStudent = true;
+    errorMessage = "";
+    try {
+      const record = await fetchTuition(id);
+      if (record.student.id !== student.id)
+        throw new Error("The tuition record does not match this student.");
+      tuition = record;
+      loadedStudentId = id;
+      matches = [];
+      selectedTermId =
+        terms.find((t) => t.id === record.terms[0]?.term.id)?.id ?? terms[0]?.id ?? "";
+    } catch (e) {
+      errorMessage = thrownErrorMessage(e);
+    } finally {
+      loadingStudent = false;
+    }
+  }
   async function addCharge(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (loadedStudentId === null || !tuition) return;
@@ -151,7 +188,7 @@
     }
   }
 
-  async function recordPayment(event: SubmitEvent): Promise<void> {
+  function reviewPayment(event: SubmitEvent) {
     event.preventDefault();
     if (loadedStudentId === null || !tuition) return;
     const amount = parsePositiveInteger(paymentAmount);
@@ -161,6 +198,28 @@
       return;
     }
 
+    if (savingPayment || savingCharge || preview) return;
+    const term = tuition.terms.find((t) => t.term.id === selectedTermId);
+    preview = {
+      student_id: tuition.student.id,
+      term_id: selectedTermId,
+      amount_vnd: amount,
+      note: paymentNote.trim() || null,
+      balance: term?.balance_vnd ?? 0,
+    };
+    errorMessage = "";
+    successMessage = "";
+  }
+  async function recordPayment() {
+    if (
+      !preview ||
+      !tuition ||
+      tuition.student.id !== preview.student_id ||
+      savingPayment ||
+      savingCharge
+    )
+      return;
+    const { student_id, term_id, amount_vnd, note } = preview;
     savingPayment = true;
     errorMessage = "";
     successMessage = "";
@@ -168,12 +227,7 @@
       const accessToken = localStorage.getItem("access_token");
       const { response, error: apiError } = await api.POST("/api/affairs/staff/payments", {
         headers: { Authorization: `Bearer ${accessToken}` },
-        body: {
-          student_id: tuition.student.id,
-          term_id: selectedTermId,
-          amount_vnd: amount,
-          note: paymentNote.trim() || null,
-        },
+        body: { student_id, term_id, amount_vnd, note },
       });
       if (!response.ok) {
         throw new Error(
@@ -183,6 +237,7 @@
 
       paymentAmount = "";
       paymentNote = "";
+      preview = undefined;
       successMessage = "Payment recorded.";
       try {
         await refreshTuition();
@@ -192,6 +247,7 @@
     } catch (error) {
       errorMessage = thrownErrorMessage(error);
     } finally {
+      preview = undefined;
       savingPayment = false;
     }
   }
@@ -202,7 +258,7 @@
 </svelte:head>
 
 <div class="mb-5">
-  <h1 class="text-2xl font-bold tracking-tight text-brand-950">Tuition management</h1>
+  <h1 class="text-2xl font-bold tracking-tight text-brand-950">Tuition records</h1>
   <p class="mt-0.5 text-sm text-slate-600">
     View student balances, add charges, and record simulated payments.
   </p>
@@ -213,25 +269,39 @@
   class="mb-5 flex flex-wrap items-end gap-3 rounded-md border border-slate-300 bg-white p-4 shadow-sm"
 >
   <label class="min-w-56 flex-1 text-sm font-medium text-slate-700">
-    Student record ID
+    Student ID, name or email
     <input
       bind:value={studentRecordId}
-      inputmode="numeric"
       autocomplete="off"
       required
       class="mt-1 block w-full rounded border border-slate-300 px-3 py-2 font-normal shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-      placeholder="Numeric record ID"
+      placeholder="Search the student directory"
     />
   </label>
   <button
     type="submit"
-    disabled={loadingStudent}
+    disabled={loadingStudent || savingCharge || savingPayment}
     class="rounded bg-brand-950 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-60"
   >
     {loadingStudent ? "Loading…" : "Find student"}
   </button>
 </form>
-
+{#if matches.length}
+  <ul class="mb-5 divide-y divide-slate-200 rounded-lg border border-slate-300 bg-white">
+    {#each matches as student (student.id)}<li
+        class="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"
+      >
+        <div>
+          <strong>{student.full_name}</strong>
+          · {student.institutional_id}
+          <p class="text-slate-600">{student.email}</p>
+        </div>
+        <button class={action} disabled={loadingStudent} onclick={() => selectStudent(student)}>
+          View tuition
+        </button>
+      </li>{/each}
+  </ul>
+{/if}
 {#if errorMessage}
   <p
     role="alert"
@@ -321,7 +391,7 @@
     </form>
 
     <form
-      onsubmit={recordPayment}
+      onsubmit={reviewPayment}
       class="rounded-md border border-slate-300 bg-white p-4 shadow-sm"
     >
       <h2 class="font-semibold text-brand-950">Record a payment</h2>
@@ -349,7 +419,7 @@
           />
         </label>
         <label class="mt-3 block text-sm font-medium text-slate-700">
-          Note (optional)
+          Reference or note (optional)
           <input
             bind:value={paymentNote}
             class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
@@ -360,7 +430,7 @@
           disabled={savingPayment || savingCharge}
           class="mt-4 rounded bg-brand-950 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-60"
         >
-          {savingPayment ? "Recording…" : "Record payment"}
+          Review payment
         </button>
       {:else}
         <p class="mt-3 text-sm text-slate-600">No academic terms are available for payments.</p>
@@ -442,4 +512,33 @@
     <WarningIcon size={18} class="mt-0.5 shrink-0" />
     <p>Payments are simulated records only. No real bank transaction takes place.</p>
   </div>
+{/if}
+
+{#if preview && tuition}
+  <Editor
+    title="Confirm this payment"
+    description="This updates the simulated ledger only. No bank transaction takes place."
+    submit="Record payment"
+    cancel="Back"
+    busy={savingPayment}
+    error=""
+    onsave={recordPayment}
+    onclose={() => (preview = undefined)}
+  >
+    <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+      <dt>Student</dt>
+      <dd>{tuition.student.full_name} · {tuition.student.institutional_id}</dd>
+      <dt>Semester</dt>
+      <dd>{terms.find((t) => t.id === preview?.term_id)?.name}</dd>
+      <dt>Amount</dt>
+      <dd>{formatVnd(preview.amount_vnd)}</dd>
+      <dt>Reference</dt>
+      <dd class="break-words">{preview.note || "—"}</dd>
+      <dt>Balance after</dt>
+      <dd class="font-semibold">{formatVnd(preview.balance - preview.amount_vnd)}</dd>
+    </dl>
+    {#if preview.amount_vnd > preview.balance}<p class="rounded-md bg-amber-50 p-3 text-amber-900">
+        This amount exceeds the balance for this semester and would leave a credit.
+      </p>{/if}
+  </Editor>
 {/if}

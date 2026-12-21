@@ -14,6 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: grafana/setup-k6-action@v1
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/backend/go.mod
+          cache-dependency-path: src/backend/go.sum
 
       - name: Boot Docker Compose stack
         env:
@@ -33,8 +37,16 @@ jobs:
         run: |
           mkdir -p perf-results
           k6 run --summary-export=perf-results/load-latency.json tests/k6/load-latency.js
+          redis=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q redis-v2)")
+          export PORTAL67_TEST_REDIS_URL="redis://$redis:6379/0"
+          go -C src/backend test -tags=performance -run '^$' ./internal/academics
+          go -C src/backend test -tags=performance -run '^TestSeatThroughput$' -count=1 -v ./internal/academics > perf-results/seats.log 2>&1 &
+          seats=$!
+          k6 run -e SUSTAINED=1 --summary-export=perf-results/sustained.json tests/k6/load-latency.js
+          wait "$seats" || { cat perf-results/seats.log; exit 1; }
+          cat perf-results/seats.log
           bash tests/k6/run-registration.sh
-          k6 run -e SECTION_ID="$(cat perf-results/registration-full-section.txt)" --summary-export=perf-results/fault-isolation.json tests/k6/fault-isolation.js
+          bash tests/k6/run-isolation.sh
 
       - name: Run Lighthouse CI on sign-in
         uses: treosh/lighthouse-ci-action@v12

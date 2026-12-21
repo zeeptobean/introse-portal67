@@ -30,7 +30,7 @@ func (s *Store) withTx(ctx context.Context, fn func(pgx.Tx) error) error {
 const requestQuery = `
 	SELECT r.id, r.public_id::text, r.tracking_code, u.id, u.institutional_id, u.full_name, u.email,
 		r.request_type, r.purpose, r.status, r.version, r.submitted_at,
-		coalesce(last.created_at, r.submitted_at), reason.comment
+		coalesce(last.created_at, r.submitted_at), reason.comment, to_char(r.pickup_date,'YYYY-MM-DD')
 	FROM document_requests r
 	JOIN users u ON u.id = r.student_id
 	LEFT JOIN LATERAL (
@@ -45,7 +45,7 @@ const requestQuery = `
 func scanRequest(row pgx.CollectableRow) (Request, error) {
 	var r Request
 	err := row.Scan(&r.ID, &r.PublicID, &r.TrackingCode, &r.Student.ID, &r.Student.InstitutionalID, &r.Student.FullName, &r.Student.Email,
-		&r.RequestType, &r.Purpose, &r.Status, &r.Version, &r.SubmittedAt, &r.UpdatedAt, &r.StaffReason)
+		&r.RequestType, &r.Purpose, &r.Status, &r.Version, &r.SubmittedAt, &r.UpdatedAt, &r.StaffReason, &r.PickupDate)
 	return r, err
 }
 
@@ -219,8 +219,8 @@ func (s *Store) lockRequest(ctx context.Context, tx pgx.Tx, id int64) (lockedReq
 	return r, nil
 }
 
-func (s *Store) updateStatus(ctx context.Context, tx pgx.Tx, id int64, status Status) error {
-	_, err := tx.Exec(ctx, "UPDATE document_requests SET status = $2, version = version + 1 WHERE id = $1", id, status)
+func (s *Store) updateStatus(ctx context.Context, tx pgx.Tx, id int64, status Status, pickup *string) error {
+	_, err := tx.Exec(ctx, "UPDATE document_requests SET status = $2, pickup_date=coalesce($3::text::date,pickup_date), version = version + 1 WHERE id = $1", id, status, pickup)
 	if err != nil {
 		return fmt.Errorf("update request %d: %w", id, err)
 	}

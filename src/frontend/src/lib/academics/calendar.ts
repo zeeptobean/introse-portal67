@@ -37,3 +37,19 @@ export function activeWeek(mondays: string[], today: string) {
   const i = mondays.findIndex((day) => shiftDay(day, 6) >= today);
   return i < 0 ? Math.max(0, mondays.length - 1) : i;
 }
+
+// Period boundaries from db/services/00016_section_schedules.sql, in campus time.
+export const periods = [
+  ["07:30", "08:20"],
+  ["08:20", "09:10"],
+  ["09:10", "10:00"],
+  ["10:00", "10:50"],
+  ["10:50", "11:40"],
+  ["13:30", "14:20"],
+  ["14:20", "15:10"],
+  ["15:10", "16:00"],
+  ["16:00", "16:50"],
+  ["16:50", "17:40"],
+  ["17:50", "18:40"],
+  ["18:40", "19:30"],
+];

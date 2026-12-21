@@ -1,12 +1,57 @@
 <script lang="ts">
+  import { Dialog } from "bits-ui";
+  import { onMount } from "svelte";
+  import { secondary, action } from "../(staff)/staff";
+  import { examGroup, postpone } from "./exams";
   import ClockIcon from "phosphor-svelte/lib/ClockIcon";
   import MapPinIcon from "phosphor-svelte/lib/MapPinIcon";
   import WarningIcon from "phosphor-svelte/lib/WarningIcon";
   import { byDay, examDay, examTime, roomLabel, conflictNames, type Exam } from "./exams";
   let { entries }: { entries: Exam[] } = $props();
-  const groups = $derived(byDay(entries));
+
+  let selected = $state<string>();
+  let now = $state(Date.now());
+  onMount(() => {
+    const timer = setInterval(() => (now = Date.now()), 30000);
+    return () => clearInterval(timer);
+  });
+  const tabs = $derived([
+    "Midterm",
+    "Final",
+    "Deferred and retake",
+    ...(entries.some((e) => examGroup(e.label) === "Other") ? ["Other"] : []),
+  ]);
+  const active = $derived(
+    selected ?? tabs.find((t) => entries.some((e) => examGroup(e.label) === t)) ?? "Midterm",
+  );
+  const groups = $derived(byDay(entries.filter((e) => examGroup(e.label) === active)));
+  function status(entry: Exam) {
+    if (Date.parse(entry.ends_at) <= now) return "Completed";
+    if (Date.parse(entry.starts_at) <= now) return "In progress";
+    return "Scheduled";
+  }
 </script>
 
+<nav
+  class="mb-5 flex flex-wrap items-center gap-4 border-b border-slate-300"
+  aria-label="Exam periods"
+>
+  {#each tabs as tab}
+    <button
+      class="border-b-2 border-transparent pb-3 text-sm font-semibold text-slate-600 aria-pressed:border-[#175c59] aria-pressed:text-[#175c59]"
+      aria-pressed={active === tab}
+      onclick={() => (selected = tab)}
+    >
+      {tab}
+    </button>
+  {/each}
+  <a
+    class="ml-auto pb-3 text-sm font-semibold text-blue-800 hover:underline"
+    href="/requests?type=EXAM_POSTPONEMENT"
+  >
+    Request postponement
+  </a>
+</nav>
 {#each groups as items}
   <section class="mb-6">
     <h2 class="mb-2 text-sm font-semibold text-brand-900">{examDay(items[0].starts_at)}</h2>
@@ -32,8 +77,55 @@
               </p>
             {/if}
           </div>
-          <div class="flex items-start gap-2 text-slate-700">
-            <MapPinIcon size={18} class="shrink-0" />{roomLabel(entry.room)}
+          <div class="space-y-2">
+            <div class="flex items-start gap-2 text-slate-700">
+              <MapPinIcon size={18} class="shrink-0" />{roomLabel(entry.room)}
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs text-slate-600">{status(entry)}</span>
+              <Dialog.Root>
+                <Dialog.Trigger class={action}>Details</Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Overlay class="fixed inset-0 z-40 bg-slate-950/40" />
+                  <Dialog.Content
+                    class="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-y-auto rounded-xl bg-white p-6 text-sm text-[#172c42]"
+                  >
+                    <Dialog.Title class="text-lg font-semibold">
+                      {entry.course_code} · {entry.label}
+                    </Dialog.Title>
+                    <Dialog.Description>
+                      {entry.course_name} · {entry.section_code}
+                    </Dialog.Description>
+                    <dl class="grid grid-cols-[auto_1fr] gap-3">
+                      <dt>Date and time</dt>
+                      <dd>
+                        {examDay(entry.starts_at)}
+                        <br />
+                        {examTime(entry.starts_at, entry.ends_at)} (UTC+7)
+                      </dd>
+                      <dt>Room</dt>
+                      <dd>{roomLabel(entry.room)}</dd>
+                      <dt>Status</dt>
+                      <dd>{status(entry)}</dd>
+                    </dl>
+                    {#if conflicts.length}<p class="text-red-800">
+                        Conflicts with {conflicts.join(", ")}
+                      </p>{/if}
+                    <div class="flex items-center gap-4">
+                      <Dialog.Close class={secondary}>Close</Dialog.Close>
+                      {#if status(entry) === "Scheduled"}<a href={postpone(entry)} class={action}>
+                          Request postponement
+                        </a>{:else if status(entry) === "Completed"}<a
+                          class={action}
+                          href="/grades"
+                        >
+                          View grades
+                        </a>{/if}
+                    </div>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            </div>
           </div>
         </li>
       {/each}
@@ -41,6 +133,6 @@
   </section>
 {:else}
   <p class="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
-    No exams scheduled for this semester.
+    No {active.toLowerCase()} exams this semester.
   </p>
 {/each}

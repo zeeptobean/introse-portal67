@@ -42,3 +42,20 @@ export function conflictNames(
     return exam ? exam.course_code + " · " + exam.label : "another exam";
   });
 }
+
+export function examGroup(label: string) {
+  const name = label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (/defer|retake|re[- ]?sit|make[- ]?up|thi lai|hoan thi|thi bu/.test(name))
+    return "Deferred and retake";
+  if (/mid[- ]?term|giua k[yì]/.test(name)) return "Midterm";
+  if (/final|cuoi k[yì]/.test(name)) return "Final";
+  return "Other";
+}
+export function postpone(entry: Exam) {
+  const query = new URLSearchParams({
+    type: "EXAM_POSTPONEMENT",
+    exam: entry.course_code + " · " + entry.label + " · " + entry.section_code,
+    exam_date: dateKey(new Date(entry.starts_at)),
+  });
+  return "/requests?" + query.toString();
+}

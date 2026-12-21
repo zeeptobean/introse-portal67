@@ -2,9 +2,11 @@
   import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
   import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
   import FlaskIcon from "phosphor-svelte/lib/FlaskIcon";
-  import { activeWeek, dateKey, weeks, type Term } from "#lib/academics/calendar";
+  import Panel from "#lib/Panel.svelte";
+  import { periods, activeWeek, dateKey, weeks, type Term } from "#lib/academics/calendar";
   import {
     DAYS,
+    CAMPUS_LABELS,
     DAY_NAMES,
     PERIODS,
     courseColor,
@@ -15,6 +17,7 @@
   let { term, entries }: { term: Term; entries: TimetableEntry[] } = $props();
   const today = dateKey(new Date());
   const mondays = $derived(weeks(term));
+  let selected = $state<TimetableEntry>();
   let chosen = $state<number>();
   let filter = $state(0);
   const index = $derived(chosen ?? activeWeek(mondays, today));
@@ -30,14 +33,20 @@
 
 {#snippet card(entry: TimetableEntry)}
   <div
-    class={"rounded-md border-l-4 p-2 text-xs leading-5 [overflow-wrap:anywhere] " +
+    class={"relative rounded-md border-l-4 p-2 text-xs leading-5 [overflow-wrap:anywhere] " +
       courseColor(entry.course_code)}
   >
     <div class="flex flex-wrap items-center gap-1 font-semibold">
       {#if entry.session_type === "PRACTICE"}<FlaskIcon size={14} />Practice{:else}Theory{/if}
       · P{entry.start_period}–{entry.end_period}
     </div>
-    <p class="mt-1 text-sm font-bold">{entry.course_name}</p>
+    <button
+      class="mt-1 text-left text-sm font-bold hover:underline after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2"
+      onclick={() => (selected = entry)}
+      aria-label={"Class details for " + entry.course_code + " " + entry.section_code}
+    >
+      {entry.course_name}
+    </button>
     <p>{entry.course_code} · {entry.section_code}</p>
     <p class="mt-1 font-semibold">
       {entry.classroom.room_code} · {entry.classroom.building} · {campusShort(
@@ -149,4 +158,40 @@
       {/if}
     {/each}
   </div>
+{/if}
+
+{#if selected}
+  {@const room = selected.classroom}
+  <Panel
+    title={selected.course_code}
+    description={selected.course_name}
+    onclose={() => (selected = undefined)}
+  >
+    <dl class="grid grid-cols-[auto_1fr] gap-x-5 gap-y-4 [&_dt]:text-slate-600 [&_dd]:font-medium">
+      <dt>Class</dt>
+      <dd>
+        {selected.session_type === "PRACTICE" ? "Practice" : "Theory"}
+        {selected.section_code}
+      </dd>
+      <dt>Lecturer</dt>
+      <dd>{selected.lecturer_name}</dd>
+      <dt>Day and time</dt>
+      <dd>
+        {DAY_NAMES[selected.day_of_week]}, P{selected.start_period}–{selected.end_period} · {periods[
+          selected.start_period - 1
+        ]?.[0]}–{periods[selected.end_period - 1]?.[1]}
+      </dd>
+      <dt>Location</dt>
+      <dd>{room.room_code} · {room.building} · {CAMPUS_LABELS[room.campus] ?? room.campus}</dd>
+      <dt>Weeks</dt>
+      <dd>1–{mondays.length} · {term.name}</dd>
+    </dl>
+    {#if selected.conflicts_with?.length}
+      <p class="mt-4 rounded bg-red-50 p-3 text-red-900">
+        Overlaps {selected.conflicts_with
+          .map((id) => entries.find((e) => e.id === id)?.section_code ?? "another class")
+          .join(", ")}
+      </p>
+    {/if}
+  </Panel>
 {/if}

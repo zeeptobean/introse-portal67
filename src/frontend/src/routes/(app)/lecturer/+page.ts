@@ -9,5 +9,5 @@ export const load: PageLoad = async ({ fetch, parent }) => {
     error(403, "Only Lecturers can manage their sections.");
   }
 
-  return {  };
+  return {};
 };

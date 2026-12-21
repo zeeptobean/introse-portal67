@@ -39,7 +39,7 @@ info:
     expired or revoked token returns `401 {"error": "not logged in"}`. Tokens
     issued before a change to the account, and tokens of a logged-out session,
     are refused. A route called with the wrong role returns
-    `403 {"error": "permission denied"}`.
+    `403 {"code":"FORBIDDEN","message":"Insufficient permissions","error":"permission denied"}`.
 
     ## Ownership
 
@@ -51,6 +51,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: admin
+    description: Account, audit and security controls for SYSTEM_ADMIN (identity-service).
   - name: identity
     description: Login, tokens and user lookup (identity-service).
   - name: academic
@@ -95,6 +97,180 @@ paths:
                     version: { type: integer }
                     student_count: { type: integer }
         "403": { description: Academic Affairs only }
+  /api/affairs/request-types:
+    get:
+      tags: [affairs]
+      operationId: listRequestTypes
+      x-service: affairs
+      summary: List active request templates, fields and attachment rules
+      responses:
+        "200":
+          description: Active request templates in display order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [code, name, category, required_evidence]
+                  properties:
+                    code: { $ref: "#/components/schemas/RequestType" }
+                    name: { type: string }
+                    category: { type: string }
+                    required_evidence:
+                      type: object
+                      properties:
+                        attachment: { type: boolean }
+                        fields: { type: array, items: { type: string } }
+  /api/academic/dashboard:
+    get:
+      tags: [academic]
+      operationId: studentDashboard
+      x-service: academic
+      summary: Student overview for today in campus time
+      responses:
+        "200": { description: "date, today, grades (cumulative_gpa and earned_credits), pending requests, announcements and windows. Unavailable blocks are null and listed in unavailable." }
+  /api/admin/accounts:
+    get:
+      tags: [admin]
+      x-service: identity
+      operationId: listAccounts
+      summary: Find accounts (SYSTEM_ADMIN)
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: before, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Up to 100 records in descending ID order
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AccountSummary' } }
+        '403': { description: Administrator permission required }
+    post:
+      tags: [admin]
+      x-service: identity
+      operationId: createAccount
+      summary: Create an active account (SYSTEM_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewAccount' }
+      responses:
+        '201': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/accounts/{id}:
+    put:
+      tags: [admin]
+      x-service: identity
+      operationId: replaceAccount
+      summary: Replace profile and revoke all sessions (SYSTEM_ADMIN)
+      parameters:
+        - { in: path, required: true, name: id, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplaceAccount' }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/accounts/{id}/password:
+    put:
+      tags: [admin]
+      x-service: identity
+      operationId: resetPassword
+      summary: Reset password and revoke all sessions (SYSTEM_ADMIN)
+      parameters:
+        - { in: path, required: true, name: id, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPassword' }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/accounts/{id}/sessions:
+    delete:
+      tags: [admin]
+      x-service: identity
+      operationId: revokeSessions
+      summary: Revoke all sessions (SYSTEM_ADMIN)
+      parameters:
+        - { in: path, required: true, name: id, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/audit:
+    get:
+      tags: [admin]
+      x-service: identity
+      operationId: reviewAudit
+      summary: Review security events (SYSTEM_ADMIN)
+      parameters:
+        - { in: query, name: actor_id, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: action, schema: { type: string } }
+        - { in: query, name: before, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Up to 100 records in descending ID order
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+        '403': { description: Administrator permission required }
+  /api/admin/policies:
+    get:
+      tags: [admin]
+      x-service: identity
+      operationId: listRestrictions
+      summary: List active role restrictions (SYSTEM_ADMIN)
+      responses:
+        '200':
+          description: List active role restrictions
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ActiveRestriction' } }
+        '403': { description: Administrator permission required }
+    put:
+      tags: [admin]
+      x-service: identity
+      operationId: setRestriction
+      summary: Restrict or restore a baseline permission (SYSTEM_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleRestriction' }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
+  /api/admin/security:
+    get:
+      tags: [admin]
+      x-service: identity
+      operationId: getSecurity
+      summary: Read security settings (SYSTEM_ADMIN)
+      responses:
+        '200':
+          description: Current password and login rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySettings' }
+        '403': { description: Administrator permission required }
+    put:
+      tags: [admin]
+      x-service: identity
+      operationId: setSecurity
+      summary: Replace security settings (SYSTEM_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySettings' }
+      responses:
+        '200': { description: 'Action and target recorded in the audit log' }
+        '403': { description: Administrator permission required }
   /api/health:
     get:
       tags: [ops]
@@ -146,13 +322,13 @@ paths:
       tags: [identity]
       x-service: identity
       operationId: login
-      summary: Log in with student or staff ID and password
+      summary: Log in with ID or registered email and password
       description: |
-        Users sign in with their institutional identifier: the student ID
-        (MSSV) or the staff ID (MSCB). The identifier is matched after trimming
-        outer whitespace and converting it to upper case.
+        Users sign in with a student ID (MSSV), staff ID (MSCB) or registered
+        email. Matching ignores case and outer whitespace. Both aliases
+        share a single failure counter.
         On success, returns a new access and refresh token and the user.
-        Limits: 30 attempts per client IP and 5 failed attempts per identifier
+        Default limits: 30 attempts per client IP and 5 failed attempts per identifier
         in a 15-minute window. A successful login clears the identifier counter.
       security: []
       requestBody:
@@ -271,6 +447,39 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
+
+  /api/auth/me/profile:
+    get:
+      tags: [identity]
+      x-service: identity
+      operationId: personalProfile
+      summary: Read my private profile fields
+      responses:
+        "200":
+          description: Current profile or an empty profile at version zero.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [identity]
+      x-service: identity
+      operationId: savePersonalProfile
+      summary: Replace my self-declared fields at the version last read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonalProfile" }
+      responses:
+        "200":
+          description: Saved profile with the next version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalProfile" }
+        "400": { description: Invalid profile. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: Reload the profile before saving again. }
 
   /api/auth/staff/students:
     get:
@@ -2327,6 +2536,87 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    AccountSummary:
+      type: object
+      required: [id, institutional_id, full_name, email, role, is_active, version]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        public_id: { $ref: '#/components/schemas/PublicId' }
+        institutional_id: { type: string }
+        full_name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        is_active: { type: boolean }
+        program_track: { type: [string, "null"] }
+        cohort: { type: [integer, "null"] }
+        version: { type: integer, minimum: 1 }
+    AuditEvent:
+      type: object
+      required: [id, occurred_at, client_ip, action, target, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        occurred_at: { type: string, format: date-time }
+        actor_id: { type: [string, "null"] }
+        client_ip: { type: string }
+        action: { type: string }
+        target: { type: string }
+        status: { type: integer }
+        details: { description: Server-selected metadata for this action. }
+    AdminProfile:
+      type: object
+      required: [full_name, email, role]
+      description: Students require both program_track and cohort. Omit both for other roles.
+      properties:
+        full_name: { type: string, maxLength: 200 }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        program_track: { enum: [STANDARD, PROJECT_BASED] }
+        cohort: { type: integer, minimum: 2000, maximum: 2100 }
+    NewAccount:
+      allOf:
+        - $ref: '#/components/schemas/AdminProfile'
+        - type: object
+          required: [institutional_id, date_of_birth, password]
+          properties:
+            institutional_id: { type: string, maxLength: 30 }
+            date_of_birth: { type: string, format: date }
+            password: { type: string, format: password, writeOnly: true }
+    ReplaceAccount:
+      allOf:
+        - $ref: '#/components/schemas/AdminProfile'
+        - type: object
+          required: [is_active, version]
+          properties:
+            is_active: { type: boolean }
+            version: { type: integer, minimum: 1 }
+    ResetPassword:
+      type: object
+      required: [password, version]
+      properties:
+        password: { type: string, format: password, writeOnly: true }
+        version: { type: integer, minimum: 1 }
+    ActiveRestriction:
+      type: object
+      required: [role, service, operation]
+      properties:
+        role: { enum: [STUDENT, LECTURER, ACADEMIC_STAFF, AFFAIRS_STAFF] }
+        service: { enum: [identity, academic, registration, grades, affairs, notification] }
+        operation: { enum: [read, write], description: Identity supports staff directory reads only. }
+    RoleRestriction:
+      allOf:
+        - $ref: '#/components/schemas/ActiveRestriction'
+        - type: object
+          required: [restricted]
+          properties:
+            restricted: { type: boolean }
+    SecuritySettings:
+      type: object
+      required: [min_password_length, require_digit, identifier_limit, ip_limit]
+      properties:
+        min_password_length: { type: integer, minimum: 12, maximum: 128 }
+        require_digit: { type: boolean }
+        identifier_limit: { type: integer, minimum: 1, maximum: 5 }
+        ip_limit: { type: integer, minimum: 1, maximum: 30 }
     CourseSetup:
       type: object
       required: [code, name, credits, kind, department_id]
@@ -2424,6 +2714,7 @@ components:
         error:
           type: string
           description: Human-readable message. Safe to show to the user.
+        message: { type: string, description: Additional explanation for authorization failures. }
         code:
           type: string
           description: Optional machine-readable code, including INVALID_SCORE_PRECISION for excessive score precision.
@@ -2485,7 +2776,7 @@ components:
         identifier:
           type: string
           minLength: 1
-          description: Student ID (MSSV) or staff ID (MSCB).
+          description: Student ID (MSSV), staff ID (MSCB) or registered email.
           examples: ["24120001", "GV0001"]
         password: { type: string, minLength: 1 }
 
@@ -2829,6 +3120,9 @@ components:
       type: object
       required: [enrollment_id, course, section_code, score, letter_grade, grade_points]
       properties:
+        section_id: { $ref: "#/components/schemas/Id" }
+        publication_status: { enum: [UNPUBLISHED, LEGACY, FINALIZED] }
+        finalized_at: { type: [string, "null"], format: date-time }
         conversion_missing: { type: boolean, description: A scored course lacks a grade band. Affected averages are withheld and earned credits include only verified passes. }
         enrollment_id: { $ref: "#/components/schemas/Id" }
         course: { $ref: "#/components/schemas/Course" }
@@ -2925,6 +3219,30 @@ components:
           properties:
             score: { type: number, minimum: 0, maximum: 10, multipleOf: 0.1 }
 
+            appeal_closes_at: { type: [string, "null"], format: date-time, description: "Deadline for the currently open review window, or null if closed." }
+    PersonalProfile:
+      type: object
+      required: [version, fields, hidden, custom, photo]
+      additionalProperties: false
+      properties:
+        version: { type: integer, minimum: 0 }
+        fields:
+          type: object
+          description: Phone, personal_email, current_address, permanent_address, emergency_contact, ethnicity and religion. Keys are lowercase.
+          additionalProperties: { type: string, maxLength: 300 }
+        hidden: { type: array, maxItems: 7, items: { type: string } }
+        custom:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [label, value, kind]
+            properties:
+              label: { type: string, maxLength: 50 }
+              value: { type: string, maxLength: 300 }
+              kind: { type: string, enum: [text, link] }
+        photo: { type: string, description: "Empty or a JPEG/PNG data URL up to 512 KiB decoded and 2048 pixels per side." }
+
     GradeSheet:
       allOf:
         - $ref: "#/components/schemas/GradeSheetState"
@@ -2932,6 +3250,26 @@ components:
           required: [section_id, components, scores]
           properties:
             section_id: { $ref: "#/components/schemas/Id" }
+            students:
+              type: array
+              description: Current roster for Academic Affairs review of a submitted sheet.
+              items:
+                type: object
+                required: [enrollment_id, full_name, institutional_id]
+                properties:
+                  enrollment_id: { $ref: "#/components/schemas/Id" }
+                  full_name: { type: string }
+                  institutional_id: { type: [string, "null"] }
+            bands:
+              type: array
+              description: Semester conversions in descending order of minimum score.
+              items:
+                type: object
+                required: [minimum, letter, points]
+                properties:
+                  minimum: { type: number }
+                  letter: { type: string }
+                  points: { type: number }
             return_reason: { type: string, description: Latest staff feedback while the returned sheet is in draft. }
             components: { type: array, items: { $ref: "#/components/schemas/GradeComponent" } }
             scores: { type: array, items: { $ref: "#/components/schemas/ComponentScore" } }
@@ -3281,6 +3619,7 @@ components:
       properties:
         id: { $ref: "#/components/schemas/Id" }
         student: { $ref: "#/components/schemas/StudentRef" }
+        pickup_date: { type: [string, "null"], format: date }
         request_type_code: { $ref: "#/components/schemas/RequestType" }
         purpose: { type: string, description: The latest revision's purpose. }
         public_id: { $ref: "#/components/schemas/PublicId" }
@@ -3325,6 +3664,7 @@ components:
       additionalProperties: false
       required: [status, version]
       properties:
+        pickup_date: { type: string, format: date, description: Optional on approval only. }
         status: { $ref: "#/components/schemas/RequestStatus" }
         version: { type: integer, minimum: 1, description: The version the staff member reviewed. }
         reason:

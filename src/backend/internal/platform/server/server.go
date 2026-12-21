@@ -30,9 +30,11 @@ func Main(service string, run func(context.Context) error) {
 }
 
 func HealthRoutes(mux *http.ServeMux, checks ...func(context.Context) error) {
-	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+	health := func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
+	}
+	mux.HandleFunc("GET /health", health)
+	mux.HandleFunc("GET /api/health", health)
 	mux.HandleFunc("GET /api/ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()

@@ -41,22 +41,33 @@
         </button>
       </div>
     {:else if sections.length === 0}
-      <section class="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+      <section
+        class="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"
+      >
         <p class="font-medium text-slate-600">You are not assigned to any section.</p>
-        <p class="mt-1 text-sm text-slate-400">Sections appear here once the department assigns them to you.</p>
+        <p class="mt-1 text-sm text-slate-400">
+          Sections appear here once the department assigns them to you.
+        </p>
       </section>
     {:else}
       <ul class="mt-6 grid gap-4 sm:grid-cols-2">
         {#each sections as section (section.id)}
-          <li class="flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow">
+          <li
+            class="flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow"
+          >
             <div class="flex items-start justify-between gap-3">
               <h2 class="text-lg leading-snug font-semibold">
-                <a href="/lecturer/sections/{section.id}" class="text-slate-900 hover:text-blue-700">
+                <a
+                  href="/lecturer/sections/{section.id}"
+                  class="text-slate-900 hover:text-blue-700"
+                >
                   {section.course.code} — {section.section_code}
                 </a>
               </h2>
               {#if section.teaching_role}
-                <span class="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 select-none">
+                <span
+                  class="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 select-none"
+                >
                   {TEACHING_ROLE_LABELS[section.teaching_role]}
                 </span>
               {/if}
@@ -64,7 +75,10 @@
 
             <p class="mt-1 text-sm text-slate-500">
               {section.course.name} · {section.term.code} ·
-              <span class="font-medium text-slate-600">{section.enrolled_count}/{section.capacity}</span> enrolled
+              <span class="font-medium text-slate-600">
+                {section.enrolled_count}/{section.capacity}
+              </span>
+              enrolled
             </p>
 
             {#if section.schedules.length}

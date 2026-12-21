@@ -1,5 +1,36 @@
 <script lang="ts">
+  import { terms } from "#lib/academics/data";
+  import { dateKey, type Term } from "#lib/academics/calendar";
+  import Toast from "#lib/Toast.svelte";
+  let semesters = $state<Term[]>([]);
+  let semesterId = $state("");
+  let confirmation = $state("");
+  const semester = $derived(semesters.find((t) => t.id === semesterId));
+  import Panel from "#lib/Panel.svelte";
+  import RequestDetail from "./RequestDetail.svelte";
+  let openId = $state<string>();
+  let revising = $state(false);
+  import { onMount } from "svelte";
+  import EvidenceFields from "./EvidenceFields.svelte";
+  import { cleanFields, formFor, type Templates } from "./forms";
+  let templates = $state<Templates>([]);
+  let values = $state<Record<string, string | number | undefined>>({});
+  onMount(() => {
+    void api
+      .GET("/api/affairs/request-types")
+      .then((r) => {
+        if (r.data) templates = r.data;
+      })
+      .catch(() => {
+        /* The bundled forms remain usable offline. */
+      });
+  });
+
   import { api } from "#lib/api/client";
+  import { page } from "$app/state";
+  import Editor from "../(staff)/Editor.svelte";
+  import { field } from "../(staff)/staff";
+  import { pickupStatus } from "./forms";
   import StatusBadge from "./StatusBadge.svelte";
   import { formatDateTime, apiErrorMessage } from "#lib/util";
   import {
@@ -42,12 +73,24 @@
     loading = false;
   }
 
+  onMount(() => {
+    void terms()
+      .then((data) => (semesters = data))
+      .catch(() => {
+        semesters = [];
+      });
+  });
+
   $effect(() => {
     loadRequests();
   });
 
   const filtered = $derived(
     requests.filter((r) => {
+      if (semester) {
+        const day = dateKey(new Date(r.submitted_at));
+        if (day < semester.starts_on || day > semester.ends_on) return false;
+      }
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
       const q = query.trim().toLowerCase();
       if (!q) return true;
@@ -60,6 +103,7 @@
   function openNew() {
     requestType = "";
     purpose = "";
+    values = {};
     files = [];
     submitError = "";
     idempotencyKey = crypto.randomUUID();
@@ -70,8 +114,16 @@
     files = Array.from((e.currentTarget as HTMLInputElement).files ?? []);
   }
 
-  async function submitNew(e: SubmitEvent) {
-    e.preventDefault();
+  onMount(() => {
+    const q = page.url.searchParams;
+    if (q.get("type") === "EXAM_POSTPONEMENT") {
+      openNew();
+      requestType = "EXAM_POSTPONEMENT";
+      values = { exam: q.get("exam") ?? "", exam_date: q.get("exam_date") ?? "" };
+    }
+  });
+  async function submitNew() {
+    if (saving) return;
 
     const trimmed = purpose.trim();
     if (!requestType) {
@@ -86,19 +138,24 @@
     saving = true;
     submitError = "";
 
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const attachments = await attachmentsFromFiles(files);
-        const { error, response } = await api.POST("/api/affairs/requests", {
+    try {
+      const attachments = await attachmentsFromFiles(files);
+      for (let attempt = 0; ; attempt++) {
+        const { data, error, response } = await api.POST("/api/affairs/requests", {
           body: {
             request_type_code: requestType,
             purpose: trimmed,
+            fields: cleanFields(values),
             idempotency_key: idempotencyKey,
             ...(attachments.length ? { attachments } : {}),
           },
         });
 
         if (!error && response.ok) {
+          confirmation =
+            "Request submitted" +
+            (data?.tracking_code ? " · " + data.tracking_code : "") +
+            ". Follow it in your request history.";
           showNew = false;
           void loadRequests();
           return;
@@ -114,12 +171,12 @@
 
         submitError = apiErrorMessage(error);
         return;
-      } catch (err) {
-        submitError = err instanceof Error ? err.message : "Something went wrong. Try again.";
-        return;
-      } finally {
-        saving = false;
       }
+    } catch (err) {
+      submitError = err instanceof Error ? err.message : "Something went wrong. Try again.";
+      return;
+    } finally {
+      saving = false;
     }
   }
 </script>
@@ -145,6 +202,7 @@
 
 <div class="mb-4 flex flex-wrap items-center gap-3">
   <select
+    aria-label="Request status"
     bind:value={statusFilter}
     class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
   >
@@ -152,6 +210,15 @@
     {#each REQUEST_STATUSES as status (status)}
       <option value={status}>{STATUS_LABELS[status]}</option>
     {/each}
+  </select>
+  <select
+    aria-label="Semester submitted"
+    bind:value={semesterId}
+    disabled={!semesters.length}
+    class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+  >
+    <option value="">All semesters</option>
+    {#each semesters as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
   </select>
   <input
     type="search"
@@ -161,7 +228,7 @@
   />
 </div>
 
-<div class="overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
+<div class="overflow-x-auto rounded-md border border-slate-200 bg-white shadow-sm">
   <table class="w-full text-left text-sm">
     <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
       <tr>
@@ -177,7 +244,7 @@
         <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500">Loading…</td></tr>
       {:else if loadError}
         <tr>
-          <td colspan="5" class="px-4 py-10;text-center text-slate-50 00">
+          <td colspan="5" class="px-4 py-10 text-center text-slate-600">
             {loadError}
             <button onclick={loadRequests} class="ml-2 font-medium text-sky-700 hover:underline">
               Retry
@@ -192,9 +259,29 @@
             <td class="px-4 py-3 whitespace-nowrap text-slate-500">
               {formatDateTime(r.submitted_at)}
             </td>
-            <td class="px-4 py-3"><StatusBadge status={r.status} /></td>
+            <td class="px-4 py-3">
+              <StatusBadge status={r.status} />
+              <p class="text-xs text-emerald-800">{pickupStatus(r, dateKey(new Date()))}</p>
+            </td>
             <td class="px-4 py-3 text-right">
-              <a href="/requests/{r.id}" class="font-medium text-sky-700 hover:underline">Open</a>
+              <a
+                href="/requests/{r.id}"
+                onclick={(event) => {
+                  if (
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    event.button !== 0
+                  )
+                    return;
+                  event.preventDefault();
+                  openId = r.id;
+                }}
+                class="font-medium text-sky-700 hover:underline"
+              >
+                Open
+              </a>
             </td>
           </tr>
         {:else}
@@ -208,100 +295,77 @@
 </div>
 
 {#if showNew}
-  <div
-    class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-20"
-    role="dialog"
-    aria-modal="true"
-    aria-label="New request"
-    onclick={(e) => {
-      if (e.target === e.currentTarget && !saving) showNew = false;
-    }}
-    onkeydown={(e) => e.key === "Escape" && !saving && (showNew = false)}
+  <Editor
+    title="New request"
+    description="Check your request history for duplicates before submitting."
+    busy={saving}
+    error={submitError}
+    onclose={() => (showNew = false)}
+    onsave={submitNew}
+    submit="Submit request"
   >
-    <div class="w-full max-w-lg rounded-lg bg-white shadow-xl">
-      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-        <h2 class="text-base font-semibold text-brand-950">New request</h2>
-        <button
-          onclick={() => (showNew = false)}
-          disabled={saving}
-          aria-label="Close"
-          class="text-xl text-slate-400 hover:text-slate-600"
-        >
-          &times;
-        </button>
-      </div>
-
-      <form onsubmit={submitNew} class="space-y-4 p-5 text-sm">
-        <label class="block">
-          <span class="mb-1 block font-medium text-slate-700">Request type</span>
-          <select
-            bind:value={requestType}
-            required
-            class="w-full rounded-md border border-slate-300 px-3 py-2"
+    <label>
+      Request type
+      <select
+        class={field}
+        required
+        value={requestType}
+        onchange={(e) => {
+          requestType = e.currentTarget.value as RequestTypeCode;
+          values = {};
+          files = [];
+          submitError = "";
+          idempotencyKey = crypto.randomUUID();
+        }}
+      >
+        <option value="" disabled>Choose a type…</option>
+        {#each REQUEST_TYPES.filter((code) => !templates.length || templates.some((t) => t.code === code)) as code}<option
+            value={code}
           >
-            <option value="" disabled>Choose a type…</option>
-            {#each REQUEST_TYPES as code (code)}
-              <option value={code}>{REQUEST_TYPE_LABELS[code]}</option>
-            {/each}
-          </select>
-        </label>
-
-        <label class="block">
-          <span class="mb-1 block font-medium text-slate-700">Purpose</span>
+            {REQUEST_TYPE_LABELS[code]}
+          </option>{/each}
+      </select>
+    </label>
+    {#if requestType}
+      {@const form = formFor(requestType, templates)}
+      {#key requestType}
+        <EvidenceFields code={requestType} {templates} bind:values />
+        <label>
+          Purpose or reason
           <textarea
-            bind:value={purpose}
+            class={field + " min-h-20 py-2"}
             required
             maxlength="1000"
-            rows="4"
-            placeholder="Describe what you need this document for…"
-            class="w-full rounded-md border border-slate-300 px-3 py-2"></textarea>
+            bind:value={purpose}></textarea>
         </label>
-
-        <div>
-          <span class="mb-1 block font-medium text-slate-700">Evidence (optional)</span>
+        <label>
+          {form.attachment ? form.attachment + " (required)" : "Evidence (optional)"}
           <input
+            class="mt-2 block w-full text-sm file:mr-3 file:rounded file:bg-slate-100 file:px-3 file:py-2"
             type="file"
-            onchange={onFilesChange}
             multiple
+            required={!!form.attachment}
             accept="application/pdf,image/jpeg,image/png"
-            class="block w-full text-xs text-slate-500 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm"
+            onchange={onFilesChange}
           />
-          {#if files.length}
-            <ul class="mt-1 text-xs text-slate-500">
-              {#each files as file (file.name + file.size)}
-                <li>{file.name} ({Math.ceil(file.size / 1024)} KB)</li>
-              {/each}
-            </ul>
-          {/if}
-          <span class="mt-1 block text-xs text-slate-400">
-            PDF, JPEG or PNG, max ~900 KB in total.
-          </span>
-        </div>
-
-        {#if submitError}
-          <p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
-            {submitError}
-          </p>
-        {/if}
-
-        <div class="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onclick={() => (showNew = false)}
-            disabled={saving}
-            class="rounded-md px-4 py-2 text-slate-600 hover:bg-slate-100"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            class="rounded-md bg-brand-950 px-4 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
-          >
-            {saving ? "Submitting…" : "Submit request"}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
+        </label>
+        <p class="text-xs text-slate-600">PDF, JPEG or PNG. Up to 5 MiB per file, 15 MiB total.</p>
+      {/key}
+      {#each requests.filter((r) => r.request_type_code === requestType).slice(0, 3) as previous}
+        <p class="text-xs text-slate-600">
+          {previous.tracking_code ?? previous.id} · {STATUS_LABELS[previous.status]} · {formatDateTime(
+            previous.submitted_at,
+          )}
+        </p>
+      {/each}
+    {/if}
+  </Editor>
 {/if}
+
+{#if openId}
+  <Panel drawer title="Request details" busy={revising} onclose={() => (openId = undefined)}>
+    <RequestDetail id={openId} onchanged={loadRequests} bind:savingRevise={revising} />
+  </Panel>
+{/if}
+
+{#if confirmation}<Toast message={confirmation} onclose={() => (confirmation = "")} />{/if}

@@ -12,9 +12,20 @@ const (
 // Routes declares the public API ownership used by the gateway.
 var Routes = map[string][]string{
 	Identity: {
-		"POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/staff/students",
+		"GET /api/admin/accounts",
+		"POST /api/admin/accounts",
+		"PUT /api/admin/accounts/{id}",
+		"PUT /api/admin/accounts/{id}/password",
+		"DELETE /api/admin/accounts/{id}/sessions",
+		"GET /api/admin/audit",
+		"GET /api/admin/policies",
+		"PUT /api/admin/policies",
+		"GET /api/admin/security",
+		"PUT /api/admin/security",
+		"POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout", "GET /api/auth/me", "GET /api/auth/me/profile", "PUT /api/auth/me/profile", "GET /api/auth/staff/students",
 	},
 	Academic: {
+		"GET /api/academic/dashboard",
 		"GET /api/academic/departments",
 		"POST /api/academic/courses",
 		"PUT /api/academic/courses/{id}",
@@ -55,7 +66,7 @@ var Routes = map[string][]string{
 		"GET /api/affairs/announcements", "POST /api/affairs/announcements",
 		"GET /api/affairs/me/tuition", "GET /api/affairs/tuition/mine", "GET /api/affairs/staff/students/{id}/tuition", "POST /api/affairs/staff/charges",
 		"POST /api/affairs/staff/payments", "GET /api/affairs/staff/payments/{id}", "PATCH /api/affairs/staff/payments/{id}",
-		"POST /api/affairs/requests", "GET /api/affairs/requests", "GET /api/affairs/requests/mine", "GET /api/affairs/requests/queue",
+		"GET /api/affairs/request-types", "POST /api/affairs/requests", "GET /api/affairs/requests", "GET /api/affairs/requests/mine", "GET /api/affairs/requests/queue",
 		"GET /api/affairs/requests/{id}", "PUT /api/affairs/requests/{id}", "PATCH /api/affairs/requests/{id}",
 		"GET /api/affairs/requests/{id}/attachments/{attachment}",
 	},

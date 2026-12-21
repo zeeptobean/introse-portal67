@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Personal from "./Personal.svelte";
+  let photo = $state("");
   import LockKeyIcon from "phosphor-svelte/lib/LockKeyIcon";
   import CorrectionModal from "./CorrectionModal.svelte";
   import type { PageProps } from "./$types";
@@ -68,7 +70,7 @@
     <dd class="mt-0.5 flex items-center justify-between gap-2 text-sm font-medium text-slate-900">
       <span class="truncate">{value}</span>
       {#if locked}
-        <!-- <LockKeyIcon size={14} class="shrink-0 text-slate-500" /> -->
+        <LockKeyIcon size={14} class="shrink-0 text-slate-500" />
       {/if}
     </dd>
   </div>
@@ -115,7 +117,11 @@
     <div
       class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-950 text-base font-semibold text-white"
     >
-      {initials}
+      {#if photo}<img
+          src={photo}
+          alt="Profile"
+          class="h-16 w-16 rounded-full object-cover"
+        />{:else}{initials}{/if}
     </div>
     <div class="min-w-0 flex-1">
       <h2 class="truncate text-xl font-bold text-brand-950">{user.full_name}</h2>
@@ -125,18 +131,14 @@
       <div class="mt-1.5 flex flex-wrap gap-1.5 text-[11px] font-medium">
         <span class="rounded bg-slate-100 px-2 py-0.5 text-slate-700">{roleLabel}</span>
         {#if user.program_track}
-          <span
-            class="rounded bg-slate-100.px-2 py-0.2 text-slate-70px-0.5 px-2 text-slate-7px-0.5 text-slate-700"
-          >
+          <span class="rounded bg-slate-100 px-2 py-0.5 text-slate-700">
             {trackLabel}
           </span>
         {/if}
         {#if user.is_active}
           <span class="rounded bg-emerald-50 px-2 py-0.5 text-emerald-800">Active</span>
         {:else}
-          <span class="rounded bg-red-50 px-2 py-y-0.5 px-0.5py-2 text-red-700px-0.5">
-            Inactive
-          </span>
+          <span class="rounded bg-red-50 px-2 py-0.5 text-red-700">Inactive</span>
         {/if}
       </div>
     </div>
@@ -205,6 +207,7 @@
     </section>
   {/if}
 
+  {#key user.id}<Personal onphoto={(value) => (photo = value)} />{/key}
   <!-- Account information -->
   <section class="rounded-md border border-slate-300 bg-white px-4 py-3 shadow-sm sm:px-5">
     {@render cardHeader("Account", "Sign-in and account details.")}

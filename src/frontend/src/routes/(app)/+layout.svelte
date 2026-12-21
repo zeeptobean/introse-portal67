@@ -1,8 +1,10 @@
 <script lang="ts">
+  import BooksIcon from "phosphor-svelte/lib/BooksIcon";
+  import MegaphoneIcon from "phosphor-svelte/lib/MegaphoneIcon";
   import BellIcon from "phosphor-svelte/lib/BellIcon";
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
-  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import ClockIcon from "phosphor-svelte/lib/ClockIcon";
+  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import ClipboardTextIcon from "phosphor-svelte/lib/ClipboardTextIcon";
   import CreditCardIcon from "phosphor-svelte/lib/CreditCardIcon";
   import GraduationCapIcon from "phosphor-svelte/lib/GraduationCapIcon";
@@ -11,7 +13,7 @@
   import UserCircleIcon from "phosphor-svelte/lib/UserCircleIcon";
   import type { LayoutProps } from "./$types";
   import { goto } from "$app/navigation";
-  import { api, withAuth } from "#lib/api/client";
+  import { api, withAuth, clearSession } from "#lib/api/client";
   import { page } from "$app/state";
   import type { paths } from "#lib/api";
 
@@ -92,6 +94,7 @@
   let { children, data }: LayoutProps = $props();
   let user = $derived(data.user);
   let signingOut = $state(false);
+  let logoutFailed = $state(false);
 
   const roleMap = {
     STUDENT: "Student",
@@ -103,6 +106,7 @@
   };
   let role = $derived(user?.role ?? "UNKNOWN");
 
+  const staff = $derived(role === "ACADEMIC_STAFF" || role === "AFFAIRS_STAFF");
   const studentNavItems = $derived([
     { label: "Today", icon: ClockIcon, href: "/dashboard" },
     { label: "Registration", icon: ListBulletsIcon, href: "/register" },
@@ -113,9 +117,18 @@
     { label: "Tuition", icon: CreditCardIcon, href: "/tuition" },
   ]);
 
+  const workQueue = { label: "Work queue", icon: ListBulletsIcon, href: "/work" };
   const affairsNavItems = $derived([
-    { label: "Manage Request", icon: ClipboardTextIcon, href: "/requests/manage" },
-    { label: "Manage Tuition", icon: CreditCardIcon, href: "/tuition/manage" },
+    { label: "Student requests", icon: ClipboardTextIcon, href: "/requests/manage" },
+    { label: "Announcements", icon: MegaphoneIcon, href: "/announcements" },
+    { label: "Tuition records", icon: CreditCardIcon, href: "/tuition/manage" },
+  ]);
+
+  const academicNavItems = $derived([
+    { label: "Grade approvals", icon: GraduationCapIcon, href: "/grades/manage" },
+    { label: "Courses and sections", icon: BooksIcon, href: "/sections" },
+    { label: "Registration periods", icon: CalendarBlankIcon, href: "/windows" },
+    { label: "Grade appeal", icon: GraduationCapIcon, href: "/grades/appeals" },
   ]);
 
   const lecturerNavItems = $derived([
@@ -123,13 +136,13 @@
   ]);
 
   const navItems = $derived.by(() => {
-    let tempNavItems = [
-      { label: "My profile", icon: UserCircleIcon, href: "/profile" },
-    ];
+    let tempNavItems = [{ label: "My profile", icon: UserCircleIcon, href: "/profile" }];
     if (role === "STUDENT") {
       tempNavItems = [...tempNavItems, ...studentNavItems];
     } else if (role === "AFFAIRS_STAFF") {
-      tempNavItems = [...tempNavItems, ...affairsNavItems];
+      tempNavItems = [workQueue, ...affairsNavItems, ...tempNavItems];
+    } else if (role === "ACADEMIC_STAFF") {
+      tempNavItems = [workQueue, ...academicNavItems, ...tempNavItems];
     } else if (role === "LECTURER") {
       tempNavItems = [...tempNavItems, ...lecturerNavItems];
     }
@@ -138,26 +151,34 @@
 
   async function logout(e: SubmitEvent) {
     e.preventDefault();
-    const { response, data, error } = await api.POST("/api/auth/logout", {
-      headers: { Authorization: `Bearer ${localStorage.getItem("access_token")}` },
-      body: { refresh_token: localStorage.getItem("refresh_token") ?? "" },
-    });
-    if (response.ok) {
-      notifications = [];
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("access_token_expiry");
-      localStorage.removeItem("refresh_token");
-      localStorage.removeItem("refresh_token_expiry");
-      signingOut = true;
-      await goto("/login", { refreshAll: true });
-    } else {
-      console.error("Logout failed:", error);
+    if (signingOut) return;
+    const switchAccount = e.submitter?.getAttribute("value") === "switch";
+    signingOut = true;
+    logoutFailed = false;
+    try {
+      const { response } = await api.POST("/api/auth/logout", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("access_token")}` },
+        body: { refresh_token: localStorage.getItem("refresh_token") ?? "" },
+      });
+      if (response.ok) {
+        notifications = [];
+        clearSession();
+        await goto(switchAccount ? "/login?demo=1" : "/login", {
+          refreshAll: true,
+        });
+      } else {
+        logoutFailed = true;
+      }
+    } catch {
+      logoutFailed = true;
+    } finally {
+      signingOut = false;
     }
   }
 </script>
 
 <svelte:head>
-  <title>Portal67 - Student portal</title>
+  <title>Portal67 - {roleMap[user?.role ?? "undefined"]}</title>
 </svelte:head>
 
 <svelte:window
@@ -168,11 +189,15 @@
 
 <div class="min-h-screen bg-slate-100 text-slate-900 lg:flex">
   <aside
-    class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[195px] lg:flex-col lg:border-r lg:border-b-0"
+    class="border-b border-slate-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex {staff
+      ? 'lg:w-[232px]'
+      : 'lg:w-[195px]'} lg:flex-col lg:border-r lg:border-b-0"
   >
-    <a href="/" class="block border-b border-slate-200 px-4 py-3 lg:py-4">
+    <a href={staff ? "/work" : "/"} class="block border-b border-slate-200 px-4 py-3 lg:py-4">
       <span class="block text-xl font-bold tracking-tight text-brand-950">Portal67</span>
-      <span class="mt-0.5 block text-xs text-slate-500">Student portal</span>
+      <span class="mt-0.5 block text-xs text-slate-500">
+        {roleMap[user?.role ?? "undefined"]} portal
+      </span>
     </a>
     <nav
       aria-label="Main navigation"
@@ -183,7 +208,7 @@
         <a
           href={item.href}
           aria-current={isRouteActive(page.url.pathname, item.href) ? "page" : undefined}
-          class="flex shrink-0 items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-950 aria-[current=page]:bg-emerald-50 aria-[current=page]:text-emerald-900 lg:w-full"
+          class="flex shrink-0 items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-950 aria-[current=page]:bg-[#e7f2ee] aria-[current=page]:text-emerald-900 lg:w-full"
         >
           <Icon size={18} weight="regular" />
           <span>{item.label}</span>
@@ -192,12 +217,14 @@
     </nav>
   </aside>
 
-  <div class="min-w-0 flex-1 lg:ml-[195px]">
+  <div class="min-w-0 flex-1 {staff ? 'lg:ml-[232px]' : 'lg:ml-[195px]'}">
     <header
-      class="flex h-[54px] items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7"
+      class="flex {staff
+        ? 'h-16'
+        : 'h-[54px]'} items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7"
     >
       <p class="truncate text-xs text-slate-600 sm:text-sm">
-        HCMUS, Faculty of Information Technology
+        {staff ? "HCMUS, Office of Academic Affairs" : "HCMUS, Faculty of Information Technology"}
       </p>
       <div class="ml-4 flex shrink-0 items-center gap-3 sm:gap-5">
         <div class="relative select-none" data-notifications>
@@ -307,6 +334,17 @@
               My profile
             </a>
             <form onsubmit={logout}>
+              {#if logoutFailed}<p class="px-3 py-2 text-xs text-red-800" role="alert">
+                  Could not sign out. Please try again.
+                </p>{/if}
+              <button
+                type="submit"
+                value="switch"
+                disabled={signingOut}
+                class="w-full rounded px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
+              >
+                Switch demo account
+              </button>
               <button
                 type="submit"
                 disabled={signingOut}
@@ -320,7 +358,11 @@
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-7 lg:py-6">
+    <main
+      class="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 {staff
+        ? 'lg:px-8 lg:py-5'
+        : 'lg:px-7 lg:py-6'}"
+    >
       {@render children()}
     </main>
   </div>

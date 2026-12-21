@@ -14,6 +14,7 @@ import (
 
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/academics"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/app"
+	"github.com/zeeptobean/introse-portal67/src/backend/internal/auth"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/config"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/notification"
 	"github.com/zeeptobean/introse-portal67/src/backend/internal/platform/authn"
@@ -110,7 +111,7 @@ func run(ctx context.Context, kind, defaultPort string) error {
 			writer := fmt.Sprintf("%s-%s-%d", kind, host, os.Getpid())
 			defer runWorker(ctx, func(ctx context.Context) { registration.RunSeatWriter(ctx, writer) })()
 		}
-		handler = app.NewDomainHandler(kind, pool, verifier, registration, checks...)
+		handler = auth.TrustClientIP(cfg.TrustedProxyCIDRs, app.NewDomainHandler(kind, pool, verifier, registration, checks...))
 	}
 
 	workerCtx, stop := context.WithCancel(ctx)
