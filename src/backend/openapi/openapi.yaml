@@ -700,6 +700,24 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/academic/lecturers:
+    get:
+      tags: [academic]
+      x-service: academic
+      operationId: listLecturers
+      summary: List active lecturers for section assignments (ACADEMIC_STAFF)
+      responses:
+        "200":
+          description: All active lecturers, including those without teaching assignments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CatalogLecturer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/academic/terms:
     get:
       tags: [academic]
@@ -2858,6 +2876,14 @@ components:
         program_name: { type: string }
         program_type: { enum: [STANDARD, PROJECT_BASED] }
         faculty_id: { $ref: "#/components/schemas/Id" }
+
+    CatalogLecturer:
+      type: object
+      required: [id, institutional_id, full_name]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        institutional_id: { type: string }
+        full_name: { type: string }
 
     CatalogCourse:
       allOf:

@@ -12,7 +12,6 @@
     courses = $state<Schemas["CatalogCourse"][]>([]),
     rooms = $state<Schemas["CatalogClassroom"][]>([]),
     semesters = $state<Schemas["Term"][]>([]);
-  let assignments = $state<Schemas["SectionLecturer"][]>([]);
   let term = $state(""),
     track = $state(""),
     loading = $state(true),
@@ -24,9 +23,6 @@
   let editor = $state<{ id?: string; setup: Setup }>();
   const filtered = $derived(
     list.filter((row) => row.term.id === term && (!track || track === row.program_track)),
-  );
-  const people = $derived(
-    new Map([...list.map((s) => s.lecturer), ...assignments].map((l) => [l.id, l.full_name])),
   );
   async function load() {
     loading = true;
@@ -56,14 +52,13 @@
   async function edit(row?: Schemas["Section"]) {
     success = "";
     editError = "";
-    assignments = [];
     if (!row) {
       editor = { setup: newSection(term) };
       return;
     }
     opening = row.id;
     try {
-      assignments = result(
+      const assignments = result(
         await api.GET("/api/academic/sections/{id}/lecturers", {
           params: { path: { id: row.id } },
         }),
@@ -153,7 +148,6 @@
   <SectionEditor
     initial={editor.setup}
     id={editor.id}
-    {people}
     {courses}
     {rooms}
     {semesters}

@@ -443,6 +443,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/academic/lecturers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List active lecturers for section assignments (ACADEMIC_STAFF) */
+    get: operations["listLecturers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/academic/terms": {
     parameters: {
       query?: never;
@@ -1807,6 +1824,11 @@ export interface components {
       /** @enum {unknown} */
       program_type: "STANDARD" | "PROJECT_BASED";
       faculty_id: components["schemas"]["Id"];
+    };
+    CatalogLecturer: {
+      id: components["schemas"]["Id"];
+      institutional_id: string;
+      full_name: string;
     };
     CatalogCourse: components["schemas"]["Course"] & {
       department_id?: components["schemas"]["Id"];
@@ -3560,6 +3582,29 @@ export interface operations {
         };
         content?: never;
       };
+    };
+  };
+  listLecturers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description All active lecturers, including those without teaching assignments. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogLecturer"][];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      500: components["responses"]["InternalError"];
     };
   };
   listTerms: {

@@ -52,7 +52,7 @@ export function validate(setup: Setup, lab: boolean, rooms: Schemas["CatalogClas
     return "Choose exactly one primary lecturer.";
   const ids = setup.lecturers.map((l) => l.lecturer_id);
   if (ids.some((id) => !/^\d+$/.test(id) || id.startsWith("0")))
-    return "Enter each lecturer’s numeric record ID.";
+    return "Select an active lecturer for each teaching role.";
   if (new Set(ids).size !== ids.length) return "Each lecturer can be assigned only once.";
   if (!setup.schedules.some((m) => m.session_type === "THEORY"))
     return "Add at least one theory meeting.";
@@ -81,4 +81,17 @@ export function validate(setup: Setup, lab: boolean, rooms: Schemas["CatalogClas
     }
   }
   return "";
+}
+
+type Lecturer = Schemas["CatalogLecturer"];
+
+// An institutional ID can itself be numeric. Prefer the identifier shown on the
+// account, and accept a record number only when it cannot identify someone else.
+export function findLecturer(people: Lecturer[], text: string) {
+  const key = text.trim().toUpperCase();
+  if (!key) return;
+  const byIdentifier = people.find((p) => p.institutional_id.toUpperCase() === key);
+  if (byIdentifier) return byIdentifier;
+  const matches = people.filter((p) => p.full_name.toUpperCase() === key || p.id === key);
+  return matches.length === 1 ? matches[0] : undefined;
 }
