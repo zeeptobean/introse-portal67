@@ -276,6 +276,10 @@
   }
 </script>
 
+<svelte:head>
+  <title>Gradebook | Portal67</title>
+</svelte:head>
+
 <div class="min-h-screen bg-slate-50 px-8 py-8 text-slate-900">
   <div class="mx-auto max-w-6xl">
     <a href="/lecturer" class="text-sm font-medium text-blue-700 hover:underline">← My sections</a>

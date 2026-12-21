@@ -20,11 +20,15 @@
   onMount(load);
 </script>
 
+<svelte:head>
+  <title>Teaching sections | Portal67</title>
+</svelte:head>
+
 <div class="min-h-screen bg-slate-50 px-8 py-8 text-slate-900">
   <div class="mx-auto max-w-6xl">
     <header class="flex flex-wrap items-baseline justify-between gap-3">
       <div>
-        <h1 class="text-3xl font-bold tracking-tight select-none">Lecture management</h1>
+        <h1 class="text-3xl font-bold tracking-tight select-none">Teaching sections</h1>
       </div>
     </header>
 
@@ -61,7 +65,7 @@
                   href="/lecturer/sections/{section.id}"
                   class="text-slate-900 hover:text-blue-700"
                 >
-                  {section.course.code} — {section.section_code}
+                  {section.course.code} · {section.section_code}
                 </a>
               </h2>
               {#if section.teaching_role}
@@ -94,7 +98,7 @@
 
             <a
               href="/lecturer/sections/{section.id}"
-              class="mt-4 inline-flex items-center gap-1 self-start rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
+              class="mt-auto inline-flex items-center gap-1 self-start rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
             >
               Open gradebook <span aria-hidden="true">→</span>
             </a>
