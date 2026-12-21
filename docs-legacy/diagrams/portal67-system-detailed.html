@@ -66,7 +66,7 @@
     <div class="diagram-container">
       <svg viewBox="0 0 1200 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="portal67-system-detailed-title portal67-system-detailed-desc">
         <title id="portal67-system-detailed-title">Portal67 Detailed System Architecture</title>
-        <desc id="portal67-system-detailed-desc">Detailed component topology showing Browser, SvelteKit BFF, Go Gateway (RS256 JWT verifier), six isolated Go microservices, PostgreSQL 18 schemas (identity, academic, grades, registration, affairs, notification), Redis 7.2, and migrate-v2.</desc>
+        <desc id="portal67-system-detailed-desc">Detailed component topology showing Browser, SvelteKit BFF, Go Gateway, six isolated Go microservices, six PostgreSQL 18 schemas, Redis 7.2, and migrate-v2.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
           <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
@@ -105,12 +105,12 @@
         <!-- SvelteKit BFF (x=364, y=156) -> Go Gateway (x=420, y=156) -->
         <line x1="364" y1="156" x2="420" y2="156" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
         <rect x="368" y="138" width="48" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="392" y="147" fill="#bf4520" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.06em">JWT</text>
+        <text x="392" y="147" fill="#bf4520" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.06em">COOKIE</text>
 
         <!-- Go Gateway (x=580, y=124) -> identity-service (x=660, y=116) -->
         <path d="M 580,124 H 612 Q 620,124 620,116 V 116 H 660" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
         <rect x="588" y="102" width="56" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="616" y="111" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.06em">AUTH API</text>
+        <text x="616" y="111" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.06em">RESOLVE</text>
 
         <!-- Go Gateway (x=580, y=184) -> trunk bus x=612 -> 5 domain services -->
         <line x1="580" y1="184" x2="660" y2="184" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
@@ -120,12 +120,12 @@
         <line x1="612" y1="400" x2="660" y2="400" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
         <line x1="612" y1="472" x2="660" y2="472" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
         <rect x="584" y="166" width="56" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="612" y="175" fill="#bf4520" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.06em">RS256 JWT</text>
+        <text x="612" y="175" fill="#bf4520" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.06em">ED25519</text>
 
         <!-- Go Gateway (bottom x=500, y=204) -> Redis 7.2 (top x=500, y=544) -->
         <line x1="500" y1="204" x2="500" y2="544" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
         <rect x="462" y="364" width="76" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="500" y="373" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.06em">DENY LIST</text>
+        <text x="500" y="373" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.06em">SESS CACHE</text>
 
         <!-- 6 Services -> 6 PostgreSQL Schemas (straight horizontal lines) -->
         <line x1="888" y1="116" x2="972" y2="116" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
@@ -176,7 +176,7 @@
         <rect x="660" y="88" width="228" height="56" rx="6" fill="#f5f5f5"/>
         <rect x="660" y="88" width="228" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1.2"/>
         <text x="774" y="112" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">identity-service :8081</text>
-        <text x="774" y="128" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">RS256 Signer · Argon2id · Profile</text>
+        <text x="774" y="128" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">SCS pgxstore · Argon2id · RateLimit</text>
 
         <!-- 2. academic -->
         <rect x="660" y="156" width="228" height="56" rx="6" fill="#f5f5f5"/>
@@ -211,7 +211,7 @@
         <!-- 6 PostgreSQL Schemas -->
         <rect x="972" y="88" width="168" height="56" rx="6" fill="#f5f5f5"/>
         <rect x="972" y="88" width="168" height="56" rx="6" fill="#ececec" stroke="#4f5d75" stroke-width="1.1"/>
-        <text x="1056" y="112" fill="#2d3142" font-size="11.5" font-weight="600" font-family="Geist Mono, monospace" text-anchor="middle">identity.*</text>
+        <text x="1056" y="112" fill="#2d3142" font-size="11.5" font-weight="600" font-family="Geist Mono, monospace" text-anchor="middle">auth.*</text>
         <text x="1056" y="128" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">portal67_identity</text>
 
         <rect x="972" y="156" width="168" height="56" rx="6" fill="#f5f5f5"/>
@@ -262,10 +262,10 @@
         <text x="264" y="694" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Browser HTTP</text>
 
         <line x1="384" y1="691" x2="416" y2="691" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
-        <text x="424" y="694" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">RS256 JWT Verification</text>
+        <text x="424" y="694" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Cookie / Ed25519 Identity</text>
 
         <line x1="620" y1="691" x2="652" y2="691" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <text x="660" y="694" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Auth Proxy / Schema SQL</text>
+        <text x="660" y="694" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Sync Resolve / Schema SQL</text>
 
         <line x1="864" y1="691" x2="896" y2="691" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
         <text x="904" y="694" fill="#4f5d75" font-size="8.5" font-family="Geist Mono, monospace">Cache / Streams / Init Job</text>

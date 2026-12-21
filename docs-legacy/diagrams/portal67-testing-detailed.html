@@ -157,7 +157,7 @@
         <text x="976" y="92" fill="#2e5aa8" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.08em">FRONTEND.YML</text>
         <text x="1036" y="114" fill="#2d3142" font-size="12.5" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">Lint, Check, Unit &amp; Build</text>
         <text x="1036" y="134" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">pnpm lint (vp) · pnpm check</text>
-        <text x="1036" y="148" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">pnpm test (15 files)</text>
+        <text x="1036" y="148" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">pnpm test (4 files, 25 tests)</text>
         <text x="1036" y="164" fill="#2e5aa8" font-size="8" font-weight="600" font-family="Geist Mono, monospace" text-anchor="middle">gzip JS+CSS &lt;= 450 KiB (NFR-09)</text>
 
         <!-- Nodes Row 2 -->
@@ -167,19 +167,19 @@
         <rect x="56" y="298" width="96" height="14" rx="2" fill="rgba(45,49,66,0.08)"/>
         <text x="104" y="308" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.08em">STACK STARTUP</text>
         <text x="180" y="330" fill="#2d3142" font-size="12.5" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">Full Compose Boot</text>
-        <text x="180" y="348" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">docker compose build + up -d</text>
-        <text x="180" y="362" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">migrate-v2 + 6 services + gateway</text>
-        <text x="180" y="378" fill="#2d3142" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">/api/ready + /login &lt;=60s</text>
+        <text x="180" y="348" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">portalctl keygen -&gt; .env</text>
+        <text x="180" y="362" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">up --build -d (8 containers + migrate)</text>
+        <text x="180" y="378" fill="#2d3142" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">/api/ready &lt;=60s · /health &lt;=50ms</text>
 
         <!-- 6. Playwright E2E + A11y (Focal) -->
         <rect x="400" y="284" width="380" height="128" rx="6" fill="#f5f5f5"/>
         <rect x="400" y="284" width="380" height="128" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.6"/>
         <rect x="412" y="296" width="96" height="14" rx="2" fill="#bf4520"/>
         <text x="460" y="306" fill="#ffffff" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.08em">TIER 3 · E2E</text>
-        <text x="590" y="328" fill="#2d3142" font-size="13" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">Health Checks &amp; Playwright Gate</text>
-        <text x="590" y="348" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">tests/k6/service-health.sh (10s intervals, NFR-12)</text>
-        <text x="590" y="364" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">Guards Playwright behind package.json "test:browser"</text>
-        <text x="590" y="380" fill="#bf4520" font-size="8" font-weight="600" font-family="Geist Mono, monospace" text-anchor="middle">Currently skips Playwright if script is absent</text>
+        <text x="590" y="328" fill="#2d3142" font-size="13" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">Playwright Browser + WCAG 2.1 AA</text>
+        <text x="590" y="348" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">migration.spec.ts: SSR no-JS, cookie rotation, 3 roles</text>
+        <text x="590" y="364" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">responsive-a11y.spec.ts: 375/768/1280px overflow=false</text>
+        <text x="590" y="380" fill="#bf4520" font-size="8" font-weight="600" font-family="Geist Mono, monospace" text-anchor="middle">AxeBuilder (mobile + desktop) · 0 violations</text>
         <text x="590" y="396" fill="#5a6580" font-size="7.5" font-family="Geist Mono, monospace" text-anchor="middle">Upload artifacts on failure · always() down -v</text>
 
         <!-- 7. Release Images -->
@@ -188,7 +188,7 @@
         <rect x="876" y="302" width="76" height="14" rx="2" fill="rgba(45,49,66,0.08)"/>
         <text x="914" y="312" fill="#4f5d75" font-size="7" font-family="Geist Mono, monospace" text-anchor="middle" letter-spacing="0.08em">POST-TEST</text>
         <text x="1010" y="336" fill="#2d3142" font-size="12.5" font-weight="600" font-family="Geist, sans-serif" text-anchor="middle">build-images (main only)</text>
-        <text x="1010" y="356" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">docker compose build</text>
+        <text x="1010" y="356" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">docker compose --profile prototype-v2 build</text>
         <text x="1010" y="372" fill="#4f5d75" font-size="8" font-family="Geist Mono, monospace" text-anchor="middle">7 Go images + frontend image</text>
 
         <!-- Nodes Row 3 -->

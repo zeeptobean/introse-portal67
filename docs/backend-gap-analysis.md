@@ -1,4 +1,4 @@
-# Backend Alignment & Gap Analysis (`src/backend` vs. `pa/` & `docs-preview/`)
+# Backend Alignment & Gap Analysis (`src/backend` vs. `pa/` & `docs/`)
 
 > **Back to:** [Documentation Hub (`README.md`)](README.md)  
 > **Baseline:** `main@da8c0be` (21 Dec 2026)  

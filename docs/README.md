@@ -1,15 +1,15 @@
-# Portal67 — Documentation Hub & Mapping (`docs-preview/` → target `docs/`)
+# Portal67 — Documentation Hub & Mapping (`docs/`)
 
 > **Project:** Portal67 — Unified Academic & Administrative Web Portal (HCMUS)  
 > **Team:** Team 02 — BDD | **Course:** Introduction to Software Engineering (HK1, 2026–2027)  
-> **Purpose:** Clean, consolidated documentation hub designed to replace the legacy `docs/` layout once reviewed by the team. Both human readers and AI agents should start here to navigate directly to the authoritative detail file.
+> **Purpose:** Clean, consolidated documentation hub replacing the archived `docs-legacy/` layout. Both human readers and AI agents should start here to navigate directly to the authoritative detail file.
 
 ---
 
 ## 1. Directory Structure Overview
 
 ```text
-docs-preview/                      # Target layout for docs/ after team review
+docs/                              # Active documentation hub
 ├── README.md                      # [MASTER] Coordinator & mapping index (this file)
 ├── backend-gap-analysis.md        # Point-in-time audit: src/backend vs. PA3/PA4 specs
 ├── design/                        # System design & UI/UX (consolidated & structured)
@@ -70,13 +70,13 @@ docs-preview/                      # Target layout for docs/ after team review
 
 ## 3. Consolidation & Migration Mapping
 
-| Previous Path in `docs/` | New Structure in `docs-preview/` | Consolidation Notes |
+| Previous Path in `docs-legacy/` | New Structure in `docs/` | Consolidation Notes |
 | :--- | :--- | :--- |
 | `docs/design/PA3_System_Design_Specification.md`<br>`docs/design/Portal67_Solution_Architecture.md`<br>`docs/design/system-architecture-spec.md` | `design/architecture/README.md`<br>`design/architecture/system-and-microservices.md`<br>`design/architecture/domain-and-data-model.md`<br>`design/architecture/api-and-rbac-spec.md` | Eliminated cross-file duplication; split into 3 focused, non-overlapping technical specs + 1 coordinator. |
 | `docs/backend-gap-analysis.md` | `backend-gap-analysis.md` | Kept at root (point-in-time audit, not target architecture). Translated to English and updated for PR #22/#33. |
 | `docs/design/portal67-*.md`<br>`docs/design/portal67-design-reference.html` | `design/ui-ux/README.md`<br>`design/ui-ux/portal67-*.md`<br>`design/ui-ux/portal67-design-reference.html` | Grouped under `design/ui-ux/` with a coordinator `README.md` and navigation breadcrumbs in each file. |
 | `docs/design/pa1-*.png` | `design/assets/pa1-*.png` | Grouped PA1 visual artifacts under `assets/`. |
 | `docs/diagrams/*` | `diagrams/*` | Copied intact + added `diagrams/README.md` index. |
-| `docs/requirements/*` | *(Removed)* | Draft inputs used to write PA2; omitted from `docs-preview/`. |
+| `docs/requirements/*` | *(Removed)* | Draft inputs used to write PA2; omitted from `docs/`. |
 | `docs/test/*` | `test/*` | Copied intact + added `test/README.md` index. |
-| `docs/management/*`, `docs/ai-usage/*`, `docs/superpowers/*` | Same relative paths in `docs-preview/` | Copied intact (`.gitkeep` removed) so `docs-preview/` is self-contained and ready to replace `docs/` after review. |
+| `docs/management/*`, `docs/ai-usage/*`, `docs/superpowers/*` | Same relative paths in `docs/` | Copied intact (`.gitkeep` removed) so `docs/` is self-contained. |

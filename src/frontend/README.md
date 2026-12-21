@@ -1,6 +1,6 @@
 # Portal67 frontend
 
-SvelteKit 3, Svelte 5, TypeScript, Vite+, Zod 4, and Superforms 3. Pages render on the server, and all Go API calls originate from server-only modules. The [design package](../../docs/design/portal67-experience-design.md) defines the product flows and visual tokens. Start with the [architecture guide](docs/architecture.md) when contributing.
+SvelteKit 3, Svelte 5, TypeScript, Vite+, Zod 4, and Superforms 3. Pages render on the server, and all Go API calls originate from server-only modules. The [design package](../../docs/design/ui-ux/portal67-experience-design.md) defines the product flows and visual tokens. Start with the [architecture guide](docs/architecture.md) when contributing.
 
 ## Run locally
 
