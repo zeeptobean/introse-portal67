@@ -44,3 +44,16 @@ This package defines the complete product experience, screen flows, component co
 | **Academic Workflows** | `C06`, `C07`, `C08`, `C09`, `C19` | Registration state & receipt, Timetable & comparison, Record table, GPA with evidence, Grade editing state |
 | **Finance & Requests** | `C10`, `C11` | Tuition reconciliation & ledger, Document type/status/event history |
 | **Feedback & Interaction** | `C12`, `C13`, `C14`, `C15`, `C16`, `C17`, `C18` | Contextual exception, Save feedback/uncertain outcome, Form error summary, Read-only summary, Confirmation, Search/filter/sort, Receipt & next step |
+
+---
+
+## 4. Implemented Penpot v2 Workflows & Shared UI (PR #22 / #33)
+
+The `portal67-*.md` documents above preserve the foundational UX spec (25 Oct 2026). As of `main` (`da8c0be`, 21 Dec 2026), the SvelteKit frontend implements these additional screens, drawers, and shared primitives:
+
+- **Shared primitives:** `src/lib/Panel.svelte` (modal dialog and slide-over drawer with `bits-ui` focus trap & `busy` close guard) and `src/lib/Toast.svelte` (auto-dismissing 8s status toast and persistent error alert).
+- **Staff Work Queue (`UI-12`):** `src/routes/(app)/(staff)/work/+page.svelte` with `queue.ts` consolidating pending petitions and submitted grade sheets.
+- **Grade Review & Student Analytics (`UI-06`, `UI-14`):** `grades/manage/[id]/+page.svelte` for section-level Academic Affairs review (roster + conversion bands); `grades/Summary.svelte`, `grades/Trend.svelte`, and `grades/Appeal.svelte` for student GPA trend, summary, and appeal window submission.
+- **Project Catalog & Petitions (`UI-03`):** `register/ProjectCatalog.svelte` with `petitions.ts` supporting project-based track catalog browsing and cross-enrollment petitions.
+- **Private Personal Profile (`UI-09`):** `profile/Personal.svelte` connected to `GET`/`PUT /api/auth/me/profile` with optimistic concurrency (`409` reload prompt), field visibility toggles, custom fields, and photo upload.
+- **Request Details & Evidence (`UI-07`, `UI-13`):** `requests/RequestDetail.svelte` (reusable drawer/page detail view) and `requests/EvidenceFields.svelte` driven by the typed request templates contract.

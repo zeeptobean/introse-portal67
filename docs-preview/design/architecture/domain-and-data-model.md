@@ -775,6 +775,8 @@ erDiagram
 | **`auth.roles`** | `code: VARCHAR(30)`; `name: VARCHAR(100)` | `code [PK, NN]` | `STUDENT`, `LECTURER`, `ACADEMIC_STAFF`, `AFFAIRS_STAFF`, `SYSTEM_ADMIN`. |
 | **`auth.account_roles`** | `account_id: UUID`; `role_code: VARCHAR(30)` | `PK(account_id, role_code)`; `account_id [FK -> auth.accounts(id), NN]`; `role_code [FK -> auth.roles(code), NN]` | Role assignments per account. |
 
+> **Implemented Post-PA3 Addition (PR #22 / #33):** In the live Go/PostgreSQL backend migrations (`00039_personal_profiles.sql` and service-isolated `db/services/00038_personal_profiles.sql`), an additional owner-only table **`identity.personal_profiles`** (`user_id BIGINT PK REFERENCES identity.users(id) ON DELETE CASCADE`, `version INTEGER NOT NULL CHECK (version > 0)`, `details JSONB NOT NULL`) stores self-declared contact fields (`phone`, `personal_email`, `current_address`, `permanent_address`, `emergency_contact`, `ethnicity`, `religion`), `hidden` field list (max 7), `custom` fields (max 20), and an optional base64 JPEG/PNG `photo` ($\le$ 512 KiB, $\le$ 2048$\times$2048 px). It is never exposed in JWT claims, staff directories, or shared user projections.
+
 ### Schema 2: `academic` (23 tables — Catalog, Schedules, Grades & Exams)
 
 | Table | Columns & Types | Constraints (PK, FK, NOT NULL, UNIQUE, CHECK) | Description |
