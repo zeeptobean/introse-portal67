@@ -11,6 +11,8 @@
 
 ## Follow-up
 
+The tester requested a Markdown version of PA5 sections 3.1–3.6. Codex added four Playwright scenarios, ran the local suites and k6 read profiles, verified PR #22 CI evidence and tested the section-code fix after merging main. The tester should review the proposed defect priorities, partial verdicts and acceptance evidence before copying the report into Google Docs.
+
 The tester requested Docker-free execution and publication on the existing testing branch. Codex implemented the temporary local stack and ran the Windows suite. The team should review TC-30 and TC-34 evidence and independently reproduce the Linux checks.
 
 The tester requested missing workflow checks and evidence packaging on the testing branch. Codex added isolated database cases, gateway workflows, browser checks, runners and a manual matrix. The local Go run exposed D04. The quick wrapper generated a report, CSV and archive. The team still needs to review test data, verify the Docker run and complete acceptance sign-off.

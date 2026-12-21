@@ -2,6 +2,8 @@
 
 ## Local mode without Docker
 
+The [PA05 testing report](PA05-testing.md) uses four Playwright scenarios from `tests/pa5/system.test.cjs`. To reproduce both k6 read profiles on a local machine with k6 on PATH, use `bash tests/pa5/run-all.sh --local --load` on Linux or `pwsh -File tests/pa5/run-all.ps1 -Local -Load` on Windows. Allow an extra three minutes. The read profiles do not exercise write throughput or CPU saturation.
+
 Use PowerShell 7 on Windows. Install Node 24, pnpm, Go 1.26, PostgreSQL 18 tools, Redis 7.2 or newer, Edge and Chrome. Add the binary directories to PATH for this session. A running database or Redis instance is not needed. Use a normal user account with write access to the temporary directory.
 
 ```powershell
