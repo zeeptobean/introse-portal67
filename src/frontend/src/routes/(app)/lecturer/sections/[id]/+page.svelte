@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { weightText } from "../../../grades/grades";
   import { goto } from "$app/navigation";
   import Toast from "#lib/Toast.svelte";
   import type { PageProps } from "./$types";
@@ -276,6 +277,10 @@
   }
 </script>
 
+<svelte:head>
+  <title>Gradebook | Portal67</title>
+</svelte:head>
+
 <div class="min-h-screen bg-slate-50 px-8 py-8 text-slate-900">
   <div class="mx-auto max-w-6xl">
     <a href="/lecturer" class="text-sm font-medium text-blue-700 hover:underline">← My sections</a>
@@ -295,7 +300,7 @@
     {:else}
       {#if assigned.length > 1}
         <label class="mt-4 block text-sm font-medium">
-          Teaching section
+          Switch section
           <select
             class="mt-1 block max-w-full rounded-md border border-slate-300 bg-white px-3 py-2"
             value={params.id}
@@ -315,7 +320,7 @@
       {/if}
       <header class="mt-4 flex flex-wrap items-center gap-3">
         <h1 class="text-3xl font-bold tracking-tight">
-          {section ? `${section.course.code} — ${section.section_code}` : `Section ${params.id}`}
+          {section ? `${section.course.code} · ${section.section_code}` : `Section ${params.id}`}
         </h1>
         {#if role}
           <span
@@ -363,7 +368,7 @@
                   </th>
                   {#each sheet?.components as component (component.name)}
                     <th class="px-5 py-3 text-center text-xs font-semibold tracking-wide uppercase">
-                      {component.name}
+                      {component.name} ({weightText(component.weight_basis_points)})
                     </th>
                   {/each}
                 </tr>
@@ -373,7 +378,7 @@
                   <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                     <td class="px-5 py-3 font-medium">
                       {entry.full_name}
-                      <span class="ml-1 text-xs text-slate-400">
+                      <span class="ml-1 text-xs text-slate-600">
                         ({entry.institutional_id ?? "—"})
                       </span>
                     </td>
@@ -424,7 +429,7 @@
                   <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                     <td class="px-5 py-3 font-medium">
                       {entry.full_name}
-                      <span class="ml-1 text-xs text-slate-400">
+                      <span class="ml-1 text-xs text-slate-600">
                         ({entry.institutional_id ?? "—"})
                       </span>
                     </td>
@@ -521,7 +526,7 @@
         </section>
       {/if}
 
-      <p class="mt-6 text-xs text-slate-400">
+      <p class="mt-6 text-xs text-slate-600">
         Grades are saved per version. Only assigned teaching staff can edit this gradebook.
       </p>
     {/if}

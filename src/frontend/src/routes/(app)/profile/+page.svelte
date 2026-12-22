@@ -70,7 +70,10 @@
     <dd class="mt-0.5 flex items-center justify-between gap-2 text-sm font-medium text-slate-900">
       <span class="truncate">{value}</span>
       {#if locked}
-        <LockKeyIcon size={14} class="shrink-0 text-slate-500" />
+        <span class="inline-flex shrink-0" aria-hidden="true">
+          <LockKeyIcon size={14} class="text-slate-500" />
+        </span>
+        <span class="sr-only">(locked)</span>
       {/if}
     </dd>
   </div>
@@ -91,7 +94,9 @@
   <div>
     <h1 class="text-2xl font-bold tracking-tight text-brand-950">My profile</h1>
     <p class="mt-0.5 text-sm text-slate-600">
-      Fields with a lock are managed by the university. To change one, submit a correction request.
+      {canRequestCorrection
+        ? "Fields with a lock are managed by the university. To change one, submit a correction request."
+        : "Fields with a lock are managed by the university. Contact Academic Affairs to change one."}
     </p>
   </div>
 </div>
@@ -148,7 +153,9 @@
   <section class="mb-3 rounded-md border border-slate-300 bg-white px-4 py-3 shadow-sm sm:px-5">
     {@render cardHeader(
       "Personal information",
-      "Managed by the university. Changes need a correction request with evidence.",
+      canRequestCorrection
+        ? "Managed by the university. Changes need a correction request with evidence."
+        : "Managed by the university. Contact Academic Affairs to request a change.",
     )}
     <dl class="mt-3 grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
       {@render field("Full name", user.full_name)}

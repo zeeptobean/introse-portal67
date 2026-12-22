@@ -24,6 +24,8 @@
     class="rounded p-1 hover:bg-white/15"
     onclick={onclose}
   >
-    <XIcon size={17} />
+    <span class="inline-flex shrink-0" aria-hidden="true">
+      <XIcon size={17} />
+    </span>
   </button>
 </div>

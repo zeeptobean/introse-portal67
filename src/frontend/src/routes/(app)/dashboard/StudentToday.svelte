@@ -54,7 +54,10 @@
     class="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
     onclick={refresh}
   >
-    <ArrowClockwiseIcon size={16} />Refresh
+    <span class="inline-flex shrink-0" aria-hidden="true">
+      <ArrowClockwiseIcon size={16} />
+    </span>
+    Refresh
   </button>
 </header>
 <Overview {now} {revision} />
@@ -63,7 +66,10 @@
     <section class={panel}>
       <div class={heading}>
         <h2 class="flex items-center gap-2 font-bold">
-          <CalendarBlankIcon size={20} />Today's classes
+          <span class="inline-flex shrink-0" aria-hidden="true">
+            <CalendarBlankIcon size={20} />
+          </span>
+          Today's classes
         </h2>
         <a class={link} href="/schedule">Full schedule</a>
       </div>
@@ -106,7 +112,12 @@
     </section>
     <section class={panel}>
       <div class={heading}>
-        <h2 class="flex items-center gap-2 font-bold"><MegaphoneIcon size={20} />Announcements</h2>
+        <h2 class="flex items-center gap-2 font-bold">
+          <span class="inline-flex shrink-0" aria-hidden="true">
+            <MegaphoneIcon size={20} />
+          </span>
+          Announcements
+        </h2>
       </div>
       <Panel {revision} load={announcements} label="announcements">
         {#snippet children(posts)}

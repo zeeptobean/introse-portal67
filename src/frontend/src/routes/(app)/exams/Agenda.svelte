@@ -62,7 +62,10 @@
         {@const conflicts = conflictNames(entry, entries)}
         <li class="grid gap-3 p-4 text-sm sm:grid-cols-[11rem_1fr] lg:grid-cols-[12rem_1fr_12rem]">
           <div class="flex items-start gap-2 font-semibold tabular-nums">
-            <ClockIcon size={18} />{examTime(entry.starts_at, entry.ends_at)}
+            <span class="inline-flex shrink-0" aria-hidden="true">
+              <ClockIcon size={18} />
+            </span>
+            {examTime(entry.starts_at, entry.ends_at)}
           </div>
           <div class="min-w-0 break-words">
             <p class="font-bold text-brand-950">{entry.course_name}</p>
@@ -73,13 +76,19 @@
               <p
                 class="mt-2 flex items-start gap-2 rounded-md bg-rose-50 p-2 font-medium text-rose-800"
               >
-                <WarningIcon size={18} class="shrink-0" />Conflicts with {conflicts.join(", ")}
+                <span class="inline-flex shrink-0" aria-hidden="true">
+                  <WarningIcon size={18} />
+                </span>
+                Conflicts with {conflicts.join(", ")}
               </p>
             {/if}
           </div>
           <div class="space-y-2">
             <div class="flex items-start gap-2 text-slate-700">
-              <MapPinIcon size={18} class="shrink-0" />{roomLabel(entry.room)}
+              <span class="inline-flex shrink-0" aria-hidden="true">
+                <MapPinIcon size={18} />
+              </span>
+              {roomLabel(entry.room)}
             </div>
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs text-slate-600">{status(entry)}</span>

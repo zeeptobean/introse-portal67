@@ -15,6 +15,7 @@
   <div class="w-full rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm sm:p-10">
     <div
       class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-700"
+      aria-hidden="true"
     >
       {#if page.status === 403}
         <LockKeyIcon size={28} weight="regular" />
