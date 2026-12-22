@@ -24,12 +24,9 @@ it("sorts course list entries by day, period, course code, and section code", ()
     { day_of_week: 2, start_period: 1, end_period: 5, course_code: "CSC13002", section_code: "02" },
     { day_of_week: 2, start_period: 1, end_period: 5, course_code: "CSC13002", section_code: "01" },
   ]);
-  expect(sorted.map((e) => `${e.day_of_week}-${e.start_period}-${e.course_code}-${e.section_code}`)).toEqual([
-    "2-1-CSC13002-01",
-    "2-1-CSC13002-02",
-    "2-6-CSC10001-01",
-    "4-1-CSC10002-01",
-  ]);
+  expect(
+    sorted.map((e) => `${e.day_of_week}-${e.start_period}-${e.course_code}-${e.section_code}`),
+  ).toEqual(["2-1-CSC13002-01", "2-1-CSC13002-02", "2-6-CSC10001-01", "4-1-CSC10002-01"]);
 });
 it("formats ISO dates as DD/MM/YYYY", () => {
   expect(formatShortDate("2026-09-07")).toBe("07/09/2026");

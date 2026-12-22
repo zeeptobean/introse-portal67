@@ -29,7 +29,9 @@
     })),
   );
   const sortedEntries = $derived(sortEntries(entries));
-  const termRange = $derived(`${formatShortDate(term.starts_on)} – ${formatShortDate(term.ends_on)}`);
+  const termRange = $derived(
+    `${formatShortDate(term.starts_on)} – ${formatShortDate(term.ends_on)}`,
+  );
   const button =
     "rounded-md bg-white p-2 ring-1 ring-slate-300 hover:bg-slate-100 disabled:opacity-40";
 </script>
@@ -166,11 +168,7 @@
             <tr class="hover:bg-slate-50">
               <td class="px-4 py-3 text-center tabular-nums text-slate-500">{i + 1}</td>
               <td class="px-4 py-3">
-                <button
-                  type="button"
-                  class="text-left group"
-                  onclick={() => (selected = entry)}
-                >
+                <button type="button" class="text-left group" onclick={() => (selected = entry)}>
                   <span class="block font-semibold text-brand-950 group-hover:underline">
                     {entry.course_code} · {entry.section_code}
                   </span>
@@ -207,7 +205,9 @@
                     class="mt-1 inline-block rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-900"
                   >
                     Overlaps {entry.conflicts_with
-                      .map((id) => entries.find((e) => e.id === id)?.section_code ?? "another class")
+                      .map(
+                        (id) => entries.find((e) => e.id === id)?.section_code ?? "another class",
+                      )
                       .join(", ")}
                   </span>
                 {/if}
