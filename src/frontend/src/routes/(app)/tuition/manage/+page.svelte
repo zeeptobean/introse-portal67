@@ -472,14 +472,16 @@
           <div
             class="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0"
           >
-            <div class="p-4">
+            <div class="min-w-0 p-4">
               <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Charges</h4>
               {#if term.charges.length > 0}
                 <ul class="mt-2 space-y-2 text-sm">
                   {#each term.charges as charge (charge.id)}
-                    <li class="flex justify-between gap-3">
-                      <span class="text-slate-700">{charge.description}</span>
-                      <span class="shrink-0 tabular-nums text-slate-800">
+                    <li class="flex items-start justify-between gap-3">
+                      <span class="min-w-0 text-slate-700 [overflow-wrap:anywhere]">
+                        {charge.description}
+                      </span>
+                      <span class="shrink-0 whitespace-nowrap tabular-nums text-slate-800">
                         {formatVnd(charge.amount_vnd)}
                       </span>
                     </li>
@@ -489,18 +491,18 @@
                 <p class="mt-2 text-sm text-slate-500">No charges.</p>
               {/if}
             </div>
-            <div class="p-4">
+            <div class="min-w-0 p-4">
               <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Payments</h4>
               {#if term.payments.length > 0}
                 <ul class="mt-2 space-y-2 text-sm">
                   {#each term.payments as payment (payment.id)}
-                    <li class="flex justify-between gap-3">
-                      <span class="text-slate-700">
+                    <li class="flex items-start justify-between gap-3">
+                      <span class="min-w-0 text-slate-700 [overflow-wrap:anywhere]">
                         {payment.note || `Payment #${payment.id}`}
                         {#if payment.status === "voided"}
                           <span class="text-red-700">(voided)</span>{/if}
                       </span>
-                      <span class="shrink-0 tabular-nums text-slate-800">
+                      <span class="shrink-0 whitespace-nowrap tabular-nums text-slate-800">
                         {formatVnd(payment.amount_vnd)}
                       </span>
                     </li>
@@ -543,7 +545,7 @@
       <dt>Amount</dt>
       <dd>{formatVnd(preview.amount_vnd)}</dd>
       <dt>Reference</dt>
-      <dd class="break-words">{preview.note || "—"}</dd>
+      <dd class="min-w-0 [overflow-wrap:anywhere]">{preview.note || "—"}</dd>
       <dt>Balance after</dt>
       <dd class="font-semibold">{formatVnd(preview.balance - preview.amount_vnd)}</dd>
     </dl>

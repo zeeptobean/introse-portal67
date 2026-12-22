@@ -125,37 +125,41 @@
         <div class="border-b border-slate-200 px-5 py-3">
           <h2 class="text-sm font-semibold text-slate-800">Charges</h2>
         </div>
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-slate-200 text-left text-xs text-slate-500">
-              <th class="px-5 py-2 font-medium">Charge</th>
-              <th class="px-5 py-2 text-right font-medium">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each selectedTerm.charges as charge, i (charge.id)}
-              <tr class="border-b border-slate-100 last:border-0">
-                <td class="px-5 py-3">
-                  <span class="flex items-center gap-2.5 text-slate-800">
-                    <span
-                      class={`h-2.5 w-2.5 shrink-0 rounded-sm ${dotColors[i % dotColors.length]}`}
-                    ></span>
-                    {charge.description}
-                  </span>
-                </td>
-                <td class="px-5 py-3 text-right tabular-nums text-slate-700">
-                  {formatVnd(charge.amount_vnd)}
-                </td>
+        <div class="overflow-x-auto">
+          <table class="w-full table-fixed text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-left text-xs text-slate-500">
+                <th class="px-5 py-2 font-medium">Charge</th>
+                <th class="w-36 px-5 py-2 text-right font-medium">Amount</th>
               </tr>
-            {:else}
-              <tr>
-                <td colspan="2" class="px-5 py-6 text-center text-sm text-slate-400">
-                  No charges.
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {#each selectedTerm.charges as charge, i (charge.id)}
+                <tr class="border-b border-slate-100 last:border-0">
+                  <td class="px-5 py-3 align-top">
+                    <span class="flex min-w-0 items-start gap-2.5 text-slate-800">
+                      <span
+                        class={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-sm ${dotColors[i % dotColors.length]}`}
+                      ></span>
+                      <span class="min-w-0 [overflow-wrap:anywhere]">{charge.description}</span>
+                    </span>
+                  </td>
+                  <td
+                    class="px-5 py-3 text-right align-top whitespace-nowrap tabular-nums text-slate-700"
+                  >
+                    {formatVnd(charge.amount_vnd)}
+                  </td>
+                </tr>
+              {:else}
+                <tr>
+                  <td colspan="2" class="px-5 py-6 text-center text-sm text-slate-400">
+                    No charges.
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <!-- Payments -->
@@ -163,43 +167,51 @@
         <div class="border-b border-slate-200 px-5 py-3">
           <h2 class="text-sm font-semibold text-slate-800">Payments</h2>
         </div>
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-slate-200 text-left text-xs text-slate-500">
-              <th class="px-5 py-2 font-medium">Reference</th>
-              <th class="px-5 py-2 text-right font-medium">Date</th>
-              <th class="px-5 py-2 text-right tabular-nums font-medium">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each selectedTerm.payments as payment (payment.id)}
-              <tr class="border-b border-slate-100 last:border-0">
-                <td class="px-5 py-3 font-mono text-xs text-slate-700">
-                  {payment.note || `PAY-${payment.id}`}
-                  {#if payment.status === "voided"}
-                    <span
-                      class="ml-1 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700"
-                    >
-                      voided
-                    </span>
-                  {/if}
-                </td>
-                <td class="px-5 py-3 text-right text-xs text-slate-600">
-                  {formatDate(payment.paid_at)}
-                </td>
-                <td class="px-5 py-3 text-right tabular-nums text-slate-700">
-                  {formatVnd(payment.amount_vnd)}
-                </td>
+        <div class="overflow-x-auto">
+          <table class="w-full table-fixed text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-left text-xs text-slate-500">
+                <th class="px-5 py-2 font-medium">Reference</th>
+                <th class="w-28 px-5 py-2 text-right font-medium">Date</th>
+                <th class="w-32 px-5 py-2 text-right tabular-nums font-medium">Amount</th>
               </tr>
-            {:else}
-              <tr>
-                <td colspan="3" class="px-5 py-6 text-center text-sm text-slate-400">
-                  No payments.
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {#each selectedTerm.payments as payment (payment.id)}
+                <tr class="border-b border-slate-100 last:border-0">
+                  <td
+                    class="px-5 py-3 align-top font-mono text-xs text-slate-700 [overflow-wrap:anywhere]"
+                  >
+                    {payment.note || `PAY-${payment.id}`}
+                    {#if payment.status === "voided"}
+                      <span
+                        class="ml-1 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700"
+                      >
+                        voided
+                      </span>
+                    {/if}
+                  </td>
+                  <td
+                    class="px-5 py-3 text-right align-top whitespace-nowrap text-xs text-slate-600"
+                  >
+                    {formatDate(payment.paid_at)}
+                  </td>
+                  <td
+                    class="px-5 py-3 text-right align-top whitespace-nowrap tabular-nums text-slate-700"
+                  >
+                    {formatVnd(payment.amount_vnd)}
+                  </td>
+                </tr>
+              {:else}
+                <tr>
+                  <td colspan="3" class="px-5 py-6 text-center text-sm text-slate-400">
+                    No payments.
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
