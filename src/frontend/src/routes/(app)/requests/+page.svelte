@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uuid } from "#lib/uuid";
   import { terms } from "#lib/academics/data";
   import { dateKey, type Term } from "#lib/academics/calendar";
   import Toast from "#lib/Toast.svelte";
@@ -56,7 +57,7 @@
   let requestType = $state<RequestTypeCode | "">("");
   let purpose = $state("");
   let files = $state<File[]>([]);
-  let idempotencyKey = $state(crypto.randomUUID());
+  let idempotencyKey = $state(uuid());
   let submitError = $state("");
   let saving = $state(false);
 
@@ -106,7 +107,7 @@
     values = {};
     files = [];
     submitError = "";
-    idempotencyKey = crypto.randomUUID();
+    idempotencyKey = uuid();
     showNew = true;
   }
 
@@ -169,7 +170,7 @@
         // start a fresh operation once, then surface any remaining error.
         const code = (error as { code?: string } | undefined)?.code;
         if (response.status === 409 && code === "IDEMPOTENCY_KEY_REUSED" && attempt === 0) {
-          idempotencyKey = crypto.randomUUID();
+          idempotencyKey = uuid();
           continue;
         }
 
@@ -319,7 +320,7 @@
           values = {};
           files = [];
           submitError = "";
-          idempotencyKey = crypto.randomUUID();
+          idempotencyKey = uuid();
         }}
       >
         <option value="" disabled>Choose a type…</option>

@@ -398,6 +398,12 @@
             </table>
           </div>
         {:else}
+          {#if !roster.some((entry) => entry.score != null)}
+            <p class="border-b border-slate-200 bg-amber-50 px-5 py-3 text-sm text-amber-950">
+              This section has no grading rubric. Ask Academic Affairs to set one before you enter
+              scores. Saving total scores here grades the section with a single total instead.
+            </p>
+          {/if}
           <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
               <thead>

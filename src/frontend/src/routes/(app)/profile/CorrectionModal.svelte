@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uuid } from "#lib/uuid";
   import { dateKey } from "#lib/academics/calendar";
   import { apiErrorMessage } from "#lib/util";
   import { api } from "#lib/api/client";
@@ -41,7 +42,7 @@
   let submitting = $state(false);
   let error = $state<string | null>(null);
   let done = $state<StudentRequest | null>(null);
-  let idempotencyKey = $state(crypto.randomUUID());
+  let idempotencyKey = $state(uuid());
 
   const selected = $derived(fields.find((f) => f.key === selectedKey));
 
@@ -133,7 +134,7 @@
       }
       if (response.status === 409) {
         // Key already used with different content: rotate so the user can edit and retry.
-        idempotencyKey = crypto.randomUUID();
+        idempotencyKey = uuid();
         error =
           "This request was already submitted with different content. Check your requests, or edit and submit again.";
         return;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uuid } from "#lib/uuid";
   import Panel from "#lib/Panel.svelte";
   import Editor from "../(staff)/Editor.svelte";
   import { primary, secondary } from "../(staff)/staff";
@@ -263,7 +264,7 @@
       existing ?? {
         sectionId: section.id,
         courseId: section.course.id,
-        key: crypto.randomUUID(),
+        key: uuid(),
         label: section.course.code + " " + section.section_code,
       },
     );
@@ -614,7 +615,7 @@
                   <button
                     onclick={() => {
                       dropError = "";
-                      dropKey = crypto.randomUUID();
+                      dropKey = uuid();
                       dropping = en;
                     }}
                     disabled={busy}

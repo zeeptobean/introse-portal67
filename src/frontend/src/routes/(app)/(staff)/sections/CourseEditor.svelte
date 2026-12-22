@@ -1,25 +1,29 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { api } from "#lib/api/client";
   import Editor from "../Editor.svelte";
   import { action, field, message, result, type Schemas } from "../staff";
 
   let {
+    course: existing,
     onclose,
     onsaved,
   }: {
+    course?: Schemas["CatalogCourse"];
     onclose: () => void;
     onsaved: (course: Schemas["CatalogCourse"]) => void;
   } = $props();
 
-  let course = $state<Schemas["CourseSetup"]>({
-    code: "",
-    name: "",
-    credits: 3,
-    kind: "course",
-    department_id: "",
-    has_lab: false,
-  });
+  let course = $state<Schemas["CourseSetup"]>(
+    untrack(() => ({
+      code: existing?.code ?? "",
+      name: existing?.name ?? "",
+      credits: existing?.credits ?? 3,
+      kind: existing?.kind ?? "course",
+      department_id: existing?.department_id ?? "",
+      has_lab: existing?.has_lab ?? false,
+    })),
+  );
   let departments = $state<{ id: string; department_code: string; department_name: string }[]>([]);
   let loading = $state(true);
   let busy = $state(false);
@@ -55,12 +59,19 @@
     busy = true;
     error = "";
     try {
-      const response = await api.POST("/api/academic/courses", { body });
+      const response = existing
+        ? await api.PUT("/api/academic/courses/{id}", {
+            params: { path: { id: Number(existing.id) } },
+            body,
+          })
+        : await api.POST("/api/academic/courses", { body });
       if (response.response.status === 409) {
-        error = "This course code is already in use. Choose another code.";
+        error = existing
+          ? "This course code is already in use, or existing sections prevent changing the lab setting."
+          : "This course code is already in use. Choose another code.";
         return;
       }
-      const { id } = result(response, "Could not create the course.");
+      const { id } = result(response, "Could not save the course.");
       onsaved({ ...body, id });
     } catch (e) {
       error = message(e);
@@ -71,7 +82,7 @@
 </script>
 
 <Editor
-  title="New course"
+  title={existing ? "Edit " + existing.code : "New course"}
   description="Save a catalog entry that can be offered in multiple semesters."
   submit="Save course"
   {onclose}

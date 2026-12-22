@@ -15,6 +15,7 @@
   import { goto } from "$app/navigation";
   import { api, withAuth, clearSession } from "#lib/api/client";
   import { page } from "$app/state";
+  import { notificationHref } from "#lib/notifications";
   import type { paths } from "#lib/api";
 
   type Notification =
@@ -28,11 +29,16 @@
   async function loadNotifications() {
     if (!localStorage.getItem("access_token")) return;
     notifLoading = true;
-    const { response, data } = await api.GET("/api/notifications/mine", {
-      fetch: withAuth(fetch),
-    });
-    if (response.ok && data) notifications = data;
-    notifLoading = false;
+    try {
+      const { response, data } = await api.GET("/api/notifications/mine", {
+        fetch: withAuth(fetch),
+      });
+      if (response.ok && data) notifications = data;
+    } catch {
+      // Keep the current list. The next refresh tries again.
+    } finally {
+      notifLoading = false;
+    }
   }
 
   $effect(() => {
@@ -49,6 +55,23 @@
     });
     if (!response.ok) n.read_at = previous; // revert on failure
   }
+
+  async function openNotification(n: Notification) {
+    void markRead(n);
+    const href = notificationHref(n.kind, n.subject_id);
+    if (!href) return;
+    notifOpen = false;
+    await goto(href);
+  }
+
+  // Pick up new notifications without a page reload.
+  $effect(() => {
+    if (!data.user || data.user.role === "SYSTEM_ADMIN") return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void loadNotifications();
+    }, 60_000);
+    return () => clearInterval(timer);
+  });
 
   function markAllRead() {
     for (const n of notifications) void markRead(n);
@@ -271,7 +294,7 @@
                   {#each notifications as n (n.event_id)}
                     <li>
                       <button
-                        onclick={() => markRead(n)}
+                        onclick={() => openNotification(n)}
                         class="flex w-full items-start gap-2 px-4 py-3 text-left text-xs hover:bg-slate-50"
                       >
                         <span
