@@ -378,7 +378,7 @@
                   <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                     <td class="px-5 py-3 font-medium">
                       {entry.full_name}
-                      <span class="ml-1 text-xs text-slate-400">
+                      <span class="ml-1 text-xs text-slate-600">
                         ({entry.institutional_id ?? "—"})
                       </span>
                     </td>
@@ -423,7 +423,7 @@
                   <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                     <td class="px-5 py-3 font-medium">
                       {entry.full_name}
-                      <span class="ml-1 text-xs text-slate-400">
+                      <span class="ml-1 text-xs text-slate-600">
                         ({entry.institutional_id ?? "—"})
                       </span>
                     </td>
@@ -520,7 +520,7 @@
         </section>
       {/if}
 
-      <p class="mt-6 text-xs text-slate-400">
+      <p class="mt-6 text-xs text-slate-600">
         Grades are saved per version. Only assigned teaching staff can edit this gradebook.
       </p>
     {/if}
