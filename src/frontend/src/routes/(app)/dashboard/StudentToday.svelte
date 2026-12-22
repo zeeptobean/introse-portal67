@@ -4,6 +4,7 @@
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import MegaphoneIcon from "phosphor-svelte/lib/MegaphoneIcon";
   import { api } from "#lib/api/client";
+  import Markdown from "#lib/Markdown.svelte";
   import { unwrap } from "#lib/academics/data";
   import { REQUEST_TYPE_LABELS } from "#lib/requests";
   import Overview from "./Overview.svelte";
@@ -114,9 +115,9 @@
               <li class="p-5 [overflow-wrap:anywhere]">
                 <p class="text-xs text-slate-500">{longDate.format(new Date(post.published_at))}</p>
                 <h3 class="my-1 font-semibold">{post.title}</h3>
-                <p class="whitespace-pre-wrap text-sm leading-6 text-slate-700">
-                  {post.body_markdown}
-                </p>
+                <div class="text-sm leading-6 text-slate-700">
+                  <Markdown source={post.body_markdown} />
+                </div>
               </li>
             {:else}<li class="p-5 text-sm text-slate-600">No recent announcements.</li>{/each}
           </ul>

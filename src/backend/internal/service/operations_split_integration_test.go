@@ -203,6 +203,45 @@ func TestSectionScopeAfterSplit(t *testing.T) {
 	}
 	project("section")
 	list(1, "STUDENT", "?department_id=1&cohort_year=2024", true)
+
+	// An explicit empty array clears the draft without deleting its name or changing enrollment.
+	const save = "/api/registration/planner/save"
+	body := fmt.Sprintf(`{"term_id":"%d","name":"Plan","section_ids":["9"]}`, term)
+	call(1, "STUDENT", "POST", save, body, 200)
+	call(1, "STUDENT", "POST", save, strings.Replace(body, `["9"]`, `[]`, 1), 200)
+	got := call(1, "STUDENT", "GET", fmt.Sprintf("/api/registration/planner/mine?term_id=%d", term), "", 200)
+	var plans []struct {
+		Name     string
+		Sections []string `json:"section_ids"`
+	}
+	if err := json.Unmarshal([]byte(got), &plans); err != nil {
+		t.Fatal(err)
+	}
+	for _, plan := range plans {
+		if plan.Name == "Plan" && plan.Sections != nil && len(plan.Sections) == 0 {
+			return
+		}
+	}
+	t.Fatalf("cleared plan missing from %s", got)
+}
+
+func TestTuitionTextLimitsAfterSplit(t *testing.T) {
+	ctx, _, dsn := serviceTestDB(t)
+	call := domainRequest(t, ctx, dsn, routing.Affairs)
+	for _, tc := range []struct {
+		path, field    string
+		length, status int
+	}{
+		{"charges", "description", 0, 400},
+		{"charges", "description", 1, 201},
+		{"charges", "description", 200, 201},
+		{"charges", "description", 201, 400},
+		{"payments", "note", 500, 201},
+		{"payments", "note", 501, 400},
+	} {
+		body := fmt.Sprintf(`{"student_id":"1","term_id":"1","amount_vnd":1000,"%s":"%s"}`, tc.field, strings.Repeat("ế", tc.length))
+		call(5, "AFFAIRS_STAFF", "POST", "/api/affairs/staff/"+tc.path, body, tc.status)
+	}
 }
 
 func TestAcademicSetupAfterSplit(t *testing.T) {

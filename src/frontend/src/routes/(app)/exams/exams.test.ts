@@ -1,5 +1,5 @@
 import { it, expect } from "vite-plus/test";
-import { byDay, examTime, roomLabel, conflictNames } from "./exams";
+import { byDay, examFields, examTime, roomLabel, conflictNames } from "./exams";
 it("sorts instants and groups by the campus date", () => {
   const a = { starts_at: "2026-01-01T16:59Z" },
     b = { starts_at: "2026-01-01T17:00Z" },
@@ -27,4 +27,15 @@ it("prioritizes retakes, supports Vietnamese labels and keeps unknown exams visi
   expect(examGroup("Thi giữa kỳ")).toBe("Midterm");
   expect(examGroup("Final exam")).toBe("Final");
   expect(examGroup("Viva")).toBe("Other");
+});
+
+it("pairs the selected exam with its date at the university", () => {
+  expect(
+    examFields({
+      course_code: "CSC1",
+      section_code: "01",
+      label: "Midterm",
+      starts_at: "2026-11-15T17:15:00Z",
+    }),
+  ).toEqual({ exam: "CSC1 · Midterm · 01", exam_date: "2026-11-16" });
 });

@@ -153,3 +153,16 @@ Documentation checks performed on 25 October 2026:
 - Changes are documentation, a static-screen design reference, the AI usage note, and a README entry. No application source was changed.
 
 Pending outside this documentation task: team approval of O01–O10; user/proxy research; detailed production screen iteration; application implementation; runtime, accessibility, concurrency, load, and usability verification. No human agreement or passing implementation test is inferred from this document.
+
+---
+
+## 8. Implementation Sync Note (21 Dec 2026 — PR #22 & #33)
+
+The sections above preserve the 25 Oct 2026 pre-implementation validation baseline. Subsequent implementation merged to `main` (`da8c0be`) has progressed several items noted as gaps in Section 2:
+
+- **Personal profile (self-declared):** Implemented `identity.personal_profiles` and `GET`/`PUT /api/auth/me/profile` with version-based optimistic locking (`409 Conflict` on stale write) and `profile/Personal.svelte`.
+- **Grade sheets & appeals:** `GradeSheet` now returns `students`, `bands` (conversion scale), and `return_reason`; grade items include `appeal_closes_at`. Student-side `Summary.svelte`, `Trend.svelte`, `Appeal.svelte`, and staff-side `grades/manage/[id]/+page.svelte` are implemented.
+- **Document requests:** Request templates expose typed `required_evidence` (`attachment`, `fields`), paired with `requests/EvidenceFields.svelte` and reusable `requests/RequestDetail.svelte`.
+- **Staff queue & feedback primitives:** Added `(staff)/work/+page.svelte`, `register/ProjectCatalog.svelte`, `lib/Panel.svelte`, and `lib/Toast.svelte`.
+
+*Runtime usability study and full interactive WCAG verification against the running application remain separate follow-up activities.*

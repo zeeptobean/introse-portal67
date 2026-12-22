@@ -16,6 +16,7 @@
     permanent_address: "Permanent address",
     emergency_contact: "Emergency contact",
   };
+  const inputTypes: Record<string, string> = { personal_email: "email", phone: "tel" };
   const groups = [
     {
       title: "Self-declared details",
@@ -261,7 +262,13 @@
       </label>
       <label>
         Value
-        <input class={field} required maxlength="300" bind:value={custom.value} />
+        <input
+          class={field}
+          inputmode={custom.kind === "link" ? "url" : "text"}
+          required
+          maxlength="300"
+          bind:value={custom.value}
+        />
       </label>
     {:else}
       <datalist id="religion-options">
@@ -275,7 +282,7 @@
           <input
             class={field}
             list={key === "religion" ? "religion-options" : undefined}
-            type={key === "personal_email" ? "email" : "text"}
+            type={inputTypes[key] ?? "text"}
             maxlength="300"
             bind:value={draft.fields[key]}
           />

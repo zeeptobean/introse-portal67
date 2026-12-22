@@ -15,7 +15,7 @@
       });
   });
 
-  import { dateKey } from "#lib/academics/calendar";
+  import { dateKey, type Term } from "#lib/academics/calendar";
   import { pickupStatus } from "./forms";
   import RevisionEvidence from "./RevisionEvidence.svelte";
 
@@ -27,9 +27,15 @@
 
   let {
     id,
+    semesters,
     onchanged,
     savingRevise = $bindable(false),
-  }: { id: string | undefined; onchanged?: () => void; savingRevise?: boolean } = $props();
+  }: {
+    id: string | undefined;
+    semesters?: Term[];
+    onchanged?: () => void;
+    savingRevise?: boolean;
+  } = $props();
 
   let request = $state<StudentRequest | null>(null);
   let loading = $state(true);
@@ -229,7 +235,7 @@
         </label>
 
         <div>
-          <EvidenceFields code={request.request_type_code} {templates} bind:values />
+          <EvidenceFields {semesters} code={request.request_type_code} {templates} bind:values />
           <p class="my-2">
             {formFor(request.request_type_code, templates).attachment ||
               "Additional evidence (optional)"}

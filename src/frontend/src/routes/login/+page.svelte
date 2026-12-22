@@ -46,6 +46,7 @@
     if (data) {
       saveSession(data);
       let destination = "/profile";
+      if (data.user.role === "SYSTEM_ADMIN") destination = "/admin/accounts";
       if (data.user.role === "LECTURER") destination = "/lecturer";
       if (data.user.role === "STUDENT") destination = "/dashboard";
       if (data.user.role === "ACADEMIC_STAFF" || data.user.role === "AFFAIRS_STAFF")
