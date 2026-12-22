@@ -91,6 +91,14 @@
     draft: boolean;
   }
 
+  const registeredCourseCodes = $derived.by(() => {
+    const set = new Set<string>(timetable.map((t) => t.course_code));
+    for (const s of sections) {
+      if (s.enrollment_id) set.add(s.course.code);
+    }
+    return set;
+  });
+
   const blocks = $derived.by<Block[]>(() => {
     const out: Block[] = [];
     const officialSectionIds = new Set(timetable.map((t) => String(t.section_id)));
@@ -112,7 +120,13 @@
       });
     }
     for (const s of draftSections) {
-      if (s.enrollment_id || officialSectionIds.has(String(s.id))) continue;
+      if (
+        s.enrollment_id ||
+        officialSectionIds.has(String(s.id)) ||
+        registeredCourseCodes.has(s.course.code)
+      ) {
+        continue;
+      }
       for (const sc of s.schedules) {
         out.push({
           key: `d-${s.id}-${sc.id}`,
@@ -190,7 +204,9 @@
       .trim();
   }
 
-  const allGroups = $derived(groupByCourse(sections));
+  const allGroups = $derived(
+    groupByCourse(sections).filter((group) => !registeredCourseCodes.has(group.code)),
+  );
   const filteredGroups = $derived.by(() => {
     const query = normalizeText(search);
     return allGroups
@@ -220,7 +236,11 @@
     return total;
   });
 
-  const pendingGroups = $derived(groupByCourse(draftSections.filter((s) => !s.enrollment_id)));
+  const pendingGroups = $derived(
+    groupByCourse(
+      draftSections.filter((s) => !s.enrollment_id && !registeredCourseCodes.has(s.course.code)),
+    ),
+  );
 
   function toggleCourseAll(group: CourseGroup, checked: boolean, input?: HTMLInputElement) {
     const result = toggleCourseSelection(
@@ -290,7 +310,12 @@
   function openEditor(plan?: PlannerDraft) {
     creating = !plan;
     draftName = plan?.name ?? (drafts.length ? "" : "My trial plan");
-    picked = new Set(plan?.section_ids ?? []);
+    picked = new Set(
+      (plan?.section_ids ?? []).filter((id) => {
+        const s = sections.find((item) => String(item.id) === String(id));
+        return !s || !registeredCourseCodes.has(s.course.code);
+      }),
+    );
     search = "";
     sectionModalGroup = null;
     selectionError = null;
@@ -592,7 +617,10 @@
             />
           </div>
           <p class="text-xs text-slate-600">
-            {picked.size} of 50 sections selected · {pickedCredits} credits
+            {picked.size} of {MAX_PLAN_SECTIONS} sections selected · {pickedCredits} credits
+            {#if registeredCourseCodes.size}
+              · {registeredCourseCodes.size} enrolled course(s) hidden
+            {/if}
           </p>
           {#if !picked.size && !creating && activePlan?.section_ids.length && draftName.trim() === activePlan.name}
             <p class="text-sm text-amber-800" role="status">
