@@ -1,6 +1,7 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { onMount } from "svelte";
   import { api } from "#lib/api/client";
+  import Markdown from "#lib/Markdown.svelte";
   import StaffPage from "../StaffPage.svelte";
   import Editor from "../Editor.svelte";
   import Records from "../Records.svelte";
@@ -67,7 +68,7 @@
       );
       items = [saved, ...items.filter((item) => item.id !== saved.id)];
       highlight = saved.id;
-      success = "Announcement published · " + recipient(saved, targets);
+      success = "Announcement published Â· " + recipient(saved, targets);
       composing = false;
     } catch (e) {
       problem = message(e);
@@ -96,7 +97,7 @@
         <td class="max-w-md">
           <details>
             <summary class="cursor-pointer font-medium break-words">{item.title}</summary>
-            <p class="mt-2 whitespace-pre-wrap break-words text-[#526174]">{item.body_markdown}</p>
+            <div class="mt-2 text-[#526174]"><Markdown source={item.body_markdown} /></div>
           </details>
         </td>
         <td>{recipient(item, targets)}</td>
@@ -110,7 +111,7 @@
   <Editor
     title={preview ? "Preview before publishing" : "New announcement"}
     description={preview
-      ? "Audience · " + recipient(preview, targets)
+      ? "Audience Â· " + recipient(preview, targets)
       : "You can review it before publishing."}
     submit={preview ? "Publish" : "Preview"}
     cancel={preview ? "Back to editing" : "Cancel"}
@@ -121,8 +122,8 @@
   >
     {#if preview}
       <h2 class="text-lg font-semibold break-words">{preview.title}</h2>
-      <p class="whitespace-pre-wrap break-words">{preview.body_markdown}</p>
-      <p class="text-[#526174]">Office of Student Affairs · Publishes immediately</p>
+      <Markdown source={preview.body_markdown} />
+      <p class="text-[#526174]">Office of Academic Affairs Â· Publishes immediately</p>
     {:else}
       <label>
         Title
@@ -131,6 +132,9 @@
       <label>
         Message
         <textarea class={field + " min-h-28 py-2"} required bind:value={body}></textarea>
+        <span class="mt-1 block text-xs font-normal text-[#526174]">
+          Supports Markdown, such as **bold**, lists and links.
+        </span>
       </label>
       <div class="grid gap-4 sm:grid-cols-2">
         <label>

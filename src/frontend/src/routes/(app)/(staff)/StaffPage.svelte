@@ -11,6 +11,7 @@
     retry,
     success,
     children,
+    extraAction,
     disabled = false,
   }: {
     title: string;
@@ -22,6 +23,7 @@
     retry: () => void;
     success: string;
     children: Snippet;
+    extraAction?: Snippet;
     disabled?: boolean;
   } = $props();
 </script>
@@ -33,9 +35,16 @@
       <h1 class="text-[26px] leading-8 font-semibold">{title}</h1>
       <p class="mt-1.5 text-[#526174]">{description}</p>
     </div>
-    <button class={primary + " min-w-[150px]"} {onclick} disabled={disabled || loading || !!error}>
-      {create}
-    </button>
+    <div class="flex flex-wrap gap-2">
+      {@render extraAction?.()}
+      <button
+        class={primary + " min-w-[150px]"}
+        {onclick}
+        disabled={disabled || loading || !!error}
+      >
+        {create}
+      </button>
+    </div>
   </header>
   {#if success}<p
       role="status"

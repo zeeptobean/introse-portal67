@@ -28,9 +28,8 @@ const (
 // maxAmountVND bounds a single charge or payment to catch typing mistakes.
 const maxAmountVND = 1_000_000_000
 
-const maxTextLength = 500
-
 const maxChargeDescriptionLength = 200
+const maxPaymentNoteLength = 500
 
 var (
 	ErrStudentNotFound = errors.New("student not found")

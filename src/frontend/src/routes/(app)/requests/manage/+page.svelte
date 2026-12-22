@@ -1,5 +1,6 @@
 <!-- src/routes/staff/requests/+page.svelte -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import Toast from "#lib/Toast.svelte";
   import Panel from "#lib/Panel.svelte";
   import Editor from "../../(staff)/Editor.svelte";
@@ -23,7 +24,6 @@
     verified = $state(false),
     typeFilter = $state("all");
   const today = dateKey(new Date());
-  let review = page.url.searchParams.get("review");
   let requests = $state<StudentRequest[]>([]);
   let loading = $state(true);
   let loadError = $state("");
@@ -75,17 +75,18 @@
       requests = [];
     } else {
       requests = data;
-      if (review) {
-        if (data.some((r) => r.id === review)) void openDetail(review);
-        else loadError = "This request is no longer waiting for review.";
-        review = null;
-      }
     }
     loading = false;
   }
 
   $effect(() => {
     void loadRequests();
+  });
+
+  // Follow work queue and notification links, including while this page is open.
+  $effect(() => {
+    const review = page.url.searchParams.get("review");
+    if (review) untrack(() => void openDetail(review));
   });
 
   const filtered = $derived(

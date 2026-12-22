@@ -1,6 +1,6 @@
-# AI Usage Log — PA5 Batch Fixes
+﻿# AI Usage Log â€” PA5 Batch Fixes
 
-* **Member Name:** Lê Minh Đức
+* **Member Name:** LÃª Minh Äá»©c
 * **Student ID:** 24127025
 * **Role:** Business Analyst
 * **Phase Gate:** PA5 - Construction
@@ -21,6 +21,10 @@
   - Read-only PowerShell triage scripts checking open issues, PR changed files, CI check-runs, OpenAPI contracts, migrations, and seeds.
   - Targeted backend, OpenAPI, frontend, and unit test changes on `fix/pa5-batch-fixes`:
     ```text
+d5a453a fix(lecturer): darken student ID and footer note contrast in gradebook
+d9fb63f fix(a11y): hide decorative icons and add sr-only locked-field label
+06b4a57 fix(lecturer): keep card CTA spacing and darken empty-state text
+033e544 fix(layout): update nav label, Student Affairs header, and icon/badge a11y
 11a919c test(tuition): cover charge description rune limit and balance totals
 f3afaf3 Merge pull request #63 from zeeptobean/fix/issue-41-sticky-header
 d76144a Merge pull request #64 from zeeptobean/fix/issue-44-schedule-period-time

@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "cookie": "^2.0.1",
+    "marked": "^18.4.2",
     "openapi-fetch": "^0.17.0"
   },
   "devDependencies": {

@@ -324,3 +324,23 @@ func authTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
 	}
 	return ctx, pool
 }
+
+func TestStudentSearchPrioritizesExactIdentifier(t *testing.T) {
+	ctx, pool := authTestDB(t)
+	_, err := pool.Exec(ctx, `
+		INSERT INTO users (email, password_hash, institutional_id, full_name, date_of_birth, role, is_active, program_track, cohort_year)
+		SELECT 'demo' || i || '@example.test', 'unused', 'ID001' || i, 'A Student', DATE '2006-01-01', 'STUDENT', true, 'STANDARD', 2024
+		FROM generate_series(1, 55) AS i
+		UNION ALL
+		SELECT 'last@example.test', 'unused', 'ID001', 'Z Student', DATE '2006-01-01', 'STUDENT', true, 'STANDARD', 2024`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	students, err := NewStore(pool).listStudents(ctx, " id001 ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(students) != 50 || students[0].InstitutionalID != "ID001" {
+		t.Fatal("exact institutional ID must be first even when more than 50 students match")
+	}
+}

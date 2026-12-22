@@ -33,3 +33,12 @@ func (h *Handler) Courses(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, courses)
 }
+
+func (h *Handler) Lecturers(w http.ResponseWriter, r *http.Request) {
+	lecturers, err := h.service.Lecturers(r.Context())
+	if err != nil {
+		h.fail(w, r, "list lecturers", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, lecturers)
+}

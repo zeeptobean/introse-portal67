@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { campusInterval } from "#lib/academics/calendar";
   import { api } from "#lib/api/client";
   import type { components } from "#lib/api";
   import StatusChip from "../manage/StatusChip.svelte";
@@ -14,6 +15,7 @@
 
   type Term = components["schemas"]["Term"];
 
+  let termsError = $state("");
   let appeals = $state<GradeAppeal[]>([]);
   let loading = $state(true);
   let loadError = $state("");
@@ -56,8 +58,14 @@
   }
 
   async function loadTerms() {
-    const { data } = await api.GET("/api/academic/terms");
-    terms = data ?? [];
+    termsError = "";
+    try {
+      const { data, error } = await api.GET("/api/academic/terms");
+      terms = data ?? [];
+      if (!terms.length) termsError = apiErrorMessage(error, "No semesters available.");
+    } catch {
+      termsError = "Could not load semesters.";
+    }
   }
 
   $effect(() => {
@@ -86,26 +94,27 @@
       windowError = "Term, opening and closing times are required.";
       return;
     }
-    if (new Date(windowClosesAt) <= new Date(windowOpensAt)) {
-      windowError = "The window must close after it opens.";
-      return;
-    }
+    if (windowSaving) return;
     windowSaving = true;
-    const { error, response } = await api.PUT("/api/grades/appeal-windows", {
-      body: {
-        term_id: windowTermId,
-        opens_at: new Date(windowOpensAt).toISOString(),
-        closes_at: new Date(windowClosesAt).toISOString(),
-        status: windowStatus,
-      },
-    });
-    windowSaving = false;
-    if (error) {
-      windowError = apiErrorMessage(error, "Could not save the appeal window.");
-      if (response.status === 409) void loadAppeals();
-      return;
+    try {
+      const { error, response } = await api.PUT("/api/grades/appeal-windows", {
+        body: {
+          term_id: windowTermId,
+          ...campusInterval(windowOpensAt, windowClosesAt),
+          status: windowStatus,
+        },
+      });
+      if (error) {
+        windowError = apiErrorMessage(error, "Could not save the appeal window.");
+        if (response.status === 409) void loadAppeals();
+        return;
+      }
+      windowMessage = "Appeal window saved.";
+    } catch (error) {
+      windowError = error instanceof Error ? error.message : "Could not save the appeal window.";
+    } finally {
+      windowSaving = false;
     }
-    windowMessage = "Appeal window saved.";
   }
 
   function openDetail(appeal: GradeAppeal) {
@@ -181,8 +190,14 @@
 <div class="mb-6 rounded-md border border-slate-200 bg-white p-4 shadow-sm">
   <h2 class="text-sm font-semibold text-brand-950">Appeal window</h2>
   <p class="mb-3 text-xs text-slate-500">
-    Students can only appeal while the term's window is OPEN.
+    Students can only appeal while the term's window is OPEN. Enter campus time (UTC+7).
   </p>
+  {#if termsError}
+    <p class="text-sm text-red-700">
+      {termsError}
+      <button class="underline" onclick={loadTerms}>Retry</button>
+    </p>
+  {/if}
   <form onsubmit={saveWindow} class="grid grid-cols-1 gap-3 sm:grid-cols-5">
     <label class="block text-xs">
       <span class="mb-1 block font-medium text-slate-600">Term</span>
@@ -225,7 +240,7 @@
     <div class="flex items-end">
       <button
         type="submit"
-        disabled={windowSaving}
+        disabled={windowSaving || !terms.length}
         class="w-full rounded-md bg-brand-950 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
       >
         {windowSaving ? "Saving…" : "Save window"}
