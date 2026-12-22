@@ -299,7 +299,7 @@
     {:else}
       {#if assigned.length > 1}
         <label class="mt-4 block text-sm font-medium">
-          Teaching section
+          Switch section
           <select
             class="mt-1 block max-w-full rounded-md border border-slate-300 bg-white px-3 py-2"
             value={params.id}
@@ -319,7 +319,7 @@
       {/if}
       <header class="mt-4 flex flex-wrap items-center gap-3">
         <h1 class="text-3xl font-bold tracking-tight">
-          {section ? `${section.course.code} — ${section.section_code}` : `Section ${params.id}`}
+          {section ? `${section.course.code} · ${section.section_code}` : `Section ${params.id}`}
         </h1>
         {#if role}
           <span
