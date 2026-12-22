@@ -1,0 +1,16 @@
+services:
+  certbot:
+    image: certbot/certbot:latest
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+    ports:
+      - "80:80"
+    command: >
+      certonly --standalone
+      --preferred-challenges http
+      --email zeeptobean@gmail.com
+      --agree-tos
+      --no-eff-email
+      --expand
+      --non-interactive
+      -d portal67.vuhieu.id.vn

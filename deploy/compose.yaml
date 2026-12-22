@@ -1,0 +1,18 @@
+services:
+  nginx-proxy:
+    image: nginx:alpine3.23
+    environment:
+      - TZ=Asia/Ho_Chi_Minh
+    volumes:
+      - "./nginx.conf:/etc/nginx/nginx.conf:ro"
+      - "./certbot/conf:/etc/letsencrypt:ro"
+      - "./certbot/www:/var/www/certbot:ro"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "62367:62367"
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
