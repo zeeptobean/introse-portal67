@@ -107,7 +107,7 @@
       </ul>
     {/if}
 
-    <p class="mt-8 text-xs text-slate-400 select-none">
+    <p class="mt-8 text-xs text-slate-600 select-none">
       You can only view and grade sections you are officially assigned to.
     </p>
   </div>
