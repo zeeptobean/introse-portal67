@@ -20,7 +20,8 @@
   let studentRecordId = $state("");
   let loadedStudentId = $state<number | null>(null);
   let tuition = $state<TuitionSummary | null>(null);
-  let selectedTermId = $state("");
+  let chargeTermId = $state("");
+  let paymentTermId = $state("");
   let chargeDescription = $state("");
   let chargeAmount = $state("");
   let paymentAmount = $state("");
@@ -33,11 +34,14 @@
 
   const terms = $derived(data.terms);
 
-  $effect(() => {
-    if (selectedTermId === "" && data.terms[0]) {
-      selectedTermId = data.terms[0].id;
-    }
-  });
+  function clearSelection() {
+    matches = [];
+    tuition = null;
+    loadedStudentId = null;
+    preview = undefined;
+    errorMessage = "";
+    successMessage = "";
+  }
 
   function parsePositiveInteger(value: string): number | null {
     if (!/^[1-9]\d*$/.test(value.trim())) return null;
@@ -98,11 +102,7 @@
     const q = studentRecordId.trim();
     if (!q) return;
     loadingStudent = true;
-    errorMessage = "";
-    successMessage = "";
-    tuition = null;
-    loadedStudentId = null;
-    matches = [];
+    clearSelection();
     paymentNote = "";
     paymentAmount = "";
     chargeDescription = "";
@@ -135,8 +135,8 @@
       tuition = record;
       loadedStudentId = id;
       matches = [];
-      selectedTermId =
-        terms.find((t) => t.id === record.terms[0]?.term.id)?.id ?? terms[0]?.id ?? "";
+      chargeTermId = terms.find((t) => t.id === record.terms[0]?.term.id)?.id ?? terms[0]?.id ?? "";
+      paymentTermId = chargeTermId;
     } catch (e) {
       errorMessage = thrownErrorMessage(e);
     } finally {
@@ -147,8 +147,9 @@
     event.preventDefault();
     if (loadedStudentId === null || !tuition) return;
     const amount = parsePositiveInteger(chargeAmount);
-    if (!selectedTermId || !chargeDescription.trim() || amount === null) {
-      errorMessage = "Choose a term and enter a description and positive whole-dong amount.";
+    if (!chargeTermId || !chargeDescription.trim() || amount === null || amount > 1_000_000_000) {
+      errorMessage =
+        "Choose a term and enter a description and a whole amount from 1 to 1,000,000,000 VND.";
       successMessage = "";
       return;
     }
@@ -162,7 +163,7 @@
         headers: { Authorization: `Bearer ${accessToken}` },
         body: {
           student_id: tuition.student.id,
-          term_id: selectedTermId,
+          term_id: chargeTermId,
           description: chargeDescription.trim(),
           amount_vnd: amount,
         },
@@ -192,17 +193,17 @@
     event.preventDefault();
     if (loadedStudentId === null || !tuition) return;
     const amount = parsePositiveInteger(paymentAmount);
-    if (!selectedTermId || amount === null) {
-      errorMessage = "Choose a term and enter a positive whole-dong payment amount.";
+    if (!paymentTermId || amount === null || amount > 1_000_000_000) {
+      errorMessage = "Choose a term and enter a whole payment amount from 1 to 1,000,000,000 VND.";
       successMessage = "";
       return;
     }
 
     if (savingPayment || savingCharge || preview) return;
-    const term = tuition.terms.find((t) => t.term.id === selectedTermId);
+    const term = tuition.terms.find((t) => t.term.id === paymentTermId);
     preview = {
       student_id: tuition.student.id,
-      term_id: selectedTermId,
+      term_id: paymentTermId,
       amount_vnd: amount,
       note: paymentNote.trim() || null,
       balance: term?.balance_vnd ?? 0,
@@ -272,6 +273,8 @@
     Student ID, name or email
     <input
       bind:value={studentRecordId}
+      oninput={clearSelection}
+      disabled={loadingStudent || savingCharge || savingPayment || !!preview}
       autocomplete="off"
       required
       class="mt-1 block w-full rounded border border-slate-300 px-3 py-2 font-normal shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -286,6 +289,11 @@
     {loadingStudent ? "Loading…" : "Find student"}
   </button>
 </form>
+{#if matches.length === 50}
+  <p class="mb-2 text-sm text-slate-600">
+    Showing up to 50 matches. Search by student ID to narrow the list.
+  </p>
+{/if}
 {#if matches.length}
   <ul class="mb-5 divide-y divide-slate-200 rounded-lg border border-slate-300 bg-white">
     {#each matches as student (student.id)}<li
@@ -351,7 +359,7 @@
         <label class="mt-3 block text-sm font-medium text-slate-700">
           Term
           <select
-            bind:value={selectedTermId}
+            bind:value={chargeTermId}
             class="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2"
           >
             {#each terms as term (term.id)}
@@ -360,9 +368,10 @@
           </select>
         </label>
         <label class="mt-3 block text-sm font-medium text-slate-700">
-          Description
+          Description (up to 200 characters)
           <input
             bind:value={chargeDescription}
+            maxlength="200"
             required
             class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
           />
@@ -372,8 +381,8 @@
           <input
             bind:value={chargeAmount}
             inputmode="numeric"
-            min="1"
-            step="1"
+            pattern="[1-9][0-9]*"
+            title="Enter whole dong from 1 to 1,000,000,000"
             required
             class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
           />
@@ -399,7 +408,7 @@
         <label class="mt-3 block text-sm font-medium text-slate-700">
           Term
           <select
-            bind:value={selectedTermId}
+            bind:value={paymentTermId}
             class="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2"
           >
             {#each terms as term (term.id)}
@@ -412,8 +421,8 @@
           <input
             bind:value={paymentAmount}
             inputmode="numeric"
-            min="1"
-            step="1"
+            pattern="[1-9][0-9]*"
+            title="Enter whole dong from 1 to 1,000,000,000"
             required
             class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
           />
@@ -422,6 +431,7 @@
           Reference or note (optional)
           <input
             bind:value={paymentNote}
+            maxlength="500"
             class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
           />
         </label>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uuid } from "#lib/uuid";
   import { terms } from "#lib/academics/data";
   import { dateKey, type Term } from "#lib/academics/calendar";
   import Toast from "#lib/Toast.svelte";
@@ -56,7 +57,7 @@
   let requestType = $state<RequestTypeCode | "">("");
   let purpose = $state("");
   let files = $state<File[]>([]);
-  let idempotencyKey = $state(crypto.randomUUID());
+  let idempotencyKey = $state(uuid());
   let submitError = $state("");
   let saving = $state(false);
 
@@ -106,7 +107,7 @@
     values = {};
     files = [];
     submitError = "";
-    idempotencyKey = crypto.randomUUID();
+    idempotencyKey = uuid();
     showNew = true;
   }
 
@@ -116,7 +117,11 @@
 
   onMount(() => {
     const q = page.url.searchParams;
-    if (q.get("type") === "EXAM_POSTPONEMENT") {
+    if (q.get("type") === "TUITION_EXTENSION") {
+      openNew();
+      requestType = "TUITION_EXTENSION";
+      values = { semester: q.get("semester") ?? "" };
+    } else if (q.get("type") === "EXAM_POSTPONEMENT") {
       openNew();
       requestType = "EXAM_POSTPONEMENT";
       values = { exam: q.get("exam") ?? "", exam_date: q.get("exam_date") ?? "" };
@@ -165,7 +170,7 @@
         // start a fresh operation once, then surface any remaining error.
         const code = (error as { code?: string } | undefined)?.code;
         if (response.status === 409 && code === "IDEMPOTENCY_KEY_REUSED" && attempt === 0) {
-          idempotencyKey = crypto.randomUUID();
+          idempotencyKey = uuid();
           continue;
         }
 
@@ -315,7 +320,7 @@
           values = {};
           files = [];
           submitError = "";
-          idempotencyKey = crypto.randomUUID();
+          idempotencyKey = uuid();
         }}
       >
         <option value="" disabled>Choose a type…</option>
@@ -329,7 +334,7 @@
     {#if requestType}
       {@const form = formFor(requestType, templates)}
       {#key requestType}
-        <EvidenceFields code={requestType} {templates} bind:values />
+        <EvidenceFields {semesters} code={requestType} {templates} bind:values />
         <label>
           Purpose or reason
           <textarea
@@ -364,7 +369,7 @@
 
 {#if openId}
   <Panel drawer title="Request details" busy={revising} onclose={() => (openId = undefined)}>
-    <RequestDetail id={openId} onchanged={loadRequests} bind:savingRevise={revising} />
+    <RequestDetail {semesters} id={openId} onchanged={loadRequests} bind:savingRevise={revising} />
   </Panel>
 {/if}
 

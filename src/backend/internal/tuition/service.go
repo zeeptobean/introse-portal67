@@ -103,7 +103,7 @@ func (s *Service) AddCharge(ctx context.Context, staffID int64, in ChargeInput) 
 	if in.Description == "" {
 		return Charge{}, &ValidationError{Message: "description is required"}
 	}
-	if err := validateText("description", in.Description); err != nil {
+	if err := validateText("description", in.Description, maxChargeDescriptionLength); err != nil {
 		return Charge{}, err
 	}
 	if err := validateAmount(in.AmountVND); err != nil {
@@ -259,9 +259,9 @@ func validatePaidAt(paidAt *time.Time) error {
 	return nil
 }
 
-func validateText(field, value string) error {
-	if utf8.RuneCountInString(value) > maxTextLength {
-		return &ValidationError{Message: fmt.Sprintf("%s must be at most %d characters", field, maxTextLength)}
+func validateText(field, value string, limit int) error {
+	if utf8.RuneCountInString(value) > limit {
+		return &ValidationError{Message: fmt.Sprintf("%s must be at most %d characters", field, limit)}
 	}
 	return nil
 }
@@ -275,7 +275,7 @@ func normalizeNote(note *string) (*string, error) {
 	if trimmed == "" {
 		return nil, nil
 	}
-	if err := validateText("note", trimmed); err != nil {
+	if err := validateText("note", trimmed, maxPaymentNoteLength); err != nil {
 		return nil, err
 	}
 	return &trimmed, nil

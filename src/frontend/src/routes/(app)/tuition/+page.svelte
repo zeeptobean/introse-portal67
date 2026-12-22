@@ -56,7 +56,7 @@
     </p>
   </div>
   <a
-    href="/requests"
+    href={`/requests?type=TUITION_EXTENSION&semester=${encodeURIComponent(selectedTerm?.term.code ?? "")}`}
     class="rounded-md border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-800 shadow-sm transition hover:bg-emerald-50"
   >
     Request an extension

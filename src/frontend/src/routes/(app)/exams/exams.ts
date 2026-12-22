@@ -51,11 +51,15 @@ export function examGroup(label: string) {
   if (/final|cuoi k[yì]/.test(name)) return "Final";
   return "Other";
 }
-export function postpone(entry: Exam) {
-  const query = new URLSearchParams({
-    type: "EXAM_POSTPONEMENT",
+export function examFields(
+  entry: Pick<Exam, "course_code" | "section_code" | "label" | "starts_at">,
+) {
+  return {
     exam: entry.course_code + " · " + entry.label + " · " + entry.section_code,
     exam_date: dateKey(new Date(entry.starts_at)),
-  });
+  };
+}
+export function postpone(entry: Exam) {
+  const query = new URLSearchParams({ type: "EXAM_POSTPONEMENT", ...examFields(entry) });
   return "/requests?" + query.toString();
 }

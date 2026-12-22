@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -81,14 +82,15 @@ func (s *Store) updateUser(ctx context.Context, id int64, input UserUpdate) (Use
 }
 
 // listStudents returns up to 50 students whose email, name, or institutional
-// ID contains the query, ordered by name.
+// ID contains the query. Rank exact IDs and emails before the limit.
 func (s *Store) listStudents(ctx context.Context, query string) ([]User, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT `+userColumns+` FROM users
 		WHERE role = 'STUDENT'
 			AND (email ILIKE $1 OR full_name ILIKE $1 OR institutional_id ILIKE $1)
-		ORDER BY full_name, id
-		LIMIT 50`, dbx.ContainsPattern(query))
+		ORDER BY (lower(institutional_id) = lower($2)) DESC,
+		         (lower(email) = lower($2)) DESC, full_name, id
+		LIMIT 50`, dbx.ContainsPattern(query), strings.TrimSpace(query))
 	if err != nil {
 		return nil, fmt.Errorf("list students: %w", err)
 	}

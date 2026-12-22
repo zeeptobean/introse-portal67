@@ -79,3 +79,26 @@ func (s *Store) listCourses(ctx context.Context, query string) ([]CatalogCourse,
 }
 
 func validCampus(campus string) bool { return campus == "CS1_NV_CU" || campus == "CS2_LINH_TRUNG" }
+
+// CatalogLecturer is an active lecturer eligible for a section assignment.
+type CatalogLecturer struct {
+	ID              int64  `json:"id,string"`
+	InstitutionalID string `json:"institutional_id"`
+	FullName        string `json:"full_name"`
+}
+
+func (s *Service) Lecturers(ctx context.Context) ([]CatalogLecturer, error) {
+	return s.store.listLecturers(ctx)
+}
+
+func (s *Store) listLecturers(ctx context.Context) ([]CatalogLecturer, error) {
+	// Match replaceLecturers, including newly provisioned users without a section or department.
+	rows, err := s.db.Query(ctx, `
+  SELECT id, institutional_id, full_name
+  FROM users WHERE role = 'LECTURER' AND is_active
+  ORDER BY full_name, institutional_id, id`)
+	if err != nil {
+		return nil, fmt.Errorf("query lecturers: %w", err)
+	}
+	return pgx.AppendRows([]CatalogLecturer{}, rows, pgx.RowToStructByPos[CatalogLecturer])
+}
