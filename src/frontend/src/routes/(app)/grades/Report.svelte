@@ -67,25 +67,31 @@
   <ul class="divide-y divide-slate-200">
     {#each semester.courses as row (row.enrollment_id)}
       <li class="p-4">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div class="min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-4 sm:flex-nowrap">
+          <div class="min-w-0 flex-1">
             <h3 class="font-semibold text-brand-950">{row.course.name}</h3>
             <p class="text-sm text-slate-600">
               {row.course.code} · {row.section_code} · {row.course.credits} credits
             </p>
           </div>
-          <dl class="grid grid-cols-3 gap-3 text-center text-xs text-slate-600 sm:gap-6">
+          <dl
+            class="grid w-full grid-cols-[minmax(6rem,1fr)_minmax(3.5rem,1fr)_minmax(4.5rem,1fr)] gap-3 text-center text-xs text-slate-600 sm:w-auto sm:shrink-0 sm:grid-cols-[6.25rem_4rem_4.75rem] sm:gap-4"
+          >
             <div>
-              <dt>Score / 10</dt>
-              <dd class="mt-1 text-sm font-semibold text-brand-950">{scoreText(row.score)}</dd>
+              <dt class="whitespace-nowrap">Score / 10</dt>
+              <dd class="mt-1 text-sm font-semibold tabular-nums whitespace-nowrap text-brand-950">
+                {scoreText(row.score)}
+              </dd>
             </div>
             <div>
-              <dt>Letter</dt>
-              <dd class="mt-1 text-sm font-semibold text-brand-950">{row.letter_grade ?? "—"}</dd>
+              <dt class="whitespace-nowrap">Letter</dt>
+              <dd class="mt-1 text-sm font-semibold whitespace-nowrap text-brand-950">
+                {row.letter_grade ?? "—"}
+              </dd>
             </div>
             <div>
-              <dt>Points / 4</dt>
-              <dd class="mt-1 text-sm font-semibold text-brand-950">
+              <dt class="whitespace-nowrap">Points / 4</dt>
+              <dd class="mt-1 text-sm font-semibold tabular-nums whitespace-nowrap text-brand-950">
                 {row.grade_points?.toFixed(2) ?? "—"}
               </dd>
             </div>
