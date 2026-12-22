@@ -36,7 +36,7 @@
     "rounded-md bg-white p-2 ring-1 ring-slate-300 hover:bg-slate-100 disabled:opacity-40";
 </script>
 
-{#snippet card(entry: TimetableEntry)}
+{#snippet card(entry: TimetableEntry, showDay = false)}
   <div
     class={"relative flex-1 rounded-md border-l-4 p-2 text-xs leading-5 [overflow-wrap:anywhere] " +
       courseColor(entry.course_code)}
@@ -50,7 +50,8 @@
       {:else}
         Theory
       {/if}
-      · P{entry.start_period}–{entry.end_period}
+      · {#if showDay}{DAY_NAMES[entry.day_of_week]},
+      {/if}P{entry.start_period}–{entry.end_period}
     </div>
     <button
       class="mt-1 text-left text-sm font-bold hover:underline after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2"
@@ -220,7 +221,7 @@
     </div>
     <ul class="space-y-3 md:hidden">
       {#each sortedEntries as entry (entry.id)}
-        <li>{@render card(entry)}</li>
+        <li>{@render card(entry, true)}</li>
       {/each}
     </ul>
   {/if}
