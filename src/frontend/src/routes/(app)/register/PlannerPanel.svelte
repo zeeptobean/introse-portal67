@@ -14,6 +14,12 @@
     groupByCourse,
     overlaps,
   } from "./registration";
+  import {
+    MAX_PLAN_SECTIONS,
+    applySectionSelection,
+    groupForSection,
+    toggleCourseSelection,
+  } from "./planner";
 
   let {
     sections,
@@ -42,6 +48,8 @@
   let picked = $state<Set<string>>(new Set());
   let search = $state("");
   let saveError = $state<string | null>(null);
+  let selectionError = $state<string | null>(null);
+  let sectionModalError = $state<string | null>(null);
 
   let selectedName = $state("");
   let saving = $state(false);
@@ -69,6 +77,7 @@
 
   interface Block {
     key: string;
+    sectionId: string;
     code: string;
     courseName: string;
     sectionCode: string;
@@ -88,6 +97,7 @@
     for (const t of timetable) {
       out.push({
         key: `t-${t.id}`,
+        sectionId: String(t.section_id),
         code: t.course_code,
         courseName: t.course_name,
         sectionCode: t.section_code,
@@ -106,6 +116,7 @@
       for (const sc of s.schedules) {
         out.push({
           key: `d-${s.id}-${sc.id}`,
+          sectionId: String(s.id),
           code: s.course.code,
           courseName: s.course.name,
           sectionCode: s.section_code,
@@ -211,17 +222,20 @@
 
   const pendingGroups = $derived(groupByCourse(draftSections.filter((s) => !s.enrollment_id)));
 
-  function toggleCourseAll(group: CourseGroup, checked: boolean) {
-    const next = new Set(picked);
-    for (const s of group.sections) {
-      const id = String(s.id);
-      if (checked) {
-        if (next.size < 50 || next.has(id)) next.add(id);
-      } else {
-        next.delete(id);
-      }
+  function toggleCourseAll(group: CourseGroup, checked: boolean, input?: HTMLInputElement) {
+    const result = toggleCourseSelection(
+      picked,
+      group.sections.map((s) => String(s.id)),
+      checked,
+      MAX_PLAN_SECTIONS,
+    );
+    if (!result.ok) {
+      if (input) input.checked = group.sections.every((s) => picked.has(String(s.id)));
+      selectionError = result.message;
+      return;
     }
-    picked = next;
+    selectionError = null;
+    picked = result.next;
   }
 
   function courseSummaryText(group: CourseGroup): string {
@@ -233,6 +247,7 @@
 
   function openSectionModal(group: CourseGroup) {
     sectionModalGroup = group;
+    sectionModalError = null;
     sectionModalPicked = new Set(
       group.sections.filter((s) => picked.has(String(s.id))).map((s) => String(s.id)),
     );
@@ -242,11 +257,13 @@
     const next = new Set(sectionModalPicked);
     if (next.has(id)) next.delete(id);
     else next.add(id);
+    sectionModalError = null;
     sectionModalPicked = next;
   }
 
   function setAllSectionsInModal(selectAll: boolean) {
     if (!sectionModalGroup) return;
+    sectionModalError = null;
     sectionModalPicked = selectAll
       ? new Set(sectionModalGroup.sections.map((s) => String(s.id)))
       : new Set();
@@ -254,17 +271,20 @@
 
   function applySectionModal() {
     if (!sectionModalGroup) return;
-    const next = new Set(picked);
-    for (const s of sectionModalGroup.sections) next.delete(String(s.id));
-    for (const id of sectionModalPicked) {
-      if (next.size < 50 || next.has(id)) next.add(id);
+    const result = applySectionSelection(
+      picked,
+      sectionModalGroup.sections.map((s) => String(s.id)),
+      sectionModalPicked,
+      MAX_PLAN_SECTIONS,
+    );
+    if (!result.ok) {
+      sectionModalError = result.message;
+      return;
     }
-    picked = next;
+    selectionError = null;
+    sectionModalError = null;
+    picked = result.next;
     sectionModalGroup = null;
-  }
-
-  function pendingGroupFor(code: string) {
-    return pendingGroups.find((g) => g.code === code);
   }
 
   function openEditor(plan?: PlannerDraft) {
@@ -273,6 +293,8 @@
     picked = new Set(plan?.section_ids ?? []);
     search = "";
     sectionModalGroup = null;
+    selectionError = null;
+    sectionModalError = null;
     saveError = null;
     editorOpen = true;
   }
@@ -451,7 +473,9 @@
           <tbody class="divide-y divide-slate-200">
             {#each sortedBlocks as b, i (b.key)}
               {@const conflict = hasConflict(b)}
-              {@const group = b.draft ? pendingGroupFor(b.code) : undefined}
+              {@const group = b.draft
+                ? groupForSection(pendingGroups, b.code, b.sectionId)
+                : undefined}
               <tr class="hover:bg-slate-50">
                 <td class="px-4 py-3 text-center tabular-nums text-slate-500">{i + 1}</td>
                 <td class="px-4 py-3">
@@ -605,7 +629,7 @@
                   checked={allChosen}
                   indeterminate={chosenCount > 0 && !allChosen}
                   aria-label={"Select all sections of " + group.code}
-                  onchange={(e) => toggleCourseAll(group, e.currentTarget.checked)}
+                  onchange={(e) => toggleCourseAll(group, e.currentTarget.checked, e.currentTarget)}
                 />
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-2">
@@ -639,6 +663,11 @@
             <li class="py-8 text-center text-sm text-slate-500">No matching courses found.</li>
           {/each}
         </ul>
+        {#if selectionError}
+          <p role="alert" class="shrink-0 bg-red-50 px-5 py-2 text-sm text-red-700">
+            {selectionError}
+          </p>
+        {/if}
         {#if saveError}<p class="shrink-0 px-5 pt-2 text-sm text-red-700">{saveError}</p>{/if}
         <div
           class="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3"
@@ -763,6 +792,11 @@
             </label>
           {/each}
         </div>
+        {#if sectionModalError}
+          <p role="alert" class="shrink-0 bg-red-50 px-5 py-2 text-sm text-red-700">
+            {sectionModalError}
+          </p>
+        {/if}
         <div
           class="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3"
         >
