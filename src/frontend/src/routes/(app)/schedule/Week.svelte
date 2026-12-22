@@ -37,7 +37,14 @@
       courseColor(entry.course_code)}
   >
     <div class="flex flex-wrap items-center gap-1 font-semibold">
-      {#if entry.session_type === "PRACTICE"}<FlaskIcon size={14} />Practice{:else}Theory{/if}
+      {#if entry.session_type === "PRACTICE"}
+        <span class="inline-flex shrink-0" aria-hidden="true">
+          <FlaskIcon size={14} />
+        </span>
+        Practice
+      {:else}
+        Theory
+      {/if}
       · P{entry.start_period}–{entry.end_period}
     </div>
     <button
@@ -71,7 +78,9 @@
     disabled={index === 0}
     onclick={() => (chosen = index - 1)}
   >
-    <CaretLeftIcon />
+    <span class="inline-flex shrink-0" aria-hidden="true">
+      <CaretLeftIcon />
+    </span>
   </button>
   <select
     aria-label="Week"
@@ -89,7 +98,9 @@
     disabled={index === mondays.length - 1}
     onclick={() => (chosen = index + 1)}
   >
-    <CaretRightIcon />
+    <span class="inline-flex shrink-0" aria-hidden="true">
+      <CaretRightIcon />
+    </span>
   </button>
   {#if today >= term.starts_on && today <= term.ends_on}
     <button
@@ -116,7 +127,7 @@
     <table aria-label="Weekly timetable" class="w-full table-fixed border-collapse text-sm">
       <thead class="bg-brand-900 text-white">
         <tr>
-          <th class="w-14 py-3 text-xs">Period</th>
+          <th class="w-16 py-3 text-xs">Period</th>
           {#each days as d}
             <th class={d.date === today ? "bg-blue-700" : ""}>
               {DAY_NAMES[d.day]}
@@ -128,8 +139,13 @@
       <tbody>
         {#each PERIODS as period}
           <tr>
-            <th class="h-10 border border-slate-200 bg-slate-50 text-xs text-slate-600">
+            <th class="h-10 border border-slate-200 bg-slate-50 px-1 py-1 text-xs text-slate-600">
               {period}
+              {#if periods[period - 1]?.[0]}
+                <span class="block text-[11px] font-normal tabular-nums text-slate-600">
+                  {periods[period - 1][0]}
+                </span>
+              {/if}
             </th>
             {#each days as d}
               {@const group = d.groups.find((g) => g.start <= period && period <= g.end)}

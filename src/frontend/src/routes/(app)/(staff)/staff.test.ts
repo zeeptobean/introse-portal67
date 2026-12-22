@@ -1,5 +1,6 @@
+import { campusInterval } from "#lib/academics/calendar";
 import { expect, it } from "vite-plus/test";
-import { newSection, meeting, validate } from "./sections/setup";
+import { findLecturer, newSection, meeting, validate } from "./sections/setup";
 import { campusTime, dates, keyOf } from "./windows/windows";
 import { content, recipient, type Audience } from "./announcements/audience";
 import type { Schemas } from "./staff";
@@ -109,4 +110,41 @@ it("never falls back to a global announcement for an invalid target", () => {
   expect(() => content("Title", "Text", "", targets)).toThrow(/audience/);
   expect(() => content("Title", "Text", "FACULTY/9", targets)).toThrow(/audience/);
   expect(() => content("Title", "  ", "GLOBAL", targets)).toThrow(/message/);
+});
+
+it("resolves unassigned lecturers independently of existing sections", () => {
+  const people = [{ id: "12", institutional_id: "NEWFAC", full_name: "New Lecturer" }];
+  expect(findLecturer(people, " newfac ")?.id).toBe("12");
+  expect(findLecturer(people, "new lecturer")?.id).toBe("12");
+  expect(findLecturer(people, "12")?.id).toBe("12");
+  expect(findLecturer(people, "NEW")).toBeUndefined();
+  expect(findLecturer([], "NEWFAC")).toBeUndefined();
+});
+it("keeps numeric institutional IDs distinct and requires an ID for duplicate names", () => {
+  const people = [
+    { id: "12", institutional_id: "GV1", full_name: "Test Name" },
+    { id: "14", institutional_id: "12", full_name: "Test Name" },
+  ];
+  expect(findLecturer(people, "12")?.id).toBe("14");
+  expect(findLecturer(people, "GV1")?.id).toBe("12");
+  expect(findLecturer(people, "Test Name")).toBeUndefined();
+});
+
+it("checks blank and fractional section inputs before compiling the schedule", () => {
+  const setup = fixture();
+  for (const value of [NaN, 0, 1.5, 13]) {
+    setup.schedules[0].start_period = value;
+    expect(validate(setup, false, rooms)).toMatch(/periods/);
+  }
+  expect(validate({ ...fixture(), capacity: 1.5 }, false, rooms)).toMatch(/capacity/);
+  expect(validate({ ...fixture(), cohort_year: 1999 }, false, rooms)).toMatch(/cohort/);
+  expect(validate({ ...fixture(), cohort_year: null }, false, rooms)).toBe("");
+});
+it("uses the same campus interval for appeals and registration regardless of browser timezone", () => {
+  expect(campusInterval("2026-11-01T00:15", "2026-11-01T01:15")).toEqual({
+    opens_at: "2026-10-31T17:15:00.000Z",
+    closes_at: "2026-10-31T18:15:00.000Z",
+  });
+  expect(() => campusInterval("2026-11-01T00:15", "2026-11-01T00:15")).toThrow(/Closing/);
+  expect(() => campusInterval("", "2026-11-01T00:15")).toThrow(/Closing/);
 });

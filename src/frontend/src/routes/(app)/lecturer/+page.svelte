@@ -20,11 +20,15 @@
   onMount(load);
 </script>
 
+<svelte:head>
+  <title>Teaching sections | Portal67</title>
+</svelte:head>
+
 <div class="min-h-screen bg-slate-50 px-8 py-8 text-slate-900">
   <div class="mx-auto max-w-6xl">
     <header class="flex flex-wrap items-baseline justify-between gap-3">
       <div>
-        <h1 class="text-3xl font-bold tracking-tight select-none">Lecture management</h1>
+        <h1 class="text-3xl font-bold tracking-tight select-none">Teaching sections</h1>
       </div>
     </header>
 
@@ -45,7 +49,7 @@
         class="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"
       >
         <p class="font-medium text-slate-600">You are not assigned to any section.</p>
-        <p class="mt-1 text-sm text-slate-400">
+        <p class="mt-1 text-sm text-slate-600">
           Sections appear here once the department assigns them to you.
         </p>
       </section>
@@ -61,7 +65,7 @@
                   href="/lecturer/sections/{section.id}"
                   class="text-slate-900 hover:text-blue-700"
                 >
-                  {section.course.code} — {section.section_code}
+                  {section.course.code} · {section.section_code}
                 </a>
               </h2>
               {#if section.teaching_role}
@@ -92,18 +96,20 @@
               </ul>
             {/if}
 
-            <a
-              href="/lecturer/sections/{section.id}"
-              class="mt-4 inline-flex items-center gap-1 self-start rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
-            >
-              Open gradebook <span aria-hidden="true">→</span>
-            </a>
+            <div class="mt-auto pt-4">
+              <a
+                href="/lecturer/sections/{section.id}"
+                class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
+              >
+                Open gradebook <span aria-hidden="true">→</span>
+              </a>
+            </div>
           </li>
         {/each}
       </ul>
     {/if}
 
-    <p class="mt-8 text-xs text-slate-400 select-none">
+    <p class="mt-8 text-xs text-slate-600 select-none">
       You can only view and grade sections you are officially assigned to.
     </p>
   </div>

@@ -46,7 +46,9 @@
           aria-label="Close"
           disabled={busy}
         >
-          <XIcon size={18} />
+          <span class="inline-flex shrink-0" aria-hidden="true">
+            <XIcon size={18} />
+          </span>
         </Dialog.Close>
       </header>
       <div class="min-h-0 overflow-y-auto overscroll-contain p-5">{@render children()}</div>

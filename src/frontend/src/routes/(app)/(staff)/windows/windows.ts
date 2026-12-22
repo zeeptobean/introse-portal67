@@ -1,3 +1,4 @@
+import { campusInterval } from "#lib/academics/calendar";
 import type { Schemas } from "../staff";
 export type Period = Schemas["RegistrationWindow"];
 export const labels = {
@@ -14,15 +15,9 @@ export function campusTime(iso: string) {
   return new Date(Date.parse(iso) + 7 * 3600000).toISOString().slice(0, 16);
 }
 export function dates(opens: string, closes: string, deadline: string) {
-  const [start, end, drop] = [opens, closes, deadline || closes].map((s) =>
-    Date.parse(s + "+07:00"),
-  );
-  if (!(start < end)) throw new Error("Closing time must be after opening time.");
-  if (!(drop >= start && drop <= end))
+  const interval = campusInterval(opens, closes);
+  const drop = Date.parse((deadline || closes) + "+07:00");
+  if (!(drop >= Date.parse(interval.opens_at) && drop <= Date.parse(interval.closes_at)))
     throw new Error("The drop deadline must fall inside the registration period.");
-  return {
-    opens_at: new Date(start).toISOString(),
-    closes_at: new Date(end).toISOString(),
-    drop_deadline: new Date(drop).toISOString(),
-  };
+  return { ...interval, drop_deadline: new Date(drop).toISOString() };
 }

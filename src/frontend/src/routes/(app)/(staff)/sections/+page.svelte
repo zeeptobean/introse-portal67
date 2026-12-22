@@ -3,8 +3,10 @@
   import { api } from "#lib/api/client";
   import { terms } from "#lib/academics/data";
   import { selectTerm } from "#lib/academics/calendar";
-  import { action, field, result, message, tracks, type Schemas } from "../staff";
+  import { action, secondary, field, result, message, tracks, type Schemas } from "../staff";
   import { fromSection, newSection, type Setup } from "./setup";
+  import CourseEditor from "./CourseEditor.svelte";
+  import RubricEditor from "./RubricEditor.svelte";
   import SectionEditor from "./SectionEditor.svelte";
   import StaffPage from "../StaffPage.svelte";
   import Records from "../Records.svelte";
@@ -12,7 +14,6 @@
     courses = $state<Schemas["CatalogCourse"][]>([]),
     rooms = $state<Schemas["CatalogClassroom"][]>([]),
     semesters = $state<Schemas["Term"][]>([]);
-  let assignments = $state<Schemas["SectionLecturer"][]>([]);
   let term = $state(""),
     track = $state(""),
     loading = $state(true),
@@ -21,12 +22,16 @@
     highlight = $state(""),
     opening = $state(""),
     editError = $state("");
-  let editor = $state<{ id?: string; setup: Setup }>();
+  let creatingCourse = $state(false);
+  let rubric = $state<{ section: Schemas["Section"]; sheet?: Schemas["GradeSheet"] }>();
+  let editor = $state<{ id?: string; setup: Setup; assignments: Schemas["SectionLecturer"][] }>();
+  function addCourse(course: Schemas["CatalogCourse"]) {
+    courses = [...courses, course].sort((a, b) => a.code.localeCompare(b.code));
+    success = course.code + " · " + course.name + " added to the course catalog.";
+    creatingCourse = false;
+  }
   const filtered = $derived(
     list.filter((row) => row.term.id === term && (!track || track === row.program_track)),
-  );
-  const people = $derived(
-    new Map([...list.map((s) => s.lecturer), ...assignments].map((l) => [l.id, l.full_name])),
   );
   async function load() {
     loading = true;
@@ -56,20 +61,47 @@
   async function edit(row?: Schemas["Section"]) {
     success = "";
     editError = "";
-    assignments = [];
     if (!row) {
-      editor = { setup: newSection(term) };
+      editor = { setup: newSection(term), assignments: [] };
       return;
     }
     opening = row.id;
     try {
-      assignments = result(
+      const assignments = result(
         await api.GET("/api/academic/sections/{id}/lecturers", {
           params: { path: { id: row.id } },
         }),
         "Could not load assignments. Retry before editing.",
       );
-      editor = { id: row.id, setup: fromSection(row, assignments) };
+      editor = { id: row.id, setup: fromSection(row, assignments), assignments };
+    } catch (e) {
+      editError = message(e);
+    } finally {
+      opening = "";
+    }
+  }
+  async function editRubric(row: Schemas["Section"]) {
+    success = "";
+    editError = "";
+    opening = row.id;
+    try {
+      const response = await api.GET("/api/grades/sections/{id}/sheet", {
+        params: { path: { id: row.id } },
+      });
+      // A section has no sheet until its rubric or first score is saved.
+      const sheet =
+        response.response.status === 404
+          ? undefined
+          : result(response, "Could not load the grading rubric.");
+      if (sheet && sheet.status !== "DRAFT")
+        editError =
+          row.course.code +
+          " · " +
+          row.section_code +
+          " has a " +
+          sheet.status.toLowerCase() +
+          " grade sheet, so its rubric cannot change.";
+      else rubric = { section: row, sheet };
     } catch (e) {
       editError = message(e);
     } finally {
@@ -101,6 +133,15 @@
   retry={load}
   disabled={!term || !!opening || !courses.length || !rooms.length}
 >
+  {#snippet extraAction()}
+    <button
+      class={secondary}
+      disabled={loading || !!opening || !!error}
+      onclick={() => (creatingCourse = true)}
+    >
+      New course
+    </button>
+  {/snippet}
   <div class="mb-4 flex flex-wrap gap-3">
     <select
       class={field + " max-w-[220px]"}
@@ -141,19 +182,41 @@
         <td>{row.capacity}</td>
         <td>{row.lecturer.full_name}</td>
         <td>
-          <button class={action} disabled={!!opening} onclick={() => edit(row)}>
-            {opening === row.id ? "Loading…" : "Edit"}
-          </button>
+          <div class="flex gap-3">
+            <button class={action} disabled={!!opening} onclick={() => edit(row)}>
+              {opening === row.id ? "Loading…" : "Edit"}
+            </button>
+            <button class={action} disabled={!!opening} onclick={() => editRubric(row)}>
+              Rubric
+            </button>
+          </div>
         </td>
       </tr>
     {/each}
   </Records>
 </StaffPage>
+{#if creatingCourse}
+  <CourseEditor onclose={() => (creatingCourse = false)} onsaved={addCourse} />
+{/if}
+{#if rubric}
+  {@const { section, sheet } = rubric}
+  <RubricEditor
+    {section}
+    {sheet}
+    onclose={() => (rubric = undefined)}
+    onsaved={() => {
+      highlight = section.id;
+      success = section.course.code + " · Section " + section.section_code + " rubric saved.";
+      rubric = undefined;
+    }}
+  />
+{/if}
 {#if editor}
   <SectionEditor
+    assignments={editor.assignments}
+    oncourse={addCourse}
     initial={editor.setup}
     id={editor.id}
-    {people}
     {courses}
     {rooms}
     {semesters}

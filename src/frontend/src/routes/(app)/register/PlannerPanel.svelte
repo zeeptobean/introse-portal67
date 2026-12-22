@@ -36,9 +36,26 @@
   let picked = $state<Set<string>>(new Set());
   let saveError = $state<string | null>(null);
 
-  const latest = $derived(drafts[0]);
+  let selectedName = $state("");
+  let saving = $state(false);
+  let creating = $state(false);
+  const activePlan = $derived(drafts.find((d) => d.name === selectedName) ?? drafts[0]);
+  const available = $derived(new Set(sections.map((s) => s.id)));
+  const unavailable = $derived([...picked].filter((id) => !available.has(id)));
+  const duplicate = $derived(
+    drafts.some((d) => d.name === draftName.trim() && (creating || d !== activePlan)),
+  );
+  const canSave = $derived(
+    !busy &&
+      !saving &&
+      !duplicate &&
+      !unavailable.length &&
+      picked.size <= 50 &&
+      !!draftName.trim() &&
+      !!termId,
+  );
   const draftSections = $derived(
-    (latest?.section_ids ?? [])
+    (activePlan?.section_ids ?? [])
       .map((id) => sections.find((s) => String(s.id) === String(id)))
       .filter((s): s is Section => Boolean(s)),
   );
@@ -97,24 +114,37 @@
 
   const pendingGroups = $derived(groupByCourse(draftSections.filter((s) => !s.enrollment_id)));
 
-  function openEditor() {
-    draftName = latest?.name ?? "My trial plan";
-    picked = new Set(latest?.section_ids.map(String) ?? []);
+  function openEditor(plan?: PlannerDraft) {
+    creating = !plan;
+    draftName = plan?.name ?? (drafts.length ? "" : "My trial plan");
+    picked = new Set(plan?.section_ids ?? []);
     saveError = null;
     editorOpen = true;
   }
 
   async function save() {
-    if (!termId || picked.size === 0 || !draftName.trim()) return;
-    const res = await api.POST("/api/registration/planner/save", {
-      fetch: withAuth(fetch),
-      body: { term_id: termId, name: draftName.trim(), section_ids: [...picked] },
-    });
-    if (res.response.ok) {
+    if (!canSave || !termId) return;
+    saving = true;
+    saveError = null;
+    const name = draftName.trim();
+    try {
+      const res = await api.POST("/api/registration/planner/save", {
+        fetch: withAuth(fetch),
+        body: { term_id: termId, name, section_ids: [...picked] },
+      });
+      if (!res.response.ok) {
+        saveError = res.error?.error ?? "Could not save the plan.";
+        return;
+      }
+      selectedName = name;
       editorOpen = false;
       await onChanged();
-    } else {
-      saveError = res.error?.error ?? "Could not save the plan.";
+    } catch {
+      saveError = editorOpen
+        ? "Could not save the plan."
+        : "Plan saved. Reload to see the changes.";
+    } finally {
+      saving = false;
     }
   }
 </script>
@@ -130,6 +160,26 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
+      {#if drafts.length}
+        <select
+          aria-label="Saved plan"
+          class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          value={activePlan?.name}
+          disabled={saving}
+          onchange={(e) => (selectedName = e.currentTarget.value)}
+        >
+          {#each drafts as plan (plan.public_id)}<option value={plan.name}>
+              {plan.name}
+            </option>{/each}
+        </select>
+        <button
+          class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          disabled={busy || saving}
+          onclick={() => openEditor()}
+        >
+          New plan
+        </button>
+      {/if}
       {#each pendingGroups as group (group.key)}
         <button
           onclick={() => onRegister(group)}
@@ -140,17 +190,24 @@
         </button>
       {/each}
       <button
-        onclick={openEditor}
+        disabled={busy || saving}
+        onclick={() => openEditor(activePlan)}
         class="rounded bg-brand-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-900"
       >
-        {latest ? "Edit plan" : "Create plan"}
+        {activePlan ? "Edit plan" : "Create plan"}
       </button>
     </div>
   </div>
 
-  {#if latest}
+  {#if !editorOpen && saveError}<p role="alert" class="text-sm text-red-700">{saveError}</p>{/if}
+  {#if activePlan}
+    {#if activePlan.section_ids.length > draftSections.length}
+      <p class="text-sm text-amber-800">
+        Some saved sections are no longer available. Edit the plan to review them.
+      </p>
+    {/if}
     <p class="text-xs text-slate-500">
-      Draft “{latest.name}” · updated {new Date(latest.updated_at).toLocaleString("en-GB")}
+      Draft “{activePlan.name}” · updated {new Date(activePlan.updated_at).toLocaleString("en-GB")}
     </p>
   {:else}
     <p class="text-sm text-slate-600">No saved trial timetable for this term yet.</p>
@@ -203,10 +260,10 @@
       aria-label="Trial plan"
       tabindex="-1"
       onclick={(e) => {
-        if (e.currentTarget === e.target) editorOpen = false;
+        if (!saving && e.currentTarget === e.target) editorOpen = false;
       }}
       onkeydown={(e) => {
-        if (e.key === "Escape") editorOpen = false;
+        if (!saving && e.key === "Escape") editorOpen = false;
       }}
     >
       <div
@@ -217,21 +274,44 @@
           <input
             type="text"
             bind:value={draftName}
+            disabled={saving}
             maxlength={100}
             class="mt-2 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             aria-label="Plan name"
           />
+          {#if duplicate}
+            <p class="text-sm text-red-700">That name belongs to another saved plan.</p>
+          {:else if !creating && draftName.trim() !== activePlan?.name}
+            <p class="text-sm text-slate-600">Changing the name saves a separate copy.</p>
+          {/if}
+          <p class="mt-2 text-xs text-slate-600">{picked.size} of 50 sections selected</p>
+          {#if !picked.size && !creating && activePlan?.section_ids.length && draftName.trim() === activePlan.name}
+            <p class="mt-1 text-sm text-amber-800" role="status">
+              Saving will clear the sections from this plan. Your registrations will stay unchanged.
+            </p>
+          {/if}
+          {#if unavailable.length}
+            <p class="text-sm text-amber-800">
+              Unavailable section IDs: {unavailable.join(", ")}
+              <button
+                class="underline"
+                onclick={() => (picked = new Set([...picked].filter((id) => available.has(id))))}
+              >
+                Remove unavailable sections
+              </button>
+            </p>
+          {/if}
         </div>
         <ul class="max-h-72 divide-y divide-slate-100 overflow-y-auto px-5 text-sm">
           {#each groupByCourse(sections) as group (group.key)}
-            {@const groupIds = group.sections.map((s) => String(s.id))}
             <li class="py-2">
               <p class="mb-1 font-medium">{group.code} {group.name}</p>
               {#each group.sections as section (section.id)}
                 <label class="flex items-center gap-2 py-0.5">
                   <input
                     type="checkbox"
-                    checked={picked.has(String(section.id))}
+                    disabled={saving || (picked.size >= 50 && !picked.has(section.id))}
+                    checked={picked.has(section.id)}
                     onchange={() => {
                       const next = new Set(picked);
                       if (next.has(String(section.id))) next.delete(String(section.id));
@@ -248,6 +328,7 @@
         {#if saveError}<p class="px-5 pt-2 text-sm text-red-700">{saveError}</p>{/if}
         <div class="flex justify-end gap-2 px-5 py-3">
           <button
+            disabled={saving}
             onclick={() => (editorOpen = false)}
             class="rounded border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50"
           >
@@ -255,8 +336,8 @@
           </button>
           <button
             onclick={save}
-            disabled={busy || picked.size === 0 || !draftName.trim() || !termId}
-            class="rounded bg-brand-950 px-4 py-4 text-sm font-medium text-white hover:bg-brand-900 disabled:opacity-50"
+            disabled={!canSave}
+            class="rounded bg-brand-950 px-4 py-2 text-sm font-medium text-white hover:bg-brand-900 disabled:opacity-50"
           >
             Save plan
           </button>

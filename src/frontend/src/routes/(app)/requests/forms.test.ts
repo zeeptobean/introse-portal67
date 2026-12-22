@@ -1,5 +1,5 @@
 import { it, expect } from "vite-plus/test";
-import { formFor, cleanFields, decisionLabel, pickupStatus } from "./forms";
+import { formFor, minimumExpiry, cleanFields, decisionLabel, pickupStatus } from "./forms";
 import { REQUEST_TYPES } from "#lib/requests";
 it("defines all fourteen request forms and incorporates configured evidence", () => {
   expect(REQUEST_TYPES.every((t) => formFor(t).fields.length)).toBe(true);
@@ -37,4 +37,19 @@ it("distinguishes certificate verification from scheduled collection", () => {
   expect(pickupStatus(r, "2026-12-21")).toContain("scheduled");
   expect(pickupStatus(r, "2026-12-22")).toContain("Ready");
   expect(pickupStatus({ ...r, status: "COMPLETED" }, "2026-12-23")).toBe("");
+});
+
+it("requires expiry strictly after issue and preserves date and semester strings", () => {
+  expect(minimumExpiry("2028-02-29")).toBe("2028-03-01");
+  expect(minimumExpiry("2026-02-31")).toBeUndefined();
+  expect(minimumExpiry("2026-02-29")).toBeUndefined();
+  expect(minimumExpiry("2026-04-31")).toBeUndefined();
+  expect(minimumExpiry("2026-12-31")).toBe("2027-01-01");
+  expect(minimumExpiry("")).toBeUndefined();
+  expect(minimumExpiry(undefined)).toBeUndefined();
+  expect(cleanFields({ semester: "001", amount_vnd: 500, requested_date: "2026-12-31" })).toEqual({
+    semester: "001",
+    amount_vnd: "500",
+    requested_date: "2026-12-31",
+  });
 });

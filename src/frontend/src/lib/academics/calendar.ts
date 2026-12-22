@@ -10,6 +10,14 @@ const campusDate = new Intl.DateTimeFormat("en-CA", {
 });
 export const dateKey = (date: Date) => campusDate.format(date);
 
+// Interpret datetime-local fields as campus wall time, including on devices abroad.
+export function campusInterval(opens: string, closes: string) {
+  const start = Date.parse(opens + "+07:00");
+  const end = Date.parse(closes + "+07:00");
+  if (!(start < end)) throw new Error("Closing time must be after opening time.");
+  return { opens_at: new Date(start).toISOString(), closes_at: new Date(end).toISOString() };
+}
+
 export function selectTerm(terms: Term[], today = dateKey(new Date())) {
   const sorted = [...terms].sort((a, b) => a.starts_on.localeCompare(b.starts_on));
   return (

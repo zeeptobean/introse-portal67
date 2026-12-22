@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { uuid } from "#lib/uuid";
+  import { dateKey } from "#lib/academics/calendar";
+  import { apiErrorMessage } from "#lib/util";
   import { api } from "#lib/api/client";
   import type { paths } from "#lib/api";
   import XIcon from "phosphor-svelte/lib/XIcon";
@@ -39,7 +42,7 @@
   let submitting = $state(false);
   let error = $state<string | null>(null);
   let done = $state<StudentRequest | null>(null);
-  let idempotencyKey = $state(crypto.randomUUID());
+  let idempotencyKey = $state(uuid());
 
   const selected = $derived(fields.find((f) => f.key === selectedKey));
 
@@ -48,7 +51,7 @@
       correctValue.trim().length >= 1 &&
       correctValue.trim().length <= 1000 &&
       reason.trim().length >= 1 &&
-      reason.trim().length <= 10,
+      reason.trim().length <= 1000,
   );
 
   function readAsBase64(file: File): Promise<string> {
@@ -98,11 +101,15 @@
   }
 
   async function submit() {
-    if (!selected || !canSubmit) return;
+    if (submitting || !selected || !canSubmit) return;
     submitting = true;
     error = null;
     try {
-      const { response, data } = await api.POST("/api/affairs/requests", {
+      const {
+        response,
+        data,
+        error: failure,
+      } = await api.POST("/api/affairs/requests", {
         headers: { Authorization: `Bearer ${localStorage.getItem("access_token")}` },
         body: {
           request_type_code: "OTHER",
@@ -127,13 +134,12 @@
       }
       if (response.status === 409) {
         // Key already used with different content: rotate so the user can edit and retry.
-        idempotencyKey = crypto.randomUUID();
+        idempotencyKey = uuid();
         error =
           "This request was already submitted with different content. Check your requests, or edit and submit again.";
         return;
       }
-      const body = data as { error?: string } | undefined;
-      error = body?.error ?? `Request failed (${response.status}).`;
+      error = apiErrorMessage(failure, `Request failed (${response.status}).`);
     } catch {
       error = "Network error — check your connection and try again.";
     } finally {
@@ -214,6 +220,10 @@
               <span class="text-sm font-medium text-slate-800">Field to correct</span>
               <select
                 bind:value={selectedKey}
+                onchange={() => {
+                  correctValue = "";
+                  error = null;
+                }}
                 class="mt-1 w-full rounded border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900"
               >
                 {#each fields as f (f.key)}
@@ -234,6 +244,8 @@
           <label class="block">
             <span class="text-sm font-medium text-slate-800">Correct value</span>
             <input
+              type={selectedKey === "date_of_birth" ? "date" : "text"}
+              max={selectedKey === "date_of_birth" ? dateKey(new Date()) : undefined}
               bind:value={correctValue}
               maxlength={1000}
               required

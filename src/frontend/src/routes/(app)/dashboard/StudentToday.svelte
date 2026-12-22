@@ -4,6 +4,7 @@
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import MegaphoneIcon from "phosphor-svelte/lib/MegaphoneIcon";
   import { api } from "#lib/api/client";
+  import Markdown from "#lib/Markdown.svelte";
   import { unwrap } from "#lib/academics/data";
   import { REQUEST_TYPE_LABELS } from "#lib/requests";
   import Overview from "./Overview.svelte";
@@ -53,7 +54,10 @@
     class="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
     onclick={refresh}
   >
-    <ArrowClockwiseIcon size={16} />Refresh
+    <span class="inline-flex shrink-0" aria-hidden="true">
+      <ArrowClockwiseIcon size={16} />
+    </span>
+    Refresh
   </button>
 </header>
 <Overview {now} {revision} />
@@ -62,7 +66,10 @@
     <section class={panel}>
       <div class={heading}>
         <h2 class="flex items-center gap-2 font-bold">
-          <CalendarBlankIcon size={20} />Today's classes
+          <span class="inline-flex shrink-0" aria-hidden="true">
+            <CalendarBlankIcon size={20} />
+          </span>
+          Today's classes
         </h2>
         <a class={link} href="/schedule">Full schedule</a>
       </div>
@@ -105,7 +112,12 @@
     </section>
     <section class={panel}>
       <div class={heading}>
-        <h2 class="flex items-center gap-2 font-bold"><MegaphoneIcon size={20} />Announcements</h2>
+        <h2 class="flex items-center gap-2 font-bold">
+          <span class="inline-flex shrink-0" aria-hidden="true">
+            <MegaphoneIcon size={20} />
+          </span>
+          Announcements
+        </h2>
       </div>
       <Panel {revision} load={announcements} label="announcements">
         {#snippet children(posts)}
@@ -114,9 +126,9 @@
               <li class="p-5 [overflow-wrap:anywhere]">
                 <p class="text-xs text-slate-500">{longDate.format(new Date(post.published_at))}</p>
                 <h3 class="my-1 font-semibold">{post.title}</h3>
-                <p class="whitespace-pre-wrap text-sm leading-6 text-slate-700">
-                  {post.body_markdown}
-                </p>
+                <div class="text-sm leading-6 text-slate-700">
+                  <Markdown source={post.body_markdown} />
+                </div>
               </li>
             {:else}<li class="p-5 text-sm text-slate-600">No recent announcements.</li>{/each}
           </ul>

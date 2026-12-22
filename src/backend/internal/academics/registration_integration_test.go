@@ -26,13 +26,61 @@ import (
 )
 
 func TestParallelRegistrationDoesNotOverfill(t *testing.T) {
+	for _, students := range []int{1, 2, 16, 50} {
+		for _, remaining := range []int{0, 1} {
+			name := strconv.Itoa(students) + "_requests_" + strconv.Itoa(remaining) + "_free"
+			t.Run(name, func(t *testing.T) {
+				checkSeatContention(t, students, remaining)
+			})
+		}
+	}
+}
+
+func TestRegistrationAtFortySeatLimit(t *testing.T) {
 	ctx, pool := registrationTestDB(t)
-	const students = 16
-	sectionID, studentIDs := seedRegistrationSection(t, ctx, pool, students)
+	section, students := seedRegistrationSection(t, ctx, pool, 41)
+	if _, err := pool.Exec(ctx, "UPDATE sections SET capacity = 40 WHERE id = $1", section); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(NewStore(pool))
+	register := func(student int64) error {
+		_, err := svc.Register(ctx, student, section, uuid.NewString())
+		return err
+	}
+	for _, student := range students[:39] {
+		if err := register(student); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := register(students[0]); !errors.Is(err, ErrAlreadyEnrolled) {
+		t.Fatalf("duplicate with a fresh key at 39/40: %v", err)
+	}
+	if err := register(students[39]); err != nil {
+		t.Fatalf("last free seat: %v", err)
+	}
+	if err := register(students[40]); !errors.Is(err, ErrSectionFull) {
+		t.Fatalf("new student at 40/40: %v", err)
+	}
+	var active, distinct int
+	err := pool.QueryRow(ctx, "SELECT count(*), count(DISTINCT student_id) FROM enrollments WHERE section_id = $1 AND status = 'enrolled'", section).Scan(&active, &distinct)
+	if err != nil || active != 40 || distinct != 40 {
+		t.Fatalf("active=%d distinct=%d err=%v", active, distinct, err)
+	}
+}
+
+func checkSeatContention(t *testing.T, students, remaining int) {
+	t.Helper()
+	ctx, pool := registrationTestDB(t)
+	sectionID, studentIDs := seedRegistrationSection(t, ctx, pool, students+1)
 	service := NewService(NewStore(pool))
+	if remaining == 0 {
+		if _, err := service.Register(ctx, studentIDs[students], sectionID, uuid.NewString()); err != nil {
+			t.Fatalf("occupy the last seat: %v", err)
+		}
+	}
 	start := make(chan struct{})
 	results := make(chan error, students)
-	for _, studentID := range studentIDs {
+	for _, studentID := range studentIDs[:students] {
 		go func() {
 			<-start
 			_, err := service.Register(ctx, studentID, sectionID, uuid.NewString())
@@ -53,7 +101,7 @@ func TestParallelRegistrationDoesNotOverfill(t *testing.T) {
 			t.Errorf("unexpected registration error: %v", err)
 		}
 	}
-	if successes != 1 || full != students-1 {
+	if successes != remaining || full != students-remaining {
 		t.Fatalf("registrations succeeded = %d, section full = %d", successes, full)
 	}
 	var active int
@@ -564,6 +612,39 @@ func TestAcademicsQueriesAndHandlerLifecycle(t *testing.T) {
 	r.SetPathValue("id", sec1Str)
 	if w := serveAs(auth.RoleStudent, studentID, h.Drop, r); w.Code != http.StatusConflict {
 		t.Fatalf("Drop graded status = %d, want 409", w.Code)
+	}
+}
+
+func TestPA5DropReleasesSeatToAnotherStudent(t *testing.T) {
+	ctx, pool := registrationTestDB(t)
+	section, students := seedRegistrationSection(t, ctx, pool, 2)
+	svc := NewService(NewStore(pool))
+	register := func(id int64) error {
+		_, err := svc.Register(ctx, id, section, uuid.NewString())
+		return err
+	}
+	if err := register(students[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := register(students[1]); !errors.Is(err, ErrSectionFull) {
+		t.Fatalf("expected full section, got %v", err)
+	}
+	key := uuid.NewString()
+	for i := 0; i < 2; i++ {
+		if _, err := svc.DropWithKey(ctx, students[0], section, key); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if err := register(students[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var active int
+	var owner int64
+	err := pool.QueryRow(ctx, "SELECT count(*), min(student_id) FROM enrollments WHERE section_id=$1 AND status='enrolled'", section).Scan(&active, &owner)
+	if err != nil || active != 1 || owner != students[1] {
+		t.Fatalf("after drop replay: %d seats, owner %d, err %v", active, owner, err)
 	}
 }
 

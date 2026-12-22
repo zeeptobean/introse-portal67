@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { api } from "#lib/api/client";
+  import CourseEditor from "./CourseEditor.svelte";
   import Editor from "../Editor.svelte";
   import { field, action, secondary, message, tracks, result, type Schemas } from "../staff";
-  import { meeting, validate, type Setup } from "./setup";
+  import { findLecturer, meeting, validate, type Setup } from "./setup";
   import { DAY_NAMES, CAMPUS_LABELS } from "../../register/registration";
   let {
     initial,
+    assignments,
+    oncourse,
     id,
-    people,
     courses,
     rooms,
     semesters,
@@ -16,27 +18,70 @@
     onsaved,
   }: {
     initial: Setup;
+    assignments: Schemas["SectionLecturer"][];
+    oncourse: (course: Schemas["CatalogCourse"]) => void;
     id?: string;
-    people: Map<string, string>;
     courses: Schemas["CatalogCourse"][];
     rooms: Schemas["CatalogClassroom"][];
     semesters: Schemas["Term"][];
     onclose: () => void;
     onsaved: (id: string, setup: Setup) => void;
   } = $props();
+  const listId = $props.id();
+  let creatingCourse = $state(false);
   let draft = $state(untrack(() => $state.snapshot(initial)));
   let busy = $state(false),
     problem = $state("");
+  let people = $state<Schemas["CatalogLecturer"][]>([]);
+  let loading = $state(true),
+    directoryError = $state("");
+  let staff = $state(
+    untrack(() =>
+      initial.lecturers.map((person) => ({ ...person, query: undefined as string | undefined })),
+    ),
+  );
+  async function loadLecturers() {
+    loading = true;
+    directoryError = "";
+    try {
+      people = result(await api.GET("/api/academic/lecturers"), "Could not load active lecturers.");
+    } catch (e) {
+      directoryError = message(e);
+    } finally {
+      loading = false;
+    }
+  }
+  onMount(() => {
+    void loadLecturers();
+  });
+  const selected = $derived(
+    staff.map((person) =>
+      person.query === undefined
+        ? people.find((p) => p.id === person.lecturer_id)
+        : findLecturer(people, person.query),
+    ),
+  );
   const course = $derived(courses.find((c) => c.id === draft.course_id));
   const lab = $derived(course?.has_lab ?? false);
-  function chooseCourse(courseId: string) {
+  function chooseCourse(
+    courseId: string,
+    hasLab = courses.find((c) => c.id === courseId)?.has_lab,
+  ) {
     draft.course_id = courseId;
-    if (!lab) draft.schedules = draft.schedules.filter((m) => m.session_type === "THEORY");
+    if (!hasLab) draft.schedules = draft.schedules.filter((m) => m.session_type === "THEORY");
     else if (!draft.schedules.some((m) => m.session_type === "PRACTICE"))
       draft.schedules.push(meeting("PRACTICE"));
   }
   async function save() {
     if (busy) return;
+    if (loading || directoryError) {
+      problem = "Load the lecturer directory before saving.";
+      return;
+    }
+    draft.lecturers = staff.map((person, i) => ({
+      lecturer_id: selected[i]?.id ?? "",
+      role: person.role,
+    }));
     problem = validate(draft, lab, rooms);
     if (problem) return;
     busy = true;
@@ -79,19 +124,27 @@
   error={problem}
 >
   <div class="grid gap-3 sm:grid-cols-4">
-    <label class="sm:col-span-2">
-      Course
+    <div class="sm:col-span-2">
+      <div class="flex justify-between">
+        <label for={listId + "-course"}>Course</label>
+        {#if !id}
+          <button class={action} type="button" onclick={() => (creatingCourse = true)}>
+            New course
+          </button>
+        {/if}
+      </div>
       <select
         required
         class={field}
         disabled={!!id}
+        id={listId + "-course"}
         value={draft.course_id}
         onchange={(e) => chooseCourse(e.currentTarget.value)}
       >
         <option value="" disabled>Choose a course</option>
         {#each courses as c}<option value={c.id}>{c.code} · {c.name}</option>{/each}
       </select>
-    </label>
+    </div>
     <label>
       Semester
       <select required class={field} disabled={!!id} bind:value={draft.term_id}>
@@ -197,12 +250,18 @@
             <option disabled value="">Choose a room</option>
             {#each rooms as r}
               {#if m.session_type === "THEORY" || r.room_type === "COMPUTER_LAB" || m.classroom_id === r.id}
-                <option value={r.id}>
-                  {r.room_code} · {CAMPUS_LABELS[r.campus]} · {r.room_capacity} seats
+                <option value={r.id} disabled={r.room_capacity < draft.capacity}>
+                  {r.room_code} · {r.building} · {CAMPUS_LABELS[r.campus]} · {r.room_capacity} seats{r.room_capacity <
+                  draft.capacity
+                    ? " (too small)"
+                    : ""}
                 </option>
               {/if}
             {/each}
           </select>
+          {#if rooms.some((r) => r.id === m.classroom_id && r.room_capacity < draft.capacity)}
+            <span class="text-xs text-red-700">Choose a larger room or reduce capacity.</span>
+          {/if}
         </label>
         <button type="button" class={action + " h-10"} onclick={() => draft.schedules.splice(i, 1)}>
           Remove
@@ -215,33 +274,62 @@
       <h3 class="font-semibold">Teaching staff</h3>
       <button
         type="button"
-        disabled={draft.lecturers.length >= 20}
+        disabled={staff.length >= 20}
         class={secondary}
-        onclick={() => draft.lecturers.push({ lecturer_id: "", role: "TA" })}
+        onclick={() => staff.push({ lecturer_id: "", role: "TA", query: "" })}
       >
         Add lecturer
       </button>
     </div>
-    <p class="text-xs text-[#526174]">
-      Use a lecturer’s numeric record ID. Choose exactly one primary lecturer.
-    </p>
-    <datalist id="staff-ids">
-      {#each [...people] as [value, name]}<option {value}>{name}</option>{/each}
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-xs text-[#526174]">
+        Search by name or institutional ID. Choose exactly one primary lecturer.
+      </p>
+      <button type="button" class={action} disabled={loading} onclick={loadLecturers}>
+        {loading ? "Loading lecturers…" : "Refresh lecturers"}
+      </button>
+    </div>
+    {#if directoryError}
+      <p role="alert" class="text-red-800">{directoryError} Refresh lecturers to try again.</p>
+    {:else if !loading && !people.length}
+      <p role="status">
+        No active lecturers found. Newly created accounts may take a moment to appear.
+      </p>
+    {/if}
+    <datalist id={listId}>
+      {#each people as lecturer (lecturer.id)}
+        <option value={lecturer.institutional_id}>{lecturer.full_name} · #{lecturer.id}</option>
+      {/each}
     </datalist>
-    {#each draft.lecturers as person, i}
+    {#each staff as person, i (person)}
+      {@const lecturer = selected[i]}
+      {@const previous = assignments.find((a) => a.id === person.lecturer_id)}
       <div class="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
         <label>
-          Lecturer ID
+          Lecturer
           <input
             class={field}
             required
-            list="staff-ids"
-            inputmode="numeric"
-            pattern="[1-9][0-9]*"
-            bind:value={person.lecturer_id}
+            list={listId}
+            placeholder={previous && !lecturer
+              ? previous.full_name + " · #" + previous.id
+              : "Name or institutional ID"}
+            autocomplete="off"
+            disabled={loading || !!directoryError}
+            value={person.query ?? lecturer?.institutional_id ?? ""}
+            oninput={(e) => (person.query = e.currentTarget.value)}
           />
         </label>
-        <span class="self-center">{people.get(person.lecturer_id) ?? "—"}</span>
+        <span class="self-center text-xs wrap-anywhere">
+          {#if lecturer}{lecturer.full_name} · {lecturer.institutional_id} · #{lecturer.id}
+          {:else if !loading && !directoryError && previous && !people.some((p) => p.id === previous.id)}
+            <span class="text-red-800">
+              {previous.full_name} · #{previous.id} is unavailable. Select an active replacement.
+            </span>
+          {:else if !loading && !directoryError && (person.query || person.lecturer_id)}
+            <span class="text-red-800">Select a matching active lecturer.</span>
+          {/if}
+        </span>
         <label>
           Role
           <select class={field} bind:value={person.role}>
@@ -250,10 +338,21 @@
             <option value="TA">Teaching assistant</option>
           </select>
         </label>
-        <button type="button" class={action + " h-10"} onclick={() => draft.lecturers.splice(i, 1)}>
+        <button type="button" class={action + " h-10"} onclick={() => staff.splice(i, 1)}>
           Remove
         </button>
       </div>
     {/each}
   </section>
+  {#if creatingCourse}
+    <CourseEditor
+      onclose={() => (creatingCourse = false)}
+      onsaved={(created) => {
+        oncourse(created);
+        chooseCourse(created.id, created.has_lab);
+        problem = "";
+        creatingCourse = false;
+      }}
+    />
+  {/if}
 </Editor>

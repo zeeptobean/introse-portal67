@@ -36,11 +36,11 @@
   }}
 >
   <Dialog.Portal>
-    <Dialog.Overlay class="fixed inset-0 z-[60] bg-slate-950/40" />
+    <Dialog.Overlay class="fixed inset-0 z-[60] bg-slate-950/40 data-[nested]:z-[62]" />
     <Dialog.Content
       escapeKeydownBehavior={busy ? "ignore" : "close"}
       interactOutsideBehavior={busy ? "ignore" : "close"}
-      class="fixed top-1/2 left-1/2 z-[61] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-white text-sm text-[#172c42] shadow-xl {wide
+      class="fixed top-1/2 left-1/2 z-[61] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-white text-sm text-[#172c42] shadow-xl data-[nested]:z-[63] {wide
         ? 'max-w-[880px]'
         : 'max-w-[720px]'}"
     >
@@ -51,18 +51,22 @@
           if (!busy) onsave();
         }}
       >
-        <header class="border-b border-[#cbd3dd] px-6 py-4">
+        <header class="shrink-0 border-b border-[#cbd3dd] px-6 py-4">
           <Dialog.Title class="text-[19px] font-semibold">{title}</Dialog.Title>
           <Dialog.Description class="mt-1 text-[#526174]">{description}</Dialog.Description>
         </header>
-        <fieldset
-          disabled={busy}
-          class="min-h-0 min-w-0 space-y-4 overflow-y-auto px-6 py-5 [&_label]:block [&_label]:text-[13px] [&_label]:font-medium"
-        >
-          {@render children()}
-        </fieldset>
-        {#if error}<p role="alert" class="bg-red-50 px-6 py-3 text-red-900">{error}</p>{/if}
-        <footer class="flex flex-wrap gap-3 border-t border-[#cbd3dd] px-6 py-4">
+        <div class="min-h-0 overflow-y-auto overscroll-contain px-6 py-5">
+          <fieldset
+            disabled={busy}
+            class="min-w-0 space-y-4 [&_label]:block [&_label]:text-[13px] [&_label]:font-medium"
+          >
+            {@render children()}
+          </fieldset>
+        </div>
+        {#if error}
+          <p role="alert" class="shrink-0 bg-red-50 px-6 py-3 text-red-900">{error}</p>
+        {/if}
+        <footer class="flex shrink-0 flex-wrap gap-3 border-t border-[#cbd3dd] bg-white px-6 py-4">
           <button
             type="submit"
             class={danger
