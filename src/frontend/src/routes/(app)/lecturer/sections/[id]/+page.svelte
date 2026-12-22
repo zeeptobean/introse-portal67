@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { weightText } from "../../../grades/grades";
   import { goto } from "$app/navigation";
   import Toast from "#lib/Toast.svelte";
   import type { PageProps } from "./$types";
@@ -367,7 +368,7 @@
                   </th>
                   {#each sheet?.components as component (component.name)}
                     <th class="px-5 py-3 text-center text-xs font-semibold tracking-wide uppercase">
-                      {component.name} ({+(component.weight_basis_points / 100).toFixed(2)}%)
+                      {component.name} ({weightText(component.weight_basis_points)})
                     </th>
                   {/each}
                 </tr>
