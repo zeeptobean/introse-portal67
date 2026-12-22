@@ -29,6 +29,7 @@
   let notifOpen = $state(false);
 
   const unreadCount = $derived(notifications.filter((n) => !n.read_at).length);
+  const unreadLabel = $derived(unreadCount > 99 ? "99+" : String(unreadCount));
   async function loadNotifications() {
     if (!localStorage.getItem("access_token")) return;
     notifLoading = true;
@@ -163,7 +164,7 @@
   ]);
 
   const lecturerNavItems = $derived([
-    { label: "Lecture management", icon: GraduationCapIcon, href: "/lecturer" },
+    { label: "Teaching sections", icon: GraduationCapIcon, href: "/lecturer" },
   ]);
 
   const navItems = $derived.by(() => {
@@ -252,7 +253,9 @@
           aria-current={isRouteActive(page.url.pathname, item.href) ? "page" : undefined}
           class="flex shrink-0 items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-950 aria-[current=page]:bg-[#e7f2ee] aria-[current=page]:text-emerald-900 lg:w-full"
         >
-          <Icon size={18} weight="regular" />
+          <span class="inline-flex shrink-0" aria-hidden="true">
+            <Icon size={18} weight="regular" />
+          </span>
           <span>{item.label}</span>
         </a>
       {/each}
@@ -261,14 +264,20 @@
 
   <div class="min-w-0 flex-1 {staff || admin ? 'lg:ml-[232px]' : 'lg:ml-[195px]'}">
     <header
-      class="flex {staff || admin
+      class="sticky top-0 z-30 flex {staff || admin
         ? 'h-16'
         : 'h-[54px]'} items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7"
     >
       <p class="truncate text-xs text-slate-600 sm:text-sm">
-        {#if admin}HCMUS, System administration{:else}{staff
-            ? "HCMUS, Office of Academic Affairs"
-            : "HCMUS, Faculty of Information Technology"}{/if}
+        {#if admin}
+          HCMUS, System administration
+        {:else if role === "AFFAIRS_STAFF"}
+          HCMUS, Office of Student Affairs
+        {:else if role === "ACADEMIC_STAFF"}
+          HCMUS, Office of Academic Affairs
+        {:else}
+          HCMUS, Faculty of Information Technology
+        {/if}
       </p>
       <div class="ml-4 flex shrink-0 items-center gap-3 sm:gap-5">
         {#if !admin}<div class="relative select-none" data-notifications>
@@ -276,15 +285,17 @@
               <summary
                 class="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100"
                 aria-label={unreadCount > 0
-                  ? `Notifications (${unreadCount} unread)`
+                  ? `Notifications (${unreadLabel} unread)`
                   : "Notifications"}
               >
-                <BellIcon size={20} weight="regular" />
+                <span class="inline-flex shrink-0" aria-hidden="true">
+                  <BellIcon size={20} weight="regular" />
+                </span>
                 {#if unreadCount > 0}
                   <span
                     class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-bold text-white"
                   >
-                    {unreadCount > 99 ? "99+" : unreadCount}
+                    {unreadLabel}
                   </span>
                 {/if}
               </summary>
@@ -367,7 +378,9 @@
                 {user?.institutional_id ?? user?.email ?? "No ID or email"}
               </span>
             </span>
-            <CaretDownIcon size={14} class="text-slate-500" />
+            <span class="inline-flex shrink-0" aria-hidden="true">
+              <CaretDownIcon size={14} class="text-slate-500" />
+            </span>
           </summary>
           <div
             class="absolute right-0 z-30 mt-2 w-52 rounded border border-slate-200 bg-white p-1 shadow-lg"

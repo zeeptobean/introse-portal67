@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { onMount } from "svelte";
   import { api } from "#lib/api/client";
   import Markdown from "#lib/Markdown.svelte";
@@ -68,7 +68,7 @@
       );
       items = [saved, ...items.filter((item) => item.id !== saved.id)];
       highlight = saved.id;
-      success = "Announcement published · " + recipient(saved, targets);
+      success = "Announcement published Â· " + recipient(saved, targets);
       composing = false;
     } catch (e) {
       problem = message(e);
@@ -111,7 +111,7 @@
   <Editor
     title={preview ? "Preview before publishing" : "New announcement"}
     description={preview
-      ? "Audience · " + recipient(preview, targets)
+      ? "Audience Â· " + recipient(preview, targets)
       : "You can review it before publishing."}
     submit={preview ? "Publish" : "Preview"}
     cancel={preview ? "Back to editing" : "Cancel"}
@@ -123,7 +123,7 @@
     {#if preview}
       <h2 class="text-lg font-semibold break-words">{preview.title}</h2>
       <Markdown source={preview.body_markdown} />
-      <p class="text-[#526174]">Office of Academic Affairs · Publishes immediately</p>
+      <p class="text-[#526174]">Office of Academic Affairs Â· Publishes immediately</p>
     {:else}
       <label>
         Title
