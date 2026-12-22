@@ -16,9 +16,9 @@
   } from "./registration";
   import {
     MAX_PLAN_SECTIONS,
-    applySectionSelection,
+    applySingleSectionSelection,
     groupForSection,
-    toggleCourseSelection,
+    toggleCourseSingle,
   } from "./planner";
 
   let {
@@ -43,7 +43,7 @@
 
   let editorOpen = $state(false);
   let sectionModalGroup = $state<CourseGroup | null>(null);
-  let sectionModalPicked = $state<Set<string>>(new Set());
+  let sectionModalChoice = $state<string | null>(null);
   let draftName = $state("My trial plan");
   let picked = $state<Set<string>>(new Set());
   let search = $state("");
@@ -243,14 +243,14 @@
   );
 
   function toggleCourseAll(group: CourseGroup, checked: boolean, input?: HTMLInputElement) {
-    const result = toggleCourseSelection(
+    const result = toggleCourseSingle(
       picked,
       group.sections.map((s) => String(s.id)),
       checked,
       MAX_PLAN_SECTIONS,
     );
     if (!result.ok) {
-      if (input) input.checked = group.sections.every((s) => picked.has(String(s.id)));
+      if (input) input.checked = group.sections.some((s) => picked.has(String(s.id)));
       selectionError = result.message;
       return;
     }
@@ -259,42 +259,24 @@
   }
 
   function courseSummaryText(group: CourseGroup): string {
-    const chosen = group.sections.filter((s) => picked.has(String(s.id)));
-    if (chosen.length === 0) return `${group.sections.length} sections available`;
-    if (chosen.length === group.sections.length) return `All ${group.sections.length} sections`;
-    return `${chosen.length}/${group.sections.length}: ${chosen.map((s) => s.section_code).join(", ")}`;
+    const chosen = group.sections.find((s) => picked.has(String(s.id)));
+    if (!chosen) return `${group.sections.length} section(s) available`;
+    return `Selected: Section ${chosen.section_code}`;
   }
 
   function openSectionModal(group: CourseGroup) {
     sectionModalGroup = group;
     sectionModalError = null;
-    sectionModalPicked = new Set(
-      group.sections.filter((s) => picked.has(String(s.id))).map((s) => String(s.id)),
-    );
-  }
-
-  function toggleSectionInModal(id: string) {
-    const next = new Set(sectionModalPicked);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    sectionModalError = null;
-    sectionModalPicked = next;
-  }
-
-  function setAllSectionsInModal(selectAll: boolean) {
-    if (!sectionModalGroup) return;
-    sectionModalError = null;
-    sectionModalPicked = selectAll
-      ? new Set(sectionModalGroup.sections.map((s) => String(s.id)))
-      : new Set();
+    const existing = group.sections.find((s) => picked.has(String(s.id)));
+    sectionModalChoice = existing ? String(existing.id) : null;
   }
 
   function applySectionModal() {
     if (!sectionModalGroup) return;
-    const result = applySectionSelection(
+    const result = applySingleSectionSelection(
       picked,
       sectionModalGroup.sections.map((s) => String(s.id)),
-      sectionModalPicked,
+      sectionModalChoice,
       MAX_PLAN_SECTIONS,
     );
     if (!result.ok) {
@@ -641,9 +623,7 @@
         </div>
         <ul class="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-5 py-3 text-sm">
           {#each filteredGroups as group (group.key)}
-            {@const chosenCount = group.sections.filter((s) => picked.has(String(s.id))).length}
-            {@const allChosen = group.sections.length > 0 && chosenCount === group.sections.length}
-            {@const isSelected = chosenCount > 0}
+            {@const isSelected = group.sections.some((s) => picked.has(String(s.id)))}
             <li
               class="rounded-md border p-3.5 transition {isSelected
                 ? 'border-blue-400 bg-blue-50/50'
@@ -654,9 +634,8 @@
                   type="checkbox"
                   class="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-brand-950"
                   disabled={saving}
-                  checked={allChosen}
-                  indeterminate={chosenCount > 0 && !allChosen}
-                  aria-label={"Select all sections of " + group.code}
+                  checked={isSelected}
+                  aria-label={"Include " + group.code + " in plan"}
                   onchange={(e) => toggleCourseAll(group, e.currentTarget.checked, e.currentTarget)}
                 />
                 <div class="min-w-0 flex-1">
@@ -681,7 +660,7 @@
                       disabled={saving}
                       onclick={() => openSectionModal(group)}
                     >
-                      Choose sections
+                      Choose section
                     </button>
                   </div>
                 </div>
@@ -740,41 +719,38 @@
           </div>
           <h3 class="mt-1 text-base font-bold text-brand-950">{sectionModalGroup.name}</h3>
           <div class="mt-3 flex items-center justify-between text-xs">
-            <span class="font-medium text-slate-600">
-              {sectionModalPicked.size} / {sectionModalGroup.sections.length} sections selected
-            </span>
-            <div class="flex items-center gap-2 font-semibold">
+            <span class="font-medium text-slate-600">Select one section for this course</span>
+            {#if sectionModalChoice}
               <button
                 type="button"
-                class="text-blue-800 hover:underline"
-                onclick={() => setAllSectionsInModal(true)}
+                class="font-semibold text-slate-600 hover:underline"
+                onclick={() => {
+                  sectionModalChoice = null;
+                  sectionModalError = null;
+                }}
               >
-                Select all
+                Clear selection
               </button>
-              <span class="text-slate-300">|</span>
-              <button
-                type="button"
-                class="text-slate-600 hover:underline"
-                onclick={() => setAllSectionsInModal(false)}
-              >
-                Clear all
-              </button>
-            </div>
+            {/if}
           </div>
         </div>
         <div class="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3">
           {#each sectionModalGroup.sections as section (section.id)}
-            {@const checked = sectionModalPicked.has(String(section.id))}
+            {@const checked = sectionModalChoice === String(section.id)}
             <label
               class="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-xs transition {checked
                 ? 'border-blue-400 bg-blue-50/60'
                 : 'border-slate-200 bg-white hover:bg-slate-50'}"
             >
               <input
-                type="checkbox"
+                type="radio"
+                name={"section-" + sectionModalGroup.key}
                 class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-brand-950"
                 {checked}
-                onchange={() => toggleSectionInModal(String(section.id))}
+                onchange={() => {
+                  sectionModalChoice = String(section.id);
+                  sectionModalError = null;
+                }}
               />
               <span class="min-w-0 flex-1 space-y-1">
                 <span class="flex flex-wrap items-center justify-between gap-2">

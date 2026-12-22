@@ -1,39 +1,50 @@
 import { expect, it } from "vite-plus/test";
-import { applySectionSelection, groupForSection, toggleCourseSelection } from "./planner";
+import { applySingleSectionSelection, groupForSection, toggleCourseSingle } from "./planner";
 import type { CourseGroup, Section } from "./registration";
 
 function makePicked(count: number): Set<string> {
   return new Set(Array.from({ length: count }, (_, i) => String(i + 1)));
 }
 
-it("rejects applying 2 sections when 49 are already selected without partial update", () => {
-  const picked = makePicked(49);
-  const result = applySectionSelection(picked, ["100", "101"], ["100", "101"]);
+it("replaces the previously selected section of the same course with the new one", () => {
+  const picked = new Set(["10", "99"]);
+  const result = applySingleSectionSelection(picked, ["10", "20"], "20");
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect([...result.next].sort()).toEqual(["20", "99"]);
+  }
+});
+
+it("rejects adding a new course when already at the 50-section limit without modifying picked", () => {
+  const picked = makePicked(50);
+  const result = toggleCourseSingle(picked, ["100", "101"], true);
   expect(result.ok).toBe(false);
   if (!result.ok) {
     expect(result.total).toBe(51);
     expect(result.limit).toBe(50);
   }
-  expect(picked.size).toBe(49);
+  expect(picked.size).toBe(50);
 });
 
-it("rejects selecting all sections of a course when 49 + 2 exceeds the limit", () => {
-  const picked = makePicked(49);
-  const result = toggleCourseSelection(picked, ["100", "101"], true);
-  expect(result.ok).toBe(false);
-  expect(picked.size).toBe(49);
+it("allows replacing a section of an already picked course when at the 50-section limit", () => {
+  const picked = makePicked(50);
+  const result = applySingleSectionSelection(picked, ["50", "100"], "100");
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.next.size).toBe(50);
+    expect(result.next.has("50")).toBe(false);
+    expect(result.next.has("100")).toBe(true);
+  }
 });
 
-it("allows selecting 1 section when 49 are already selected and allows unchecking", () => {
-  const picked = makePicked(49);
-  const added = applySectionSelection(picked, ["100", "101"], ["100"]);
+it("picks only the first section when toggling a course on and clears it when toggling off", () => {
+  const added = toggleCourseSingle(new Set(), ["10", "20"], true);
   expect(added.ok).toBe(true);
   if (added.ok) {
-    expect(added.next.size).toBe(50);
-    expect(added.next.has("100")).toBe(true);
-    const removed = toggleCourseSelection(added.next, ["100"], false);
+    expect([...added.next]).toEqual(["10"]);
+    const removed = toggleCourseSingle(added.next, ["10", "20"], false);
     expect(removed.ok).toBe(true);
-    if (removed.ok) expect(removed.next.size).toBe(49);
+    if (removed.ok) expect(removed.next.size).toBe(0);
   }
 });
 

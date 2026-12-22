@@ -6,33 +6,34 @@ export type SelectionResult =
   | { ok: true; next: Set<string> }
   | { ok: false; total: number; limit: number; message: string };
 
-export function applySectionSelection(
+export function applySingleSectionSelection(
   picked: Set<string>,
   groupSectionIds: string[],
-  nextGroupSectionIds: Iterable<string>,
+  chosenSectionId: string | null,
   limit = MAX_PLAN_SECTIONS,
 ): SelectionResult {
   const next = new Set(picked);
   for (const id of groupSectionIds) next.delete(String(id));
-  for (const id of nextGroupSectionIds) next.add(String(id));
+  if (chosenSectionId !== null) next.add(String(chosenSectionId));
   if (next.size > limit) {
     return {
       ok: false,
       total: next.size,
       limit,
-      message: `Plans are limited to ${limit} sections (${next.size} would be selected). Uncheck some sections first.`,
+      message: `Plans are limited to ${limit} sections (${next.size} would be selected). Uncheck another course first.`,
     };
   }
   return { ok: true, next };
 }
 
-export function toggleCourseSelection(
+export function toggleCourseSingle(
   picked: Set<string>,
   groupSectionIds: string[],
   checked: boolean,
   limit = MAX_PLAN_SECTIONS,
 ): SelectionResult {
-  return applySectionSelection(picked, groupSectionIds, checked ? groupSectionIds : [], limit);
+  const target = checked ? (groupSectionIds[0] ?? null) : null;
+  return applySingleSectionSelection(picked, groupSectionIds, target, limit);
 }
 
 export function groupForSection(
