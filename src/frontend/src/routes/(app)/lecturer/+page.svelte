@@ -49,7 +49,7 @@
         class="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"
       >
         <p class="font-medium text-slate-600">You are not assigned to any section.</p>
-        <p class="mt-1 text-sm text-slate-400">
+        <p class="mt-1 text-sm text-slate-600">
           Sections appear here once the department assigns them to you.
         </p>
       </section>
@@ -96,12 +96,14 @@
               </ul>
             {/if}
 
-            <a
-              href="/lecturer/sections/{section.id}"
-              class="mt-auto inline-flex items-center gap-1 self-start rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
-            >
-              Open gradebook <span aria-hidden="true">→</span>
-            </a>
+            <div class="mt-auto pt-4">
+              <a
+                href="/lecturer/sections/{section.id}"
+                class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
+              >
+                Open gradebook <span aria-hidden="true">→</span>
+              </a>
+            </div>
           </li>
         {/each}
       </ul>
