@@ -238,7 +238,7 @@
 
   <div class="min-w-0 flex-1 {staff || admin ? 'lg:ml-[232px]' : 'lg:ml-[195px]'}">
     <header
-      class="flex {staff || admin
+      class="sticky top-0 z-30 flex {staff || admin
         ? 'h-16'
         : 'h-[54px]'} items-center justify-between border-b border-slate-200 bg-white px-5 lg:px-7"
     >
