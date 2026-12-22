@@ -25,7 +25,7 @@ jobs:
         run: |
           docker compose up --build -d
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/api/ready >/dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/sign-in >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:8080/api/ready >/dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/login >/dev/null 2>&1; then
               exit 0
             fi
             sleep 1
@@ -48,11 +48,11 @@ jobs:
           bash tests/k6/run-registration.sh
           bash tests/k6/run-isolation.sh
 
-      - name: Run Lighthouse CI on sign-in
+      - name: Run Lighthouse CI on login
         uses: treosh/lighthouse-ci-action@v12
         with:
           urls: |
-            http://127.0.0.1:3000/sign-in
+            http://127.0.0.1:3000/login
           configPath: .github/lighthouse/lighthouserc.json
           uploadArtifacts: true
           temporaryPublicStorage: false
