@@ -117,16 +117,16 @@
     </div>
 
     <!-- Charges & Payments -->
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
+    <div class="grid grid-cols-1 gap-5 xl:grid-cols-3">
       <!-- Charges -->
       <div
-        class="lg:col-span-2 overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm"
+        class="xl:col-span-2 overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm"
       >
         <div class="border-b border-slate-200 px-5 py-3">
           <h2 class="text-sm font-semibold text-slate-800">Charges</h2>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full table-fixed text-sm">
+          <table class="w-full min-w-[24rem] table-fixed text-sm">
             <thead>
               <tr class="border-b border-slate-200 text-left text-xs text-slate-500">
                 <th class="px-5 py-2 font-medium">Charge</th>
@@ -168,7 +168,7 @@
           <h2 class="text-sm font-semibold text-slate-800">Payments</h2>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full table-fixed text-sm">
+          <table class="w-full min-w-[28rem] table-fixed text-sm">
             <thead>
               <tr class="border-b border-slate-200 text-left text-xs text-slate-500">
                 <th class="px-5 py-2 font-medium">Reference</th>
