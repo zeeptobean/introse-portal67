@@ -3,8 +3,9 @@
   import { api } from "#lib/api/client";
   import { terms } from "#lib/academics/data";
   import { selectTerm } from "#lib/academics/calendar";
-  import { action, field, result, message, tracks, type Schemas } from "../staff";
+  import { action, secondary, field, result, message, tracks, type Schemas } from "../staff";
   import { fromSection, newSection, type Setup } from "./setup";
+  import CourseEditor from "./CourseEditor.svelte";
   import SectionEditor from "./SectionEditor.svelte";
   import StaffPage from "../StaffPage.svelte";
   import Records from "../Records.svelte";
@@ -20,7 +21,13 @@
     highlight = $state(""),
     opening = $state(""),
     editError = $state("");
-  let editor = $state<{ id?: string; setup: Setup }>();
+  let creatingCourse = $state(false);
+  let editor = $state<{ id?: string; setup: Setup; assignments: Schemas["SectionLecturer"][] }>();
+  function addCourse(course: Schemas["CatalogCourse"]) {
+    courses = [...courses, course].sort((a, b) => a.code.localeCompare(b.code));
+    success = course.code + " · " + course.name + " added to the course catalog.";
+    creatingCourse = false;
+  }
   const filtered = $derived(
     list.filter((row) => row.term.id === term && (!track || track === row.program_track)),
   );
@@ -53,7 +60,7 @@
     success = "";
     editError = "";
     if (!row) {
-      editor = { setup: newSection(term) };
+      editor = { setup: newSection(term), assignments: [] };
       return;
     }
     opening = row.id;
@@ -64,7 +71,7 @@
         }),
         "Could not load assignments. Retry before editing.",
       );
-      editor = { id: row.id, setup: fromSection(row, assignments) };
+      editor = { id: row.id, setup: fromSection(row, assignments), assignments };
     } catch (e) {
       editError = message(e);
     } finally {
@@ -96,6 +103,15 @@
   retry={load}
   disabled={!term || !!opening || !courses.length || !rooms.length}
 >
+  {#snippet extraAction()}
+    <button
+      class={secondary}
+      disabled={loading || !!opening || !!error}
+      onclick={() => (creatingCourse = true)}
+    >
+      New course
+    </button>
+  {/snippet}
   <div class="mb-4 flex flex-wrap gap-3">
     <select
       class={field + " max-w-[220px]"}
@@ -144,8 +160,13 @@
     {/each}
   </Records>
 </StaffPage>
+{#if creatingCourse}
+  <CourseEditor onclose={() => (creatingCourse = false)} onsaved={addCourse} />
+{/if}
 {#if editor}
   <SectionEditor
+    assignments={editor.assignments}
+    oncourse={addCourse}
     initial={editor.setup}
     id={editor.id}
     {courses}

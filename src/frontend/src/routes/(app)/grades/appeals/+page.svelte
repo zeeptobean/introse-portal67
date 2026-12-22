@@ -1,6 +1,5 @@
 <script lang="ts">
   import { campusInterval } from "#lib/academics/calendar";
-  let termsError = $state("");
   import { api } from "#lib/api/client";
   import type { components } from "#lib/api";
   import StatusChip from "../manage/StatusChip.svelte";
@@ -16,6 +15,7 @@
 
   type Term = components["schemas"]["Term"];
 
+  let termsError = $state("");
   let appeals = $state<GradeAppeal[]>([]);
   let loading = $state(true);
   let loadError = $state("");

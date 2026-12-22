@@ -285,6 +285,11 @@
             <p class="text-sm text-slate-600">Changing the name saves a separate copy.</p>
           {/if}
           <p class="mt-2 text-xs text-slate-600">{picked.size} of 50 sections selected</p>
+          {#if !picked.size && !creating && activePlan?.section_ids.length && draftName.trim() === activePlan.name}
+            <p class="mt-1 text-sm text-amber-800" role="status">
+              Saving will clear the sections from this plan. Your registrations will stay unchanged.
+            </p>
+          {/if}
           {#if unavailable.length}
             <p class="text-sm text-amber-800">
               Unavailable section IDs: {unavailable.join(", ")}
@@ -332,7 +337,7 @@
           <button
             onclick={save}
             disabled={!canSave}
-            class="rounded bg-brand-950 px-4 py-4 text-sm font-medium text-white hover:bg-brand-900 disabled:opacity-50"
+            class="rounded bg-brand-950 px-4 py-2 text-sm font-medium text-white hover:bg-brand-900 disabled:opacity-50"
           >
             Save plan
           </button>

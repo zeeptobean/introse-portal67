@@ -61,7 +61,8 @@ export function minimumExpiry(issue: string | number | undefined) {
   if (
     typeof issue !== "string" ||
     !/^\d{4}-\d{2}-\d{2}$/.test(issue) ||
-    !Number.isFinite(Date.parse(issue))
+    !Number.isFinite(Date.parse(issue)) ||
+    new Date(issue).toISOString().slice(0, 10) !== issue
   )
     return;
   return shiftDay(issue, 1);

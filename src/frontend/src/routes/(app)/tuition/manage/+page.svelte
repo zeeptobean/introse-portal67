@@ -368,10 +368,10 @@
           </select>
         </label>
         <label class="mt-3 block text-sm font-medium text-slate-700">
-          Description
+          Description (up to 200 characters)
           <input
             bind:value={chargeDescription}
-            maxlength="500"
+            maxlength="200"
             required
             class="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-normal"
           />
