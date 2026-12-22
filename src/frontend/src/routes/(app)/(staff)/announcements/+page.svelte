@@ -122,7 +122,7 @@
     {#if preview}
       <h2 class="text-lg font-semibold break-words">{preview.title}</h2>
       <p class="whitespace-pre-wrap break-words">{preview.body_markdown}</p>
-      <p class="text-[#526174]">Office of Academic Affairs · Publishes immediately</p>
+      <p class="text-[#526174]">Office of Student Affairs · Publishes immediately</p>
     {:else}
       <label>
         Title
