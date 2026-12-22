@@ -4,7 +4,7 @@
 
 The [PA05 testing report](PA05-testing.md) uses four Playwright scenarios from `tests/pa5/system.test.cjs`. To reproduce both k6 read profiles on a local machine with k6 on PATH, use `bash tests/pa5/run-all.sh --local --load` on Linux or `pwsh -File tests/pa5/run-all.ps1 -Local -Load` on Windows. Allow an extra three minutes. The read profiles do not exercise write throughput or CPU saturation.
 
-Use PowerShell 7 on Windows. Install Node 24, pnpm, Go 1.26, PostgreSQL 18 tools, Redis 7.2 or newer, Edge and Chrome. Add the binary directories to PATH for this session. A running database or Redis instance is not needed. Use a normal user account with write access to the temporary directory.
+Use PowerShell 7 on Windows. Both wrappers run pnpm install with the frozen frontend lockfile before testing. On low-memory machines, run quick and load checks separately. Install Node 24, pnpm, Go 1.26, PostgreSQL 18 tools, Redis 7.2 or newer, Edge and Chrome. Add the binary directories to PATH for this session. A running database or Redis instance is not needed. Use a normal user account with write access to the temporary directory.
 
 ```powershell
 git switch test/pa5-execution
@@ -33,7 +33,7 @@ pwsh -File tests/pa5/run-all.ps1
 
 Use `pwsh -File tests/pa5/run-all.ps1 -Quick` for frontend tests, score submission, type checks and build only. On Linux with Chrome, run `bash tests/pa5/run-all.sh`. Add `--performance` on a native Linux Docker host with k6, Python 3, curl and awk for the load, registration, health and isolation scripts. Move any previous perf-results folder before that run. Windows runs omit these Linux checks.
 
-The full wrapper builds services sequentially, creates timestamped test projects and removes their volumes on normal completion. It creates demo requests and announcements. It runs Go with the pa5 build tag, including the known 201-character charge defect. The ordinary Go suite excludes that disputed boundary. A failed suite returns a nonzero exit code after collecting evidence. If Docker is unavailable, the engine log records the failure and integration tests remain unrun.
+The full wrapper builds services sequentially, creates timestamped test projects and removes their volumes on normal completion. It creates demo requests and announcements. It runs Go with the pa5 build tag, including the 200/201-character charge regression. The ordinary Go suite excludes this tagged regression. A failed suite returns a nonzero exit code after collecting evidence. If Docker is unavailable, the engine log records the failure and integration tests remain unrun.
 
 Open `test-results/<timestamp>/report.html`. Review the logs and complete `cases.csv` using the [manual checklist](manual-test-checklist.md) and [45-case matrix](traceability-matrix.md). The original ZIP or tar.gz is created before manual review. Repack the reviewed folder with the additional evidence. Review screenshots, logs and network metadata for personal data before sharing privately. Never commit raw archives. Dashboard and route checks save screenshots and filtered HTTP metadata, without request bodies or authorization headers. Failed setup can prevent screenshot creation.
 

@@ -1,8 +1,29 @@
 # 3 Testing
 
+## Regression update, 22 December 2026
+
+The test branch combined main `f4ff14c` and the PA4 planning branch `dea1e28`. **PA4 exit criteria remain unmet.** The charge boundary regression passed. All 15 browser views still failed TC-34. The original 21 December results below are a historical baseline.
+
+| Check | Latest observation |
+| --- | --- |
+| Go | 88 top-level tests passed with the pa5 tag, including TestPA5ChargeDescription. Core statement coverage was 75.4%. Vet passed. |
+| Frontend | 108 Vitest tests and 12 grade checks passed. Type checks and build passed. |
+| API and system | 26 API checks and four browser scenarios passed against disposable local data. |
+| D04 / TC-30 | The endpoint returned 201 for 200 characters and 400 for 201 characters. This verifies the boundary in [#53](https://github.com/zeeptobean/introse-portal67/issues/53). Review the remaining payment and balance conditions separately. |
+| D05 / TC-34 | The Node 24 browser rerun recorded missing SVG alternatives on 15 views, label mismatches on 10, insufficient contrast on three and an unnamed select on one. Counts overlap. |
+| k6 burst | 2,000 of 2,000 reads passed. Grade and section p95 values were 129.01 ms and 141.71 ms. |
+| k6 sustained | 19,802 of 19,802 reads passed in three minutes with zero dropped iterations. Grade and section p95 values were 57.09 ms and 82.33 ms. Other local checks ran concurrently, so these figures are unsuitable for direct benchmark comparisons. |
+| CI | [PR #76](https://github.com/zeeptobean/introse-portal67/pull/76) passed verification, integration and E2E checks at `04e5636`. Image publication was skipped. |
+
+Local evidence under `test-results/1797927577543` corresponds to `fdc3bd7`. Node 25.2.1 was outside the supported range. Its browser run stopped after three routes and reported a missing dashboard GPA label. The Node 24.18.0 rerun against the same stack reached all 15 views and did not reproduce the GPA failure. See `browser24.log` and `node24/*.axe.json`. The overall run remains failed.
+
+The initial setup lacked the new Markdown dependency. The updated wrappers install from the frozen lockfile. A concurrent quick build exhausted memory. An isolated Windows quick run at `04e5636` with Node 24.18.0, pnpm 12.29.0 and two workers passed (`test-results/1797928039553`). Raw artifacts remain local. Acceptance sign-off, write throughput and CPU isolation remain pending.
+
+## Original cycle, 21 December 2026
+
 ## 3.1 Test Execution Summary
 
-**The PA4 exit criteria were not met.** Two confirmed failures remain open. The charge endpoint accepted descriptions beyond the specified limit, and accessibility checks failed on all 15 browser visits. Acceptance sign-off, registration write throughput and fault isolation are still pending.
+**The PA4 exit criteria were not met.** Two failures were open at the end of this cycle. The charge endpoint accepted descriptions beyond the specified limit, and accessibility checks failed on all 15 browser visits. Acceptance sign-off, registration write throughput and fault isolation are still pending.
 
 The team tested the seeded application on 21 December 2026 with Windows, Node.js 24.18, Go 1.26.12, PostgreSQL 18, Redis 8.12.2 and Microsoft Edge. The full run used application code from [6aad918](https://github.com/zeeptobean/introse-portal67/commit/6aad918) with the test changes recorded in [8596d6c](https://github.com/zeeptobean/introse-portal67/commit/8596d6c). After [PR #38](https://github.com/zeeptobean/introse-portal67/pull/38) changed section validation on main, both the existing academic setup test and a new duplicate-code regression passed. The team reran the affected tests only.
 
