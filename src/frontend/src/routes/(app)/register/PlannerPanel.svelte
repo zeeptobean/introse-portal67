@@ -366,7 +366,10 @@
   {/if}
 
   <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-    <table aria-label="Trial timetable" class="w-full min-w-[780px] table-fixed border-collapse text-sm">
+    <table
+      aria-label="Trial timetable"
+      class="w-full min-w-[780px] table-fixed border-collapse text-sm"
+    >
       <thead class="bg-brand-900 text-white">
         <tr>
           <th class="w-16 py-3 text-xs">Period</th>
@@ -431,7 +434,10 @@
         </h3>
       </div>
       <div class="overflow-x-auto">
-        <table aria-label="Planned and enrolled classes" class="w-full min-w-[700px] border-collapse text-sm">
+        <table
+          aria-label="Planned and enrolled classes"
+          class="w-full min-w-[700px] border-collapse text-sm"
+        >
           <thead class="bg-brand-900 text-left text-xs font-semibold text-white">
             <tr>
               <th class="w-12 px-4 py-3 text-center">#</th>
@@ -726,7 +732,8 @@
                     {/if}
                   </span>
                   <span class="tabular-nums text-slate-500">
-                    {section.seats_available}/{section.capacity} seats · {section.lecturer.full_name}
+                    {section.seats_available}/{section.capacity} seats · {section.lecturer
+                      .full_name}
                   </span>
                 </span>
                 {#if section.schedules.length}
