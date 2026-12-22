@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-if [[ ! -x src/frontend/node_modules/.bin/vp ]]; then
-  pnpm --dir src/frontend install --frozen-lockfile
-fi
+pnpm --dir src/frontend install --frozen-lockfile
 if [[ "${1:-}" != "--quick" ]]; then
   tools=$(mktemp -d)
   npm install --prefix "$tools" --no-save playwright-core@1.66.1 axe-core@4 lighthouse@13

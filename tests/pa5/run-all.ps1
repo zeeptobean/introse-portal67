@@ -6,10 +6,8 @@ Push-Location (Join-Path $PSScriptRoot '../..')
 $oldPath = $env:NODE_PATH
 $oldPassword = $env:PA5_PASSWORD
 try {
-  if (!(Test-Path 'src/frontend/node_modules/.bin/vp.cmd')) {
-    pnpm --dir src/frontend install --frozen-lockfile
-    if ($LASTEXITCODE) { throw 'Frontend dependency installation failed' }
-  }
+  pnpm --dir src/frontend install --frozen-lockfile
+  if ($LASTEXITCODE) { throw 'Frontend dependency installation failed' }
   if (!$Quick) {
     $tools = Join-Path ([IO.Path]::GetTempPath()) 'portal67-pa5-tools'
     npm.cmd install --prefix $tools --no-save playwright-core@1.66.1 axe-core@4 lighthouse@13
