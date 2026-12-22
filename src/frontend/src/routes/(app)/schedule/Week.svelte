@@ -37,7 +37,14 @@
       courseColor(entry.course_code)}
   >
     <div class="flex flex-wrap items-center gap-1 font-semibold">
-      {#if entry.session_type === "PRACTICE"}<FlaskIcon size={14} />Practice{:else}Theory{/if}
+      {#if entry.session_type === "PRACTICE"}
+        <span class="inline-flex shrink-0" aria-hidden="true">
+          <FlaskIcon size={14} />
+        </span>
+        Practice
+      {:else}
+        Theory
+      {/if}
       · P{entry.start_period}–{entry.end_period}
     </div>
     <button
@@ -71,7 +78,9 @@
     disabled={index === 0}
     onclick={() => (chosen = index - 1)}
   >
-    <CaretLeftIcon />
+    <span class="inline-flex shrink-0" aria-hidden="true">
+      <CaretLeftIcon />
+    </span>
   </button>
   <select
     aria-label="Week"
@@ -89,7 +98,9 @@
     disabled={index === mondays.length - 1}
     onclick={() => (chosen = index + 1)}
   >
-    <CaretRightIcon />
+    <span class="inline-flex shrink-0" aria-hidden="true">
+      <CaretRightIcon />
+    </span>
   </button>
   {#if today >= term.starts_on && today <= term.ends_on}
     <button

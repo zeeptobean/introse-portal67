@@ -70,7 +70,10 @@
     <dd class="mt-0.5 flex items-center justify-between gap-2 text-sm font-medium text-slate-900">
       <span class="truncate">{value}</span>
       {#if locked}
-        <LockKeyIcon size={14} class="shrink-0 text-slate-500" />
+        <span class="inline-flex shrink-0" aria-hidden="true">
+          <LockKeyIcon size={14} class="text-slate-500" />
+        </span>
+        <span class="sr-only">(locked)</span>
       {/if}
     </dd>
   </div>

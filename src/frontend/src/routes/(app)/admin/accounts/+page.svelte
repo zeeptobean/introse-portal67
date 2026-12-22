@@ -45,7 +45,10 @@
     class={primary + " inline-flex items-center gap-2"}
     onclick={() => (editor = { kind: "create" })}
   >
-    <PlusIcon size={17} /> Create account
+    <span class="inline-flex shrink-0" aria-hidden="true">
+      <PlusIcon size={17} />
+    </span>
+    Create account
   </button>
 </header>
 <form
