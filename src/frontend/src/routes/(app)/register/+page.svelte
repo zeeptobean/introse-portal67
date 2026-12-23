@@ -66,6 +66,7 @@
   let sections = $state<Section[]>([]);
   let enrollments = $state<Enrollment[]>([]);
   let timetable = $state<TimetableEntry[]>([]);
+  let timetableError = $state("");
   let plannerError = $state("");
   let drafts = $state<PlannerDraft[]>([]);
 
@@ -189,7 +190,9 @@
       }),
     ]);
     if (enRes.response.ok && enRes.data) enrollments = enRes.data;
+    timetableError = "";
     if (ttRes.response.ok && ttRes.data) timetable = ttRes.data;
+    else timetableError = "Could not load your current timetable.";
     plannerError = "";
     if (draftRes.response.ok && draftRes.data) drafts = draftRes.data;
     else plannerError = "Could not load saved plans.";
@@ -204,6 +207,7 @@
     enrollments = [];
     drafts = [];
     plannerError = "";
+    timetableError = "";
     timetable = [];
     try {
       const [terms, windows] = await Promise.all([
@@ -648,6 +652,9 @@
       <AutoSchedulePanel
         {sections}
         {timetable}
+        {timetableError}
+        onRetryTimetable={loadMine}
+        canRegisterSection={(section) => !project || canRegister(section, petitions)}
         locked={!canAdd || loading}
         {busy}
         onRegister={choose}

@@ -27,12 +27,18 @@
   let {
     sections,
     timetable,
+    timetableError = "",
+    onRetryTimetable,
+    canRegisterSection = () => true,
     locked = false,
     busy = false,
     onRegister,
   }: {
     sections: Section[];
     timetable: TimetableEntry[];
+    timetableError?: string;
+    onRetryTimetable?: () => Promise<void>;
+    canRegisterSection?: (section: Section) => boolean;
     locked?: boolean;
     busy?: boolean;
     onRegister: (group: CourseGroup) => void;
@@ -95,8 +101,10 @@
     allGroups.filter((g) => selectedCourses.has(g.code)).reduce((sum, g) => sum + g.credits, 0),
   );
 
+  const liveSectionsById = $derived(new Map(sections.map((s) => [String(s.id), s])));
   const results = $derived(solveResult?.schedules ?? []);
   const activeSchedule = $derived(results[activeIndex]);
+  const blockedByTimetableError = $derived(avoidEnrolled && Boolean(timetableError));
 
   interface GridBlock {
     key: string;
@@ -252,6 +260,7 @@
   }
 
   function runSolver() {
+    if (blockedByTimetableError) return;
     solveResult = generateSchedules({
       groups: allGroups,
       selectedCourseCodes: [...selectedCourses],
@@ -275,10 +284,11 @@
   }
 
   function registerSection(section: Section) {
-    if (!isSectionRegisterable(section)) return;
-    const group = allGroups.find((g) => g.code === section.course.code);
+    const live = liveSectionsById.get(String(section.id)) ?? section;
+    if (!isSectionRegisterable(live) || !canRegisterSection(live)) return;
+    const group = allGroups.find((g) => g.code === live.course.code);
     if (!group) return;
-    onRegister({ ...group, sections: [section] });
+    onRegister({ ...group, sections: [live] });
   }
 </script>
 
@@ -380,6 +390,23 @@
       {/each}
     </ul>
 
+    {#if blockedByTimetableError}
+      <p
+        role="alert"
+        class="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+      >
+        {timetableError} Uncheck conflict avoidance for an independent preview, or
+        {#if onRetryTimetable}
+          <button type="button" class="font-semibold underline" onclick={() => onRetryTimetable()}>
+            retry
+          </button>
+          .
+        {:else}
+          try again later.
+        {/if}
+      </p>
+    {/if}
+
     <div class="space-y-2.5 rounded-md border border-slate-200 bg-slate-50 p-3">
       <p class="text-xs font-medium text-slate-700">
         Selected: <strong class="text-brand-950">{selectedCourses.size}</strong>
@@ -389,7 +416,7 @@
       </p>
       <button
         type="button"
-        disabled={selectedCourses.size === 0}
+        disabled={selectedCourses.size === 0 || blockedByTimetableError}
         class={primary + " inline-flex w-full items-center justify-center gap-2"}
         onclick={runSolver}
       >
@@ -475,6 +502,12 @@
           <p class="text-xs text-amber-800" role="status">
             Ranking covers the first 500 valid combinations. Narrow your candidate sections to
             explore more options.
+          </p>
+        {/if}
+        {#if solveResult.timedOut}
+          <p class="text-xs text-amber-800" role="status">
+            Search stopped early — ranking covers only the combinations found before the time/node
+            limit. Narrow your selected courses or sections for a complete search.
           </p>
         {/if}
         {#if solveResult.conflictedDaysOff.length > 0}
@@ -575,33 +608,47 @@
             </thead>
             <tbody class="divide-y divide-slate-200">
               {#each activeSchedule.sections as section, i (section.id)}
-                {@const enrolled = registeredCourseCodes.has(section.course.code)}
-                {@const registerable = !enrolled && isSectionRegisterable(section)}
+                {@const live = liveSectionsById.get(String(section.id)) ?? section}
+                {@const enrolled = registeredCourseCodes.has(live.course.code)}
+                {@const eligible = canRegisterSection(live)}
+                {@const registerable = !enrolled && eligible && isSectionRegisterable(live)}
                 <tr class="hover:bg-slate-50">
                   <td class="px-4 py-3 text-center tabular-nums text-slate-500">{i + 1}</td>
                   <td class="px-4 py-3">
                     <span class="block font-semibold text-brand-950">
-                      {section.course.code} · {section.section_code}
+                      {live.course.code} · {live.section_code}
                       {#if enrolled}
                         <span
                           class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800"
                         >
                           Enrolled
                         </span>
-                      {:else if section.seats_available <= 0}
+                      {:else if live.seats_available <= 0}
                         <span
                           class="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800"
                         >
                           Full
                         </span>
+                      {:else if !eligible}
+                        <span
+                          class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
+                        >
+                          Petition required
+                        </span>
+                      {:else if !isSectionRegisterable(live)}
+                        <span
+                          class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700"
+                        >
+                          Unavailable
+                        </span>
                       {/if}
                     </span>
                     <span class="block text-xs text-slate-600">
-                      {section.course.name} ({section.course.credits} cr)
+                      {live.course.name} ({live.course.credits} cr)
                     </span>
                   </td>
                   <td class="px-4 py-3 text-xs text-slate-700">
-                    {#each section.schedules as sc (sc.id)}
+                    {#each live.schedules as sc (sc.id)}
                       <span class="block tabular-nums">
                         {cap(sc.session_type)}: {DAY_NAMES[sc.day_of_week]}, P{sc.start_period}–{sc.end_period}
                         · {sc.classroom.room_code}, {campusShort(sc.classroom.campus)}
@@ -610,13 +657,13 @@
                       <span class="text-slate-400">Schedule not assigned</span>
                     {/each}
                   </td>
-                  <td class="px-4 py-3 text-slate-800">{section.lecturer.full_name}</td>
+                  <td class="px-4 py-3 text-slate-800">{live.lecturer.full_name}</td>
                   <td class="px-4 py-3 text-right">
                     <button
                       type="button"
                       disabled={locked || busy || !registerable}
                       class={action + " text-xs"}
-                      onclick={() => registerSection(section)}
+                      onclick={() => registerSection(live)}
                     >
                       Register
                     </button>

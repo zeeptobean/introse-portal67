@@ -141,14 +141,70 @@ it("reports timedOut when node budget is exceeded", () => {
   expect(res.timedOut).toBe(true);
 });
 
-it("marks zero-seat or unscheduled sections as not registerable", () => {
+it("marks zero-seat, unscheduled, or incomplete lab sections as not registerable", () => {
   const full = makeSection("f1", "CSC10001", "01", 3, [{ day: 2, start: 1, end: 3 }], 0);
   const empty = makeSection("e1", "CSC10001", "02", 3, [], 10);
   const open = makeSection("o1", "CSC10001", "03", 3, [{ day: 2, start: 1, end: 3 }], 5);
 
+  const labTheoryOnly = {
+    ...makeSection("l1", "CSC14005", "01", 4, [{ day: 3, start: 1, end: 3 }], 5),
+    has_lab: true,
+    schedules: [
+      {
+        id: "l1-0",
+        session_type: "THEORY",
+        day_of_week: 3,
+        start_period: 1,
+        end_period: 3,
+        classroom: { id: "1", room_code: "F102", building: "F", campus: "CS1_NV_CU" },
+      },
+    ],
+  } as unknown as Section;
+
+  const labPracticeOnly = {
+    ...makeSection("l2", "CSC14005", "02", 4, [{ day: 4, start: 1, end: 3 }], 5),
+    has_lab: true,
+    schedules: [
+      {
+        id: "l2-0",
+        session_type: "PRACTICE",
+        day_of_week: 4,
+        start_period: 1,
+        end_period: 3,
+        classroom: { id: "1", room_code: "I.41", building: "I", campus: "CS1_NV_CU" },
+      },
+    ],
+  } as unknown as Section;
+
+  const labComplete = {
+    ...makeSection("l3", "CSC14005", "03", 4, [{ day: 5, start: 1, end: 3 }], 5),
+    has_lab: true,
+    schedules: [
+      {
+        id: "l3-0",
+        session_type: "THEORY",
+        day_of_week: 5,
+        start_period: 1,
+        end_period: 3,
+        classroom: { id: "1", room_code: "F102", building: "F", campus: "CS1_NV_CU" },
+      },
+      {
+        id: "l3-1",
+        session_type: "PRACTICE",
+        day_of_week: 6,
+        start_period: 1,
+        end_period: 3,
+        classroom: { id: "2", room_code: "I.41", building: "I", campus: "CS1_NV_CU" },
+      },
+    ],
+  } as unknown as Section;
+
   expect(isSectionRegisterable(full)).toBe(false);
   expect(isSectionRegisterable(empty)).toBe(false);
   expect(isSectionRegisterable(open)).toBe(true);
+  expect(isSectionRegisterable(labTheoryOnly)).toBe(false);
+  expect(isSectionRegisterable(labPracticeOnly)).toBe(false);
+  expect(isSectionRegisterable(labComplete)).toBe(true);
 });
 
 it("reconciles selected courses and section IDs after enrolling in course A", () => {

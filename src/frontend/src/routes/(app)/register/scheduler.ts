@@ -47,7 +47,14 @@ export function normalizeText(value: string): string {
 }
 
 export function isSectionRegisterable(section: Section): boolean {
-  return section.seats_available > 0 && section.schedules.length > 0;
+  return (
+    section.seats_available > 0 &&
+    !section.enrollment_id &&
+    section.schedules.length > 0 &&
+    (!section.has_lab ||
+      (section.schedules.some((s) => s.session_type === "THEORY") &&
+        section.schedules.some((s) => s.session_type === "PRACTICE")))
+  );
 }
 
 /**
