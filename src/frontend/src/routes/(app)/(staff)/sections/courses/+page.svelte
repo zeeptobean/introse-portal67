@@ -72,7 +72,7 @@
     bind:value={query}
   />
   <Records
-    headings={["Course", "Department", "Type", "Credits", "Computer lab", "Actions"]}
+    headings={["Course", "Department", "Type", "Credits", "Meeting format", "Actions"]}
     empty={filtered.length ? "" : "No courses found."}
   >
     {#each filtered as row (row.id)}
@@ -84,7 +84,7 @@
         <td>{departments.get(row.department_id ?? "") ?? "—"}</td>
         <td>{row.kind === "course" ? "Course" : "Specialized topic"}</td>
         <td>{row.credits}</td>
-        <td>{row.has_lab ? "Required" : "No"}</td>
+        <td>{row.has_lab ? "Theory and practice" : "Theory only"}</td>
         <td>
           <button class={action} aria-label={"Edit " + row.code} onclick={() => open(row)}>
             Edit

@@ -52,6 +52,13 @@
     Request postponement
   </a>
 </nav>
+{#if active === "Deferred and retake"}
+  <p class="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
+    Deferred exams are for postponed sittings. Retakes are for a second attempt. These dates apply
+    to your sections and do not confirm your eligibility.
+    <a class="font-semibold underline" href="/requests">Check postponement requests</a>
+  </p>
+{/if}
 {#each groups as items}
   <section class="mb-6">
     <h2 class="mb-2 text-sm font-semibold text-brand-900">{examDay(items[0].starts_at)}</h2>
@@ -142,6 +149,10 @@
   </section>
 {:else}
   <p class="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
-    No {active.toLowerCase()} exams this semester.
+    {#if active === "Deferred and retake"}
+      No deferred exams or retakes have been scheduled for your sections this semester.
+    {:else}
+      No {active.toLowerCase()} exams this semester.
+    {/if}
   </p>
 {/each}

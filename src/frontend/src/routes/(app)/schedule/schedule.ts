@@ -1,5 +1,5 @@
 import { shiftDay, type Term } from "#lib/academics/calendar";
-import { DAYS, type TimetableEntry } from "../register/registration";
+import { DAYS, overlaps, type Section, type TimetableEntry } from "../register/registration";
 
 export function daysForWeek(term: Term, monday: string, filter: number) {
   return DAYS.map((day) => ({ day, date: shiftDay(monday, day - 2) })).filter(
@@ -42,4 +42,66 @@ export function sortEntries<
 export function formatShortDate(iso: string) {
   const [year, month, day] = iso.slice(0, 10).split("-");
   return year && month && day ? `${day}/${month}/${year}` : iso;
+}
+
+export type ClassEntry = Omit<TimetableEntry, "enrollment_id"> & {
+  publication_status?: Section["publication_status"];
+  teaching_role?: Section["teaching_role"];
+  lecturer_id?: string;
+};
+
+// Only share a warning when both cards describe the same, fully visible conflict.
+// Staff filters can hide other clashes, and concurrent sections can be independent.
+export function pairOverlap(entries: ClassEntry[]) {
+  if (entries.length !== 2) return null;
+  const [a, b] = entries;
+  if (
+    a.conflicts_with?.length !== 1 ||
+    a.conflicts_with[0] !== b.id ||
+    b.conflicts_with?.length !== 1 ||
+    b.conflicts_with[0] !== a.id
+  )
+    return null;
+  const start = Math.max(a.start_period, b.start_period);
+  const end = Math.min(a.end_period, b.end_period);
+  return start === end ? `P${start}` : `P${start}–${end}`;
+}
+
+export function sectionEntries(sections: Section[], termId: string, staff: boolean): ClassEntry[] {
+  const entries: ClassEntry[] = [];
+  for (const section of sections) {
+    if (section.term.id !== termId) continue;
+    for (const meeting of section.schedules) {
+      const entry: ClassEntry = {
+        ...meeting,
+        section_id: section.id,
+        section_code: section.section_code,
+        term: section.term,
+        course_code: section.course.code,
+        course_name: section.course.name,
+        lecturer_id: section.lecturer.id,
+        lecturer_name: section.lecturer.full_name,
+        publication_status: section.publication_status,
+        teaching_role: section.teaching_role,
+        conflicts_with: [],
+      };
+      // All lecturer assignments share the current teacher. Parallel classes
+      // in the staff catalog only clash if they share a room or primary lecturer.
+      for (const other of entries) {
+        if (entry.publication_status === "CLOSED" || other.publication_status === "CLOSED")
+          continue;
+        if (
+          staff &&
+          other.classroom.id !== entry.classroom.id &&
+          other.lecturer_id !== entry.lecturer_id
+        )
+          continue;
+        if (!overlaps(entry, other)) continue;
+        other.conflicts_with.push(entry.id);
+        entry.conflicts_with.push(other.id);
+      }
+      entries.push(entry);
+    }
+  }
+  return entries;
 }

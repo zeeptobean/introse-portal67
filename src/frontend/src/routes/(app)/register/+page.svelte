@@ -412,7 +412,7 @@
       onclick={() => (tab = id)}
       class="border-b-2 pb-2 text-sm font-semibold {tab === id
         ? 'border-emerald-700 text-emerald-900'
-        : 'border-transparent text-slate-500 hover:text-slate-800'}"
+        : 'border-transparent text-slate-600 hover:text-slate-800'}"
     >
       {label}
     </button>

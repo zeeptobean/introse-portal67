@@ -37,11 +37,17 @@ for (const [role, id, routes] of roles) {
     t.after(() => page.context().close());
     page.setDefaultTimeout(10000);
     await page.goto("/login", { waitUntil: "networkidle" });
+    if (role === "student") {
+      await page.getByRole("button", { name: "Show password" }).click();
+      await page.getByRole("button", { name: "Hide password" }).click();
+    }
     await page.locator('input[type="text"]').fill(id);
     await page.locator('input[type="password"]').fill(process.env.PA5_PASSWORD);
     await page.locator('button[type="submit"]').click();
     try {
       await page.waitForURL("**" + routes[0]);
+      // Finish the initial grade request before the reload installs its response listener.
+      if (role === "student") await page.getByText("Credits earned", { exact: true }).waitFor();
     } catch (error) {
       await capture(role + "-login-failed");
       throw error;
@@ -97,6 +103,86 @@ for (const [role, id, routes] of roles) {
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
           assert.ok(overflow <= 0, width + "px viewport overflows by " + overflow);
         }
+      });
+    }
+    if (role === "student") {
+      await t.test("notification name includes the visible unread count", async () => {
+        let count = 0;
+        await page.route("**/api/notifications/mine", route => route.fulfill({
+          json: Array.from({ length: count }, (_, i) => ({
+            event_id: String(i), message: "Demo", occurred_at: "2026-01-01T12:00:00Z",
+          })),
+        }));
+        const selector = "[data-notifications] summary";
+        const bell = page.locator(selector);
+        // Chromium exposes summary as a disclosure triangle, omitted from Playwright's ARIA snapshot.
+        const session = await page.context().newCDPSession(page);
+        for (const [unread, badge] of [[0, ""], [1, "1"], [99, "99"], [100, "99+"]]) {
+          count = unread;
+          await page.reload({ waitUntil: "networkidle" });
+          assert.equal((await bell.innerText()).trim(), badge);
+          const name = badge ? `Notifications, ${badge} unread` : "Notifications";
+          const { root } = await session.send("DOM.getDocument");
+          const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+          const { nodes } = await session.send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+          assert.equal(nodes[0].name.value, name);
+          await page.addScriptTag({ content: axe.source });
+          const failures = await bell.evaluate(async element => {
+            const audit = await window.axe.run(element, {
+              runOnly: { type: "rule", values: ["svg-img-alt", "label-content-name-mismatch"] },
+            });
+            return audit.violations.flatMap(v => v.nodes.map(n => n.failureSummary));
+          });
+          assert.deepEqual(failures, []);
+          await bell.press("Enter");
+          await page.getByRole("heading", { name: "Notifications" }).waitFor();
+          await bell.press("Enter");
+        }
+      });
+    }
+    if (role === "lecturer") {
+      await t.test("teaching conflicts and empty gradebooks", async () => {
+        const gradebook = code => page.getByRole("link", {
+          name: "Open gradebook for " + code + " section 01 · 2026-2",
+        });
+        const warning = code => page.getByText(
+          "Conflicts with " + code + " section 01 on Mon, periods 3–5.", { exact: true }
+        );
+        await warning("CSC10003").waitFor();
+        await warning("CSC13002").waitFor();
+        const other = await gradebook("CSC13002").getAttribute("href");
+        const course = page.getByRole("combobox", { name: "Course", exact: true });
+        const option = course.locator("option").filter({ hasText: "CSC10003" });
+        await course.selectOption(await option.getAttribute("value"));
+        await gradebook("CSC13002").waitFor({ state: "detached" });
+        await warning("CSC13002").waitFor();
+        await gradebook("CSC10003").click();
+        const empty = page.getByText("No students enrolled in this section.", { exact: true });
+        await empty.waitFor();
+        const save = page.getByRole("button", { name: "Save scores" });
+        assert.ok(await save.isDisabled());
+        await page.getByRole("button", { name: "Show grade history" }).click();
+        await page.getByRole("heading", { name: "Grade history" }).waitFor();
+        // Exercise both roster variants even if the demo section has no grading rubric.
+        const sheet = "**/api/grades/sections/*/sheet";
+        const rubric = { components: [{ name: "Final", weight_basis_points: 10000 }], scores: [], version: 1 };
+        await page.route(sheet, route => route.fulfill({ json: { ...rubric, status: "DRAFT" } }));
+        await page.reload({ waitUntil: "networkidle" });
+        await empty.waitFor();
+        assert.ok(await save.isDisabled());
+        assert.ok(await page.getByRole("button", { name: "Submit grade sheet" }).isDisabled());
+        await page.unroute(sheet);
+        await page.getByRole("combobox", { name: "Switch section" }).selectOption(other.split("/").at(-1));
+        await page.waitForURL("**" + other);
+        await page.getByRole("heading", { name: "CSC13002 · 01" }).waitFor();
+        assert.ok(await save.isEnabled());
+        const score = page.getByRole("spinbutton").first();
+        assert.ok(await score.isEnabled());
+        await page.route(sheet, route => route.fulfill({ json: { ...rubric, status: "SUBMITTED" } }));
+        await page.reload({ waitUntil: "networkidle" });
+        await page.getByText("SUBMITTED", { exact: true }).waitFor();
+        assert.ok(await score.isDisabled());
+        assert.ok(await save.isDisabled());
       });
     }
   });

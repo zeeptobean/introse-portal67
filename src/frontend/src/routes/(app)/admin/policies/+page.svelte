@@ -66,8 +66,7 @@
 <header>
   <h1 class={heading}>Access policies</h1>
   <p class={caption}>
-    Restrict a service for an entire role. Restoring the default keeps all existing ownership and
-    assignment checks.
+    Choose a role to manage its access. The number beside each role counts active restrictions.
   </p>
 </header>
 {#if problem}<p class="rounded bg-red-50 p-4 text-red-900" role="alert">
@@ -93,21 +92,32 @@
   <section class={panel + " overflow-hidden"}>
     <header class="border-b border-slate-200 px-5 py-4">
       <h2 class="font-semibold">{roles[role]} restrictions</h2>
-      <p class={caption}>
-        Read covers viewing data. Write covers submissions and changes. The counts above show active
-        restrictions.
-      </p>
+      <dl class="mt-3 grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
+        <div>
+          <dt class="font-semibold text-brand-950">Default</dt>
+          <dd>
+            Normal role permissions apply. For example, students can view only their own grades.
+          </dd>
+        </div>
+        <div>
+          <dt class="font-semibold text-amber-900">Restricted</dt>
+          <dd>
+            Restrict blocks this action for everyone in the role. Restore removes the block and
+            returns to normal permissions.
+          </dd>
+        </div>
+      </dl>
     </header>
     <div
       class="grid grid-cols-[1.3fr_1fr_1fr] gap-2 bg-slate-50 px-4 py-3 text-xs font-semibold text-slate-600"
     >
       <span>Service</span>
-      <span>Read</span>
-      <span>Write</span>
+      <span>Read (view)</span>
+      <span>Write (submit or change)</span>
     </div>
     {#each targets as service}
       <div
-        class="grid grid-cols-[1.3fr_1fr_1fr] items-center gap-2 border-t border-slate-200 px-4 py-3"
+        class="grid grid-cols-[1.3fr_1fr_1fr] items-center gap-2 border-t border-slate-200 px-4 py-3 [overflow-wrap:anywhere]"
       >
         <span class="font-medium">{services[service]}</span>
         {#each operations as operation}
