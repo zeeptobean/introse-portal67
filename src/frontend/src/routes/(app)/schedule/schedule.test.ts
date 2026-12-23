@@ -66,3 +66,10 @@ it("flags simultaneous teaching assignments even when primary lecturers differ",
   expect(rows[1]).toMatchObject({ teaching_role: "TA", conflicts_with: ["1"] });
   expect(rows[0].conflicts_with).toEqual(["2"]);
 });
+
+it("keeps closed sections visible without marking their rooms as booked", () => {
+  const closed = section("1", "A", "1");
+  closed.publication_status = "CLOSED";
+  const entries = sectionEntries([closed, section("2", "A", "1")], term.id, true);
+  expect(entries.map((e) => e.conflicts_with)).toEqual([[], []]);
+});

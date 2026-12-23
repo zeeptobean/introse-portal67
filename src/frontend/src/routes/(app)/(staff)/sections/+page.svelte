@@ -5,6 +5,7 @@
   import { terms } from "#lib/academics/data";
   import { selectTerm } from "#lib/academics/calendar";
   import { action, secondary, field, result, message, tracks, type Schemas } from "../staff";
+  import { DAY_NAMES, campusShort } from "../../register/registration";
   import { fromSection, newSection, type Setup } from "./setup";
   import CourseEditor from "./CourseEditor.svelte";
   import RubricEditor from "./RubricEditor.svelte";
@@ -70,6 +71,11 @@
       return edit(section);
     });
   });
+  function addSection(course: Schemas["CatalogCourse"]) {
+    success = "";
+    editError = "";
+    editor = { setup: newSection(term, course), assignments: [] };
+  }
   async function edit(row?: Schemas["Section"]) {
     success = "";
     editError = "";
@@ -173,6 +179,10 @@
       {#each Object.entries(tracks) as [id, label]}<option value={id}>{label}</option>{/each}
     </select>
   </div>
+  <p class="mb-4 text-sm text-slate-600">
+    Cohort is the year students entered the university. A 2024 section is limited to students who
+    started in 2024. All cohorts means there is no entry-year restriction.
+  </p>
   {#if !term || !courses.length || !rooms.length}<p class="mb-3">
       A semester, course and classroom are required before creating a section.
     </p>{/if}
@@ -182,6 +192,7 @@
     empty={filtered.length ? "" : "No sections match these filters."}
   >
     {#each filtered as row (row.id)}
+      {@const catalogCourse = courses.find((c) => c.id === row.course.id)}
       <tr class:bg-emerald-50={highlight === row.id}>
         <td>
           <span class="font-medium">{row.course.code} {row.course.name}</span>
@@ -190,11 +201,30 @@
           </span>
         </td>
         <td>{tracks[row.program_track ?? "STANDARD"]}, {row.cohort_year ?? "All cohorts"}</td>
-        <td>{row.has_lab ? "Theory and practice" : "Theory only"}</td>
+        <td>
+          {#each row.schedules as meeting (meeting.id)}
+            <span class="block text-xs">
+              {meeting.session_type === "PRACTICE" ? "Practice" : "Theory"} · {DAY_NAMES[
+                meeting.day_of_week
+              ]} P{meeting.start_period}–{meeting.end_period}
+              · {meeting.classroom.room_code} ({campusShort(meeting.classroom.campus)})
+            </span>
+          {:else}No meetings{/each}
+        </td>
         <td>{row.capacity}</td>
         <td>{row.lecturer.full_name}</td>
         <td>
-          <div class="flex gap-3">
+          <div class="flex flex-wrap gap-3">
+            {#if catalogCourse}
+              <button
+                class={action}
+                disabled={!!opening || !rooms.length}
+                aria-label={"Add another section for " + row.course.code}
+                onclick={() => addSection(catalogCourse)}
+              >
+                Add section
+              </button>
+            {/if}
             <button class={action} disabled={!!opening} onclick={() => edit(row)}>
               {opening === row.id ? "Loading…" : "Edit"}
             </button>
@@ -225,6 +255,7 @@
 {/if}
 {#if editor}
   <SectionEditor
+    sections={list}
     assignments={editor.assignments}
     oncourse={addCourse}
     initial={editor.setup}

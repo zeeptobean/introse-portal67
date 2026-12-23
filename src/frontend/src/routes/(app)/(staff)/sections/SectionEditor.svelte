@@ -4,9 +4,12 @@
   import CourseEditor from "./CourseEditor.svelte";
   import Editor from "../Editor.svelte";
   import { field, action, secondary, message, tracks, result, type Schemas } from "../staff";
-  import { findLecturer, meeting, validate, type Setup } from "./setup";
+  import { findLecturer, meeting, meetingsForCourse, validate, type Setup } from "./setup";
+  import { roomOptions } from "./rooms";
+  import { ROOM_TYPES } from "./classrooms/classrooms";
   import { DAY_NAMES, CAMPUS_LABELS } from "../../register/registration";
   let {
+    sections,
     initial,
     assignments,
     oncourse,
@@ -17,6 +20,7 @@
     onclose,
     onsaved,
   }: {
+    sections: Schemas["Section"][];
     initial: Setup;
     assignments: Schemas["SectionLecturer"][];
     oncourse: (course: Schemas["CatalogCourse"]) => void;
@@ -68,10 +72,9 @@
     hasLab = courses.find((c) => c.id === courseId)?.has_lab,
   ) {
     draft.course_id = courseId;
-    if (!hasLab) draft.schedules = draft.schedules.filter((m) => m.session_type === "THEORY");
-    else if (!draft.schedules.some((m) => m.session_type === "PRACTICE"))
-      draft.schedules.push(meeting("PRACTICE"));
+    draft.schedules = meetingsForCourse(draft.schedules, !!hasLab);
   }
+  const choices = $derived(draft.schedules.map((m) => roomOptions(rooms, sections, draft, m, id)));
   async function save() {
     if (busy) return;
     if (loading || directoryError) {
@@ -84,6 +87,24 @@
     }));
     problem = validate(draft, lab, rooms);
     if (problem) return;
+    if (
+      sections.some(
+        (s) =>
+          s.id !== id &&
+          s.term.id === draft.term_id &&
+          s.course.id === draft.course_id &&
+          s.section_code === draft.section_code.trim(),
+      )
+    ) {
+      problem =
+        "This course already has a section with that code this semester. Choose a different section code.";
+      return;
+    }
+    const invalid = choices.find((c) => c.selected?.reason)?.selected;
+    if (invalid) {
+      problem = invalid.room.room_code + " · " + invalid.reason + ". Choose another room or time.";
+      return;
+    }
     busy = true;
     const body = {
       ...draft,
@@ -101,6 +122,11 @@
             body,
           })
         : await api.POST("/api/academic/sections", { body });
+      if (response.response.status === 409) {
+        problem =
+          "Check the section code, room and lecturer bookings. Another section may have been saved since you opened this form.";
+        return;
+      }
       const saved = result(response, "Could not save the section. Check for booking conflicts.");
       onsaved(saved.id, body);
     } catch (e) {
@@ -162,8 +188,9 @@
       </select>
     </label>
     <label>
-      Cohort
+      Cohort (entry year)
       <input
+        aria-describedby={listId + "-cohort"}
         class={field}
         type="number"
         min="2000"
@@ -192,6 +219,10 @@
       </select>
     </label>
   </div>
+  <p class="text-xs text-slate-600" id={listId + "-cohort"}>
+    Enter the year students started university, such as 2024. Leave this blank to allow all entry
+    years.
+  </p>
   {#if draft.program_track === "STANDARD"}<label>
       <input type="checkbox" class="mr-2" bind:checked={draft.is_cross_enrollment_allowed} />
       Allow cross-registration by petition
@@ -216,56 +247,102 @@
           </button>{/if}
       </div>
     </div>
-    {#each draft.schedules as m, i}
-      <div class="grid grid-cols-2 items-end gap-2 sm:grid-cols-[5rem_1fr_5rem_5rem_2fr_auto]">
-        <span class="self-center font-medium">
-          {m.session_type === "THEORY" ? "Theory" : "Practice"}
-        </span>
-        <label>
-          Day
-          <select class={field} bind:value={m.day_of_week}>
-            {#each Object.entries(DAY_NAMES) as [value, label]}<option value={Number(value)}>
-                {label}
-              </option>{/each}
-          </select>
-        </label>
-        <label>
-          First period
-          <input
-            class={field}
-            required
-            type="number"
-            min="1"
-            max="12"
-            bind:value={m.start_period}
-          />
-        </label>
-        <label>
-          Last period
-          <input class={field} required type="number" min="1" max="12" bind:value={m.end_period} />
-        </label>
-        <label class="min-w-0">
-          Room and campus
-          <select class={field} required bind:value={m.classroom_id}>
-            <option disabled value="">Choose a room</option>
-            {#each rooms as r}
-              {#if m.session_type === "THEORY" || r.room_type === "COMPUTER_LAB" || m.classroom_id === r.id}
-                <option value={r.id} disabled={r.room_capacity < draft.capacity}>
-                  {r.room_code} · {r.building} · {CAMPUS_LABELS[r.campus]} · {r.room_capacity} seats{r.room_capacity <
-                  draft.capacity
-                    ? " (too small)"
+    <p class="text-xs text-slate-600">
+      Choose a day and periods to see rooms that fit the section. Availability is checked again when
+      you save.
+    </p>
+    {#each draft.schedules as m, i (m)}
+      {@const choice = choices[i]}
+      {@const suggestion = choice.available[0]?.room}
+      <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+        <div
+          class="grid grid-cols-2 items-end gap-2 md:grid-cols-[4rem_6rem_5rem_5rem_minmax(0,1fr)_auto]"
+        >
+          <span class="self-center font-medium">
+            {m.session_type === "THEORY" ? "Theory" : "Practice"}
+          </span>
+          <label>
+            Day
+            <select class={field} bind:value={m.day_of_week}>
+              {#each Object.entries(DAY_NAMES) as [value, label]}<option value={Number(value)}>
+                  {label}
+                </option>{/each}
+            </select>
+          </label>
+          <label>
+            First period
+            <input
+              class={field}
+              required
+              type="number"
+              min="1"
+              max="12"
+              bind:value={m.start_period}
+            />
+          </label>
+          <label>
+            Last period
+            <input
+              class={field}
+              required
+              type="number"
+              min="1"
+              max="12"
+              bind:value={m.end_period}
+            />
+          </label>
+          <label class="min-w-0">
+            Room and campus
+            <select class={field} required bind:value={m.classroom_id}>
+              <option disabled value="">Choose a room</option>
+              {#each choice.options as option (option.room.id)}
+                {@const r = option.room}
+                <option value={r.id} disabled={!!option.reason}>
+                  {r.room_code} · {CAMPUS_LABELS[r.campus]} · {ROOM_TYPES[r.room_type] ??
+                    r.room_type} · {r.room_capacity} seats{option.reason
+                    ? " · " + option.reason
                     : ""}
                 </option>
-              {/if}
-            {/each}
-          </select>
-          {#if rooms.some((r) => r.id === m.classroom_id && r.room_capacity < draft.capacity)}
-            <span class="text-xs text-red-700">Choose a larger room or reduce capacity.</span>
+              {/each}
+            </select>
+          </label>
+          <button
+            type="button"
+            class={action + " h-10"}
+            onclick={() => draft.schedules.splice(i, 1)}
+          >
+            Remove
+          </button>
+        </div>
+        <div
+          class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600"
+          role="status"
+        >
+          {#if choice.selected?.reason}
+            <span class="font-medium text-red-800">
+              {choice.selected.room.room_code} · {choice.selected.reason}
+            </span>
           {/if}
-        </label>
-        <button type="button" class={action + " h-10"} onclick={() => draft.schedules.splice(i, 1)}>
-          Remove
-        </button>
+          {#if !suggestion}
+            <span>No suitable room. Try a different time or capacity.</span>
+          {:else}
+            <span>
+              {choice.available.length}
+              {choice.available.length === 1 ? "room fits" : "rooms fit"}
+            </span>
+            {#if !choice.selected || choice.selected.reason}
+              <button type="button" class={action} onclick={() => (m.classroom_id = suggestion.id)}>
+                Use {suggestion.room_code} · {CAMPUS_LABELS[suggestion.campus]} · {suggestion.room_capacity}
+                seats
+              </button>
+            {:else}
+              <span class="font-medium text-emerald-800">
+                {choice.selected.room.room_code} · {CAMPUS_LABELS[choice.selected.room.campus]} · {choice
+                  .selected.room.room_capacity} seats
+              </span>
+            {/if}
+          {/if}
+        </div>
       </div>
     {/each}
   </section>

@@ -1,6 +1,6 @@
 import type { Schemas } from "../staff";
 export type Setup = Schemas["SectionSetup"];
-type Meeting = Setup["schedules"][number];
+export type Meeting = Setup["schedules"][number];
 export function meeting(session_type: Meeting["session_type"]): Meeting {
   return {
     session_type,
@@ -10,10 +10,18 @@ export function meeting(session_type: Meeting["session_type"]): Meeting {
     end_period: 3,
   };
 }
-export function newSection(term_id: string): Setup {
+export function meetingsForCourse(schedules: Meeting[], practice: boolean) {
+  const meetings = schedules.filter((m) => practice || m.session_type === "THEORY");
+  if (!meetings.some((m) => m.session_type === "THEORY")) meetings.unshift(meeting("THEORY"));
+  if (practice && !meetings.some((m) => m.session_type === "PRACTICE"))
+    meetings.push(meeting("PRACTICE"));
+  return meetings;
+}
+
+export function newSection(term_id: string, course?: Schemas["CatalogCourse"]): Setup {
   return {
     term_id,
-    course_id: "",
+    course_id: course?.id ?? "",
     section_code: "",
     capacity: 40,
     program_track: "STANDARD",
@@ -21,7 +29,7 @@ export function newSection(term_id: string): Setup {
     is_cross_enrollment_allowed: false,
     publication_status: "PUBLISHED",
     lecturers: [{ lecturer_id: "", role: "PRIMARY" }],
-    schedules: [meeting("THEORY")],
+    schedules: meetingsForCourse([], course?.has_lab ?? false),
   };
 }
 export function fromSection(s: Schemas["Section"], staff: Schemas["SectionLecturer"][]): Setup {

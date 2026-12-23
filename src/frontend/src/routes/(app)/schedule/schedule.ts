@@ -50,6 +50,8 @@ export function sectionEntries(sections: Section[], termId: string, staff: boole
       // All lecturer assignments share the current teacher. Parallel classes
       // in the staff catalog only clash if they share a room or primary lecturer.
       for (const other of entries) {
+        if (entry.publication_status === "CLOSED" || other.publication_status === "CLOSED")
+          continue;
         if (
           staff &&
           other.classroom.id !== entry.classroom.id &&
