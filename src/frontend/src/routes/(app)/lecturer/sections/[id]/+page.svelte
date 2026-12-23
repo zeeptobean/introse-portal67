@@ -357,7 +357,9 @@
 
       <section class="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {#if roster.length === 0}
-          <p class="px-5 py-6 text-sm text-slate-600">No students are enrolled in this section.</p>
+          <p role="status" class="px-5 py-6 text-sm text-slate-600">
+            No students enrolled in this section.
+          </p>
         {:else if hasRubric}
           <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
@@ -468,7 +470,7 @@
         {#if canSubmit}
           <button
             onclick={reviewSubmission}
-            disabled={saving}
+            disabled={saving || roster.length === 0}
             class="cursor-pointer rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:cursor-default disabled:opacity-60"
           >
             Submit grade sheet

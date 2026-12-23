@@ -219,7 +219,7 @@
               <button
                 class={action}
                 disabled={!!opening || !rooms.length}
-                aria-label={"Add another section for " + row.course.code}
+                aria-label={"Add section for " + row.course.code}
                 onclick={() => addSection(catalogCourse)}
               >
                 Add section

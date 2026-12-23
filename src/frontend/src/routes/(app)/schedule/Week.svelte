@@ -53,9 +53,9 @@
     <button
       class="my-1 block text-left text-sm leading-tight font-bold hover:underline after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2"
       onclick={() => (selected = entry)}
-      aria-label={"Class details for " + entry.course_code + " " + entry.section_code}
     >
       {entry.course_name}
+      <span class="sr-only">Class details for {entry.course_code} {entry.section_code}</span>
     </button>
     <p>{entry.course_code} · {entry.section_code}</p>
     <p class="mt-1 font-semibold">

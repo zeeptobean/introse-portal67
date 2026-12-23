@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { api } from "#lib/api/client";
   import { action, field, result, message } from "../(staff)/staff";
-  import { teachingGroups } from "./sections";
+  import { teachingConflicts, teachingGroups } from "./sections";
   import { TEACHING_ROLE_LABELS, formatSchedule, type Section } from "./lecturer";
 
   let sections = $state<Section[]>([]);
@@ -26,6 +26,7 @@
       ).values(),
     ].sort((a, b) => a.code.localeCompare(b.code)),
   );
+  const conflicts = $derived(teachingConflicts(sections));
   const groups = $derived(teachingGroups(sections, semester, course, query));
   const count = $derived(groups.reduce((n, g) => n + g.sections.length, 0));
   function clearFilters() {
@@ -167,11 +168,18 @@
                 {#if section.schedules.length}
                   <ul class="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm text-slate-600">
                     {#each section.schedules as schedule (schedule.id)}
-                      <li class="flex items-center gap-2">
-                        <span
-                          class="inline-block size-1.5 shrink-0 rounded-full bg-blue-400"
-                        ></span>
-                        {formatSchedule(schedule)}
+                      <li>
+                        <div class="flex items-center gap-2">
+                          <span class="size-1.5 shrink-0 rounded-full bg-blue-400"></span>
+                          {formatSchedule(schedule)}
+                        </div>
+                        {#each conflicts.get(schedule.id) ?? [] as warning}
+                          <p
+                            class="mt-1 rounded-md bg-amber-50 px-3 py-2 font-medium text-amber-950"
+                          >
+                            {warning}
+                          </p>
+                        {/each}
                       </li>
                     {/each}
                   </ul>

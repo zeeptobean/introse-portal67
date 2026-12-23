@@ -168,7 +168,11 @@
               onclick={() => (visible = !visible)}
               class="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-lg text-slate-600 hover:text-brand-950 focus-visible:ring-2 focus-visible:ring-brand-900"
             >
-              {#if visible}<EyeSlashIcon size={21} />{:else}<EyeIcon size={21} />{/if}
+              {#if visible}
+                <EyeSlashIcon size={21} aria-hidden="true" />
+              {:else}
+                <EyeIcon size={21} aria-hidden="true" />
+              {/if}
             </button>
           </div>
         </div>
