@@ -22,3 +22,24 @@ export function blocks<T extends Pick<TimetableEntry, "start_period" | "end_peri
   }
   return groups;
 }
+
+export function sortEntries<
+  T extends Pick<
+    TimetableEntry,
+    "day_of_week" | "start_period" | "end_period" | "course_code" | "section_code"
+  >,
+>(entries: T[]) {
+  return [...entries].sort(
+    (a, b) =>
+      a.day_of_week - b.day_of_week ||
+      a.start_period - b.start_period ||
+      a.end_period - b.end_period ||
+      a.course_code.localeCompare(b.course_code) ||
+      a.section_code.localeCompare(b.section_code),
+  );
+}
+
+export function formatShortDate(iso: string) {
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  return year && month && day ? `${day}/${month}/${year}` : iso;
+}
