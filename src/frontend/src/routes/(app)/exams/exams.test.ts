@@ -23,6 +23,8 @@ it("resolves conflicting exam IDs without inferring conflicts between adjacent s
 
 import { examGroup } from "./exams";
 it("prioritizes retakes, supports Vietnamese labels and keeps unknown exams visible", () => {
+  expect(examGroup("Deferred final")).toBe("Deferred and retake");
+  expect(examGroup("Thi lại")).toBe("Deferred and retake");
   expect(examGroup("Retake final")).toBe("Deferred and retake");
   expect(examGroup("Thi giữa kỳ")).toBe("Midterm");
   expect(examGroup("Final exam")).toBe("Final");

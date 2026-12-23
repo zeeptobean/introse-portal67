@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from "$app/state";
   import { onMount } from "svelte";
   import { api } from "#lib/api/client";
   import { terms } from "#lib/academics/data";
@@ -56,7 +57,18 @@
     }
   }
   onMount(() => {
-    void load();
+    const requested = page.url.searchParams.get("edit");
+    void load().then(() => {
+      if (!requested || error) return;
+      const section = list.find((s) => s.id === requested);
+      if (!section) {
+        editError = "This section is no longer available.";
+        return;
+      }
+      term = section.term.id;
+      highlight = section.id;
+      return edit(section);
+    });
   });
   async function edit(row?: Schemas["Section"]) {
     success = "";

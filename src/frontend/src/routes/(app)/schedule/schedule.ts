@@ -1,5 +1,5 @@
 import { shiftDay, type Term } from "#lib/academics/calendar";
-import { DAYS, type TimetableEntry } from "../register/registration";
+import { DAYS, overlaps, type Section, type TimetableEntry } from "../register/registration";
 
 export function daysForWeek(term: Term, monday: string, filter: number) {
   return DAYS.map((day) => ({ day, date: shiftDay(monday, day - 2) })).filter(
@@ -21,4 +21,47 @@ export function blocks<T extends Pick<TimetableEntry, "start_period" | "end_peri
     } else groups.push({ start: entry.start_period, end: entry.end_period, entries: [entry] });
   }
   return groups;
+}
+
+export type ClassEntry = Omit<TimetableEntry, "enrollment_id"> & {
+  publication_status?: Section["publication_status"];
+  teaching_role?: Section["teaching_role"];
+  lecturer_id?: string;
+};
+
+export function sectionEntries(sections: Section[], termId: string, staff: boolean): ClassEntry[] {
+  const entries: ClassEntry[] = [];
+  for (const section of sections) {
+    if (section.term.id !== termId) continue;
+    for (const meeting of section.schedules) {
+      const entry: ClassEntry = {
+        ...meeting,
+        section_id: section.id,
+        section_code: section.section_code,
+        term: section.term,
+        course_code: section.course.code,
+        course_name: section.course.name,
+        lecturer_id: section.lecturer.id,
+        lecturer_name: section.lecturer.full_name,
+        publication_status: section.publication_status,
+        teaching_role: section.teaching_role,
+        conflicts_with: [],
+      };
+      // All lecturer assignments share the current teacher. Parallel classes
+      // in the staff catalog only clash if they share a room or primary lecturer.
+      for (const other of entries) {
+        if (
+          staff &&
+          other.classroom.id !== entry.classroom.id &&
+          other.lecturer_id !== entry.lecturer_id
+        )
+          continue;
+        if (!overlaps(entry, other)) continue;
+        other.conflicts_with.push(entry.id);
+        entry.conflicts_with.push(other.id);
+      }
+      entries.push(entry);
+    }
+  }
+  return entries;
 }

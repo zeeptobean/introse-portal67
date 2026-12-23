@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatVnd, tuitionBalance } from "./balance";
   import type { components } from "#lib/api";
   import type { PageProps } from "./$types";
   import WarningIcon from "phosphor-svelte/lib/WarningIcon";
@@ -28,12 +29,8 @@
     unpaid: "Unpaid",
     partial: "Partially paid",
     paid: "Fully paid",
-    credit: "Credit balance",
+    credit: "Payments exceed charges",
   };
-
-  function formatVnd(n: number): string {
-    return n.toLocaleString("en-US") + " đ";
-  }
 
   function formatDate(iso: string): string {
     return new Date(iso).toLocaleDateString("en-GB", {
@@ -75,6 +72,7 @@
   <!-- Term selector -->
   <div class="mb-4 max-w-xs">
     <select
+      aria-label="Tuition semester"
       bind:value={selectedIndex}
       class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
     >
@@ -85,6 +83,7 @@
   </div>
 
   {#if selectedTerm}
+    {@const balance = tuitionBalance(selectedTerm.balance_vnd)}
     <!-- Summary cards -->
     <div
       class="mb-5 grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-300 bg-white shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0"
@@ -105,12 +104,14 @@
         </p>
       </div>
       <div class="p-5">
-        <p class="text-xs text-slate-500">Balance</p>
-        <p class="mt-1 text-2xl font-bold text-brand-950">{formatVnd(selectedTerm.balance_vnd)}</p>
+        <p class={"text-xs font-semibold " + balance.color}>{balance.label}</p>
+        <p class={"mt-1 text-2xl font-bold tabular-nums " + balance.color}>{balance.amount}</p>
         <p class="mt-1 text-xs text-slate-500">
           {statusLabels[selectedTerm.status] ?? selectedTerm.status}
-          {#if selectedTerm.term.ends_on}<span class="text-slate-400">
-              · Due {formatDate(selectedTerm.term.ends_on)}
+          {#if selectedTerm.balance_vnd > 0 && selectedTerm.term.ends_on}<span
+              class="text-slate-400"
+            >
+              · Semester ends {formatDate(selectedTerm.term.ends_on)}
             </span>{/if}
         </p>
       </div>
@@ -210,7 +211,7 @@
       <WarningIcon size={18} class="mt-0.5 shrink-0" />
       <p>
         <span class="font-semibold">Simulated records.</span>
-        Pending payments do not reduce the balance. No real bank transaction takes place in this prototype.
+        Only recorded payments count toward tuition. No real bank transaction takes place in this prototype.
       </p>
     </div>
   {/if}
