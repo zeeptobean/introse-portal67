@@ -12,6 +12,16 @@ export interface GeneratedSchedule {
   daysOffNames: string[];
 }
 
+export interface SolveResult {
+  schedules: GeneratedSchedule[];
+  /** True when search stopped at `maxResults`, so ranking covers only the first `maxResults` valid options. */
+  truncated: boolean;
+  /** True when search stopped early due to the node/time budget before proving no solution exists. */
+  timedOut: boolean;
+  /** Required days off that already contain an enrolled meeting from `existingTimetable`. */
+  conflictedDaysOff: number[];
+}
+
 export interface GenerateOptions {
   groups: CourseGroup[];
   selectedCourseCodes: string[];
@@ -23,6 +33,8 @@ export interface GenerateOptions {
   filterDaysOff?: number[];
   sortBy?: SortMode;
   maxResults?: number;
+  maxNodes?: number;
+  timeBudgetMs?: number;
 }
 
 export function normalizeText(value: string): string {
@@ -32,6 +44,48 @@ export function normalizeText(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d")
     .trim();
+}
+
+export function isSectionRegisterable(section: Section): boolean {
+  return section.seats_available > 0 && section.schedules.length > 0;
+}
+
+/**
+ * Drop course codes and section IDs that are no longer present in `availableGroups`
+ * (e.g., after enrolling in a course or refreshing the catalog).
+ */
+export function reconcileSelections(
+  availableGroups: CourseGroup[],
+  selectedCourses: Set<string>,
+  sectionSelections: Record<string, string[]>,
+): { selectedCourses: Set<string>; sectionSelections: Record<string, string[]>; changed: boolean } {
+  const byCode = new Map(availableGroups.map((g) => [g.code, g]));
+  let changed = false;
+
+  const nextCourses = new Set<string>();
+  for (const code of selectedCourses) {
+    if (byCode.has(code)) nextCourses.add(code);
+    else changed = true;
+  }
+
+  const nextSections: Record<string, string[]> = {};
+  for (const [code, ids] of Object.entries(sectionSelections)) {
+    const group = byCode.get(code);
+    if (!group) {
+      changed = true;
+      continue;
+    }
+    const validIds = new Set(group.sections.map((s) => String(s.id)));
+    const kept = ids.filter((id) => validIds.has(String(id)));
+    if (kept.length !== ids.length) changed = true;
+    if (kept.length > 0 && kept.length < group.sections.length) {
+      nextSections[code] = kept;
+    } else if (kept.length === group.sections.length && ids.length !== kept.length) {
+      changed = true;
+    }
+  }
+
+  return { selectedCourses: nextCourses, sectionSelections: nextSections, changed };
 }
 
 export function sectionRanges(section: Section): PeriodRange[] {
@@ -74,17 +128,25 @@ export function generateSchedules({
   filterDaysOff = [],
   sortBy = "days_off_desc",
   maxResults = 500,
-}: GenerateOptions): GeneratedSchedule[] {
-  if (!selectedCourseCodes.length || maxResults <= 0) return [];
-
+  maxNodes = 25_000,
+  timeBudgetMs = 250,
+}: GenerateOptions): SolveResult {
   const requiredOff = new Set(filterDaysOff);
+  const enrolledDays = new Set(existingTimetable.map((t) => t.day_of_week));
+  const conflictedDaysOff = DAYS.filter((d) => requiredOff.has(d) && enrolledDays.has(d));
+
+  if (!selectedCourseCodes.length || maxResults <= 0) {
+    return { schedules: [], truncated: false, timedOut: false, conflictedDaysOff };
+  }
+
   const groupMap = new Map(groups.map((g) => [g.code, g]));
-  const existingDays = existingTimetable.map((t) => t.day_of_week);
 
   const pools: Section[][] = [];
   for (const code of selectedCourseCodes) {
     const group = groupMap.get(code);
-    if (!group) return [];
+    if (!group) {
+      return { schedules: [], truncated: false, timedOut: false, conflictedDaysOff };
+    }
 
     const allowedIds = sectionSelections[code];
     let candidates =
@@ -102,20 +164,43 @@ export function generateSchedules({
       candidates = candidates.filter((s) => !sectionConflictsWithTimetable(s, existingTimetable));
     }
 
-    if (!candidates.length) return [];
+    if (!candidates.length) {
+      return { schedules: [], truncated: false, timedOut: false, conflictedDaysOff };
+    }
     pools.push(candidates);
   }
 
   // MRV heuristic: explore courses with fewest candidate sections first.
   pools.sort((a, b) => a.length - b.length);
 
-  const results: GeneratedSchedule[] = [];
+  const schedules: GeneratedSchedule[] = [];
   const chosen: Section[] = [];
+  const startedAt = Date.now();
+  let nodes = 0;
+  let truncated = false;
+  let timedOut = false;
+
+  function hasViableFuture(nextIdx: number, candidate: Section): boolean {
+    for (let i = nextIdx; i < pools.length; i++) {
+      const viable = pools[i].some(
+        (other) =>
+          !sectionsConflict(candidate, other) &&
+          !chosen.some((picked) => sectionsConflict(other, picked)),
+      );
+      if (!viable) return false;
+    }
+    return true;
+  }
 
   function backtrack(idx: number) {
-    if (results.length >= maxResults) return;
+    if (truncated || timedOut) return;
+    nodes++;
+    if (nodes > maxNodes || Date.now() - startedAt > timeBudgetMs) {
+      timedOut = true;
+      return;
+    }
     if (idx === pools.length) {
-      const studySet = new Set<number>(existingDays);
+      const studySet = new Set<number>(enrolledDays);
       let totalCredits = 0;
       for (const s of chosen) {
         totalCredits += s.course.credits;
@@ -123,7 +208,7 @@ export function generateSchedules({
       }
       const studyDays = DAYS.filter((d) => studySet.has(d));
       const daysOff = DAYS.filter((d) => !studySet.has(d));
-      results.push({
+      schedules.push({
         sections: [...chosen],
         totalCredits,
         studyDays,
@@ -131,26 +216,30 @@ export function generateSchedules({
         daysOff,
         daysOffNames: daysOff.map((d) => DAY_NAMES[d]),
       });
+      if (schedules.length >= maxResults) {
+        truncated = true;
+      }
       return;
     }
 
     for (const candidate of pools[idx]) {
       if (chosen.some((picked) => sectionsConflict(candidate, picked))) continue;
+      if (!hasViableFuture(idx + 1, candidate)) continue;
       chosen.push(candidate);
       backtrack(idx + 1);
       chosen.pop();
-      if (results.length >= maxResults) return;
+      if (truncated || timedOut) return;
     }
   }
 
   backtrack(0);
 
-  results.sort((a, b) => {
+  schedules.sort((a, b) => {
     if (sortBy === "days_off_asc") return a.daysOff.length - b.daysOff.length;
     if (sortBy === "study_days_asc") return a.studyDays.length - b.studyDays.length;
     if (sortBy === "study_days_desc") return b.studyDays.length - a.studyDays.length;
     return b.daysOff.length - a.daysOff.length || a.studyDays.length - b.studyDays.length;
   });
 
-  return results;
+  return { schedules, truncated, timedOut, conflictedDaysOff };
 }

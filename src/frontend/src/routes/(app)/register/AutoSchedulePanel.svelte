@@ -6,12 +6,22 @@
   import { periods } from "#lib/academics/calendar";
   import { action, badge, primary, secondary } from "../(staff)/staff";
   import type { CourseGroup, Section, TimetableEntry } from "./registration";
-  import { DAYS, DAY_NAMES, PERIODS, campusShort, cap, groupByCourse } from "./registration";
+  import {
+    DAYS,
+    DAY_NAMES,
+    PERIODS,
+    campusShort,
+    cap,
+    courseColor,
+    groupByCourse,
+  } from "./registration";
   import {
     generateSchedules,
+    isSectionRegisterable,
     normalizeText,
-    type GeneratedSchedule,
+    reconcileSelections,
     type SortMode,
+    type SolveResult,
   } from "./scheduler";
 
   let {
@@ -34,10 +44,10 @@
   let modalGroup = $state<CourseGroup | null>(null);
   let modalPicked = $state<Set<string>>(new Set());
 
+  let avoidEnrolled = $state(true);
   let sortBy = $state<SortMode>("days_off_desc");
   let filterDaysOff = $state<number[]>([]);
-  let results = $state<GeneratedSchedule[]>([]);
-  let hasGenerated = $state(false);
+  let solveResult = $state<SolveResult | null>(null);
   let activeIndex = $state(0);
 
   const registeredCourseCodes = $derived.by(() => {
@@ -51,6 +61,16 @@
   const allGroups = $derived(
     groupByCourse(sections).filter((group) => !registeredCourseCodes.has(group.code)),
   );
+
+  // Reconcile stale course/section picks when catalog or enrollments refresh.
+  $effect(() => {
+    const next = reconcileSelections(allGroups, selectedCourses, sectionSelections);
+    if (next.changed) {
+      selectedCourses = next.selectedCourses;
+      sectionSelections = next.sectionSelections;
+      clearResults();
+    }
+  });
 
   const filteredGroups = $derived.by(() => {
     const query = normalizeText(search);
@@ -73,6 +93,7 @@
     allGroups.filter((g) => selectedCourses.has(g.code)).reduce((sum, g) => sum + g.credits, 0),
   );
 
+  const results = $derived(solveResult?.schedules ?? []);
   const activeSchedule = $derived(results[activeIndex]);
 
   interface GridBlock {
@@ -86,11 +107,28 @@
     day: number;
     start: number;
     end: number;
-    section: Section;
+    enrolled: boolean;
   }
 
   const gridBlocks = $derived.by<GridBlock[]>(() => {
     const out: GridBlock[] = [];
+    if (avoidEnrolled) {
+      for (const t of timetable) {
+        out.push({
+          key: `e-${t.id}`,
+          code: t.course_code,
+          courseName: t.course_name,
+          sectionCode: t.section_code,
+          sessionType: t.session_type,
+          room: `${t.classroom.room_code}, ${campusShort(t.classroom.campus)}`,
+          who: t.lecturer_name,
+          day: t.day_of_week,
+          start: t.start_period,
+          end: t.end_period,
+          enrolled: true,
+        });
+      }
+    }
     if (activeSchedule) {
       for (const s of activeSchedule.sections) {
         for (const sc of s.schedules) {
@@ -105,13 +143,18 @@
             day: sc.day_of_week,
             start: sc.start_period,
             end: sc.end_period,
-            section: s,
+            enrolled: false,
           });
         }
       }
     }
     return out;
   });
+
+  function clearResults() {
+    solveResult = null;
+    activeIndex = 0;
+  }
 
   function dayGroups(day: number) {
     const groups: { start: number; end: number; entries: GridBlock[] }[] = [];
@@ -130,6 +173,11 @@
     return groups;
   }
 
+  function blockClass(block: GridBlock): string {
+    if (block.enrolled) return courseColor(block.code);
+    return "border-dashed border-emerald-600 bg-emerald-50 text-emerald-950";
+  }
+
   function sectionSummary(group: CourseGroup): string {
     const allowed = sectionSelections[group.code];
     if (!allowed || !allowed.length || allowed.length === group.sections.length) {
@@ -146,6 +194,18 @@
     if (checked) next.add(code);
     else next.delete(code);
     selectedCourses = next;
+    clearResults();
+  }
+
+  function selectAllCourses() {
+    selectedCourses = new Set(allGroups.map((g) => g.code));
+    clearResults();
+  }
+
+  function clearCourses() {
+    selectedCourses = new Set();
+    sectionSelections = {};
+    clearResults();
   }
 
   function toggleDayOff(day: number) {
@@ -154,7 +214,7 @@
     } else {
       filterDaysOff = [...filterDaysOff, day].sort((a, b) => a - b);
     }
-    if (hasGenerated) runSolver();
+    clearResults();
   }
 
   function openSectionModal(group: CourseGroup) {
@@ -174,8 +234,7 @@
   }
 
   function applySectionModal() {
-    if (!modalGroup) return;
-    if (modalPicked.size === 0) return;
+    if (!modalGroup || modalPicked.size === 0) return;
     const updated = { ...sectionSelections };
     if (modalPicked.size === modalGroup.sections.length) {
       delete updated[modalGroup.code];
@@ -187,15 +246,15 @@
     nextCourses.add(modalGroup.code);
     selectedCourses = nextCourses;
     modalGroup = null;
-    if (hasGenerated) runSolver();
+    clearResults();
   }
 
   function runSolver() {
-    hasGenerated = true;
-    results = generateSchedules({
+    solveResult = generateSchedules({
       groups: allGroups,
       selectedCourseCodes: [...selectedCourses],
       sectionSelections,
+      existingTimetable: avoidEnrolled ? timetable : [],
       filterDaysOff,
       sortBy,
       maxResults: 500,
@@ -214,6 +273,7 @@
   }
 
   function registerSection(section: Section) {
+    if (!isSectionRegisterable(section)) return;
     const group = allGroups.find((g) => g.code === section.course.code);
     if (!group) return;
     onRegister({ ...group, sections: [section] });
@@ -228,23 +288,11 @@
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-sm font-semibold text-brand-950">Select courses</h2>
       <div class="flex items-center gap-2 text-xs font-semibold">
-        <button
-          type="button"
-          class="text-blue-800 hover:underline"
-          onclick={() => (selectedCourses = new Set(allGroups.map((g) => g.code)))}
-        >
+        <button type="button" class="text-blue-800 hover:underline" onclick={selectAllCourses}>
           All
         </button>
         <span class="text-slate-300">|</span>
-        <button
-          type="button"
-          class="text-slate-600 hover:underline"
-          onclick={() => {
-            selectedCourses = new Set();
-            results = [];
-            hasGenerated = false;
-          }}
-        >
+        <button type="button" class="text-slate-600 hover:underline" onclick={clearCourses}>
           Clear
         </button>
       </div>
@@ -266,9 +314,19 @@
       />
     </div>
 
+    <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+      <input
+        type="checkbox"
+        class="h-4 w-4 shrink-0 cursor-pointer accent-brand-950"
+        bind:checked={avoidEnrolled}
+        onchange={clearResults}
+      />
+      <span>Avoid conflicts with enrolled classes</span>
+    </label>
+
     {#if registeredCourseCodes.size}
       <p class="text-xs text-slate-500">
-        {registeredCourseCodes.size} already-enrolled course(s) hidden.
+        {registeredCourseCodes.size} already-enrolled course(s) hidden from the selection list.
       </p>
     {/if}
 
@@ -325,7 +383,7 @@
         Selected: <strong class="text-brand-950">{selectedCourses.size}</strong>
         course(s) ·
         <strong class="text-brand-950">{selectedCredits}</strong>
-        credits
+         credits
       </p>
       <button
         type="button"
@@ -350,9 +408,7 @@
           <select
             class="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-800"
             bind:value={sortBy}
-            onchange={() => {
-              if (hasGenerated) runSolver();
-            }}
+            onchange={clearResults}
           >
             <option value="days_off_desc">Most days off</option>
             <option value="days_off_asc">Fewest days off</option>
@@ -379,7 +435,7 @@
         </div>
       </div>
 
-      {#if hasGenerated && results.length > 0 && activeSchedule}
+      {#if solveResult && results.length > 0 && activeSchedule}
         <div
           class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3"
         >
@@ -413,7 +469,24 @@
             </span>
           </div>
         </div>
-      {:else if hasGenerated && results.length === 0}
+        {#if solveResult.truncated}
+          <p class="text-xs text-amber-800" role="status">
+            Ranking covers the first 500 valid combinations. Narrow your candidate sections to
+            explore more options.
+          </p>
+        {/if}
+        {#if solveResult.conflictedDaysOff.length > 0}
+          <p class="text-xs text-amber-800" role="status">
+            Note: your enrolled timetable already has classes on
+            {solveResult.conflictedDaysOff.map((d) => DAY_NAMES[d]).join(", ")}.
+          </p>
+        {/if}
+      {:else if solveResult && solveResult.timedOut}
+        <p class="border-t border-slate-200 pt-3 text-sm text-amber-800" role="status">
+          Search stopped early because there are too many combinations to check. Narrow your
+          selected courses or candidate sections and click Generate schedules again.
+        </p>
+      {:else if solveResult && results.length === 0}
         <p class="border-t border-slate-200 pt-3 text-sm text-amber-800" role="status">
           No conflict-free schedule matches your selected courses and required days off. Try
           clearing a day-off filter or allowing more sections.
@@ -457,10 +530,15 @@
                     <div class="flex h-full flex-col gap-1">
                       {#each group.entries as b (b.key)}
                         <div
-                          class="flex-1 rounded-md border border-l-4 border-dashed border-emerald-600 bg-emerald-50 p-2 text-xs leading-5 text-emerald-950 [overflow-wrap:anywhere]"
+                          class="flex-1 rounded-md border border-l-4 p-2 text-xs leading-5 [overflow-wrap:anywhere] {blockClass(
+                            b,
+                          )}"
                         >
                           <p class="font-bold">{b.code}</p>
-                          <p>{cap(b.sessionType)} [{b.sectionCode}]</p>
+                          <p>
+                            {cap(b.sessionType)} [{b.sectionCode}]
+                            {#if b.enrolled}· enrolled{/if}
+                          </p>
                           <p class="mt-1 font-semibold">{b.room}</p>
                           <p>{b.who}</p>
                         </div>
@@ -495,11 +573,19 @@
             </thead>
             <tbody class="divide-y divide-slate-200">
               {#each activeSchedule.sections as section, i (section.id)}
+                {@const registerable = isSectionRegisterable(section)}
                 <tr class="hover:bg-slate-50">
                   <td class="px-4 py-3 text-center tabular-nums text-slate-500">{i + 1}</td>
                   <td class="px-4 py-3">
                     <span class="block font-semibold text-brand-950">
                       {section.course.code} · {section.section_code}
+                      {#if section.seats_available <= 0}
+                        <span
+                          class="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800"
+                        >
+                          Full
+                        </span>
+                      {/if}
                     </span>
                     <span class="block text-xs text-slate-600">
                       {section.course.name} ({section.course.credits} cr)
@@ -511,13 +597,15 @@
                         {cap(sc.session_type)}: {DAY_NAMES[sc.day_of_week]}, P{sc.start_period}–{sc.end_period}
                         · {sc.classroom.room_code}, {campusShort(sc.classroom.campus)}
                       </span>
+                    {:else}
+                      <span class="text-slate-400">Schedule not assigned</span>
                     {/each}
                   </td>
                   <td class="px-4 py-3 text-slate-800">{section.lecturer.full_name}</td>
                   <td class="px-4 py-3 text-right">
                     <button
                       type="button"
-                      disabled={locked || busy}
+                      disabled={locked || busy || !registerable}
                       class={action + " text-xs"}
                       onclick={() => registerSection(section)}
                     >
@@ -599,6 +687,13 @@
               <span class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-mono text-sm font-bold text-brand-950">
                   {section.section_code}
+                  {#if section.seats_available <= 0}
+                    <span
+                      class="ml-1 rounded bg-rose-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-800"
+                    >
+                      Full
+                    </span>
+                  {/if}
                 </span>
                 <span class="tabular-nums text-slate-500">
                   {section.seats_available}/{section.capacity} seats · {section.lecturer.full_name}

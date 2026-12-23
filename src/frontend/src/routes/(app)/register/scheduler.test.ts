@@ -1,5 +1,10 @@
 import { expect, it } from "vite-plus/test";
-import { generateSchedules, normalizeText } from "./scheduler";
+import {
+  generateSchedules,
+  isSectionRegisterable,
+  normalizeText,
+  reconcileSelections,
+} from "./scheduler";
 import type { CourseGroup, Section, TimetableEntry } from "./registration";
 
 function makeSection(
@@ -8,12 +13,13 @@ function makeSection(
   sectionCode: string,
   credits: number,
   meetings: { day: number; start: number; end: number }[],
+  seatsAvailable = 20,
 ): Section {
   return {
     id,
     section_code: sectionCode,
     capacity: 40,
-    seats_available: 20,
+    seats_available: seatsAvailable,
     course: { id: code, code, name: `Course ${code}`, credits, kind: "course" },
     lecturer: { id: "1", full_name: "Dr. Demo" },
     schedules: meetings.map((m, i) => ({
@@ -36,8 +42,8 @@ function makeGroup(code: string, sections: Section[]): CourseGroup {
     kind: "course",
     sections,
     practice: [],
-    seatsAvailable: 40,
-    capacity: 80,
+    seatsAvailable: sections.reduce((sum, s) => sum + s.seats_available, 0),
+    capacity: sections.reduce((sum, s) => sum + s.capacity, 0),
     registered: false,
   };
 }
@@ -50,31 +56,38 @@ it("normalizes Vietnamese accents for search", () => {
 it("generates only non-overlapping schedule combinations", () => {
   const a1 = makeSection("a1", "CSC10001", "01", 4, [{ day: 2, start: 1, end: 5 }]);
   const a2 = makeSection("a2", "CSC10001", "02", 4, [{ day: 3, start: 1, end: 5 }]);
-  const b1 = makeSection("b1", "CSC10002", "01", 4, [{ day: 2, start: 3, end: 5 }]); // clashes with a1
+  const b1 = makeSection("b1", "CSC10002", "01", 4, [{ day: 2, start: 3, end: 5 }]);
   const b2 = makeSection("b2", "CSC10002", "02", 4, [{ day: 4, start: 1, end: 5 }]);
 
-  const results = generateSchedules({
+  const res = generateSchedules({
     groups: [makeGroup("CSC10001", [a1, a2]), makeGroup("CSC10002", [b1, b2])],
     selectedCourseCodes: ["CSC10001", "CSC10002"],
   });
 
-  expect(results).toHaveLength(3);
-  expect(results.some((r) => r.sections.includes(a1) && r.sections.includes(b1))).toBe(false);
+  expect(res.schedules).toHaveLength(3);
+  expect(res.truncated).toBe(false);
+  expect(res.timedOut).toBe(false);
+  expect(res.schedules.some((r) => r.sections.includes(a1) && r.sections.includes(b1))).toBe(false);
 });
 
-it("excludes candidates that conflict with already-enrolled timetable entries", () => {
+it("excludes candidates conflicting with enrolled classes and flags conflicted days off", () => {
   const a1 = makeSection("a1", "CSC10001", "01", 4, [{ day: 2, start: 1, end: 4 }]);
   const a2 = makeSection("a2", "CSC10001", "02", 4, [{ day: 5, start: 1, end: 4 }]);
   const enrolled = [{ day_of_week: 2, start_period: 3, end_period: 5 }] as TimetableEntry[];
 
-  const results = generateSchedules({
+  const res = generateSchedules({
     groups: [makeGroup("CSC10001", [a1, a2])],
     selectedCourseCodes: ["CSC10001"],
     existingTimetable: enrolled,
+    filterDaysOff: [2],
   });
 
-  expect(results).toHaveLength(1);
-  expect(results[0].sections[0].id).toBe("a2");
+  expect(res.schedules).toHaveLength(1);
+  expect(res.schedules[0].sections[0].id).toBe("a2");
+  expect(res.conflictedDaysOff).toEqual([2]);
+  // Study days must include Monday (enrolled) + Thursday (a2) = 2 study days, 5 days off.
+  expect(res.schedules[0].studyDays).toEqual([2, 5]);
+  expect(res.schedules[0].daysOff.length).toBe(5);
 });
 
 it("filters required days off and sorts by days off count", () => {
@@ -83,15 +96,80 @@ it("filters required days off and sorts by days off count", () => {
   const b1 = makeSection("b1", "CSC10002", "01", 3, [{ day: 2, start: 6, end: 8 }]);
   const b2 = makeSection("b2", "CSC10002", "02", 3, [{ day: 4, start: 1, end: 3 }]);
 
-  const withoutFri = generateSchedules({
+  const res = generateSchedules({
     groups: [makeGroup("CSC10001", [a1, a2]), makeGroup("CSC10002", [b1, b2])],
     selectedCourseCodes: ["CSC10001", "CSC10002"],
     filterDaysOff: [6],
     sortBy: "days_off_desc",
   });
 
-  expect(withoutFri).toHaveLength(2);
-  // a1 + b1 shares Monday (6 days off) and must rank before a1 + b2 (5 days off).
-  expect(withoutFri[0].daysOff.length).toBe(6);
-  expect(withoutFri[1].daysOff.length).toBe(5);
+  expect(res.schedules).toHaveLength(2);
+  expect(res.schedules[0].daysOff.length).toBe(6);
+  expect(res.schedules[1].daysOff.length).toBe(5);
+});
+
+it("flags truncated results when combinations hit maxResults", () => {
+  const a1 = makeSection("a1", "CSC10001", "01", 3, [{ day: 2, start: 1, end: 2 }]);
+  const a2 = makeSection("a2", "CSC10001", "02", 3, [{ day: 3, start: 1, end: 2 }]);
+  const b1 = makeSection("b1", "CSC10002", "01", 3, [{ day: 4, start: 1, end: 2 }]);
+  const b2 = makeSection("b2", "CSC10002", "02", 3, [{ day: 5, start: 1, end: 2 }]);
+
+  const res = generateSchedules({
+    groups: [makeGroup("CSC10001", [a1, a2]), makeGroup("CSC10002", [b1, b2])],
+    selectedCourseCodes: ["CSC10001", "CSC10002"],
+    maxResults: 2,
+  });
+
+  expect(res.schedules).toHaveLength(2);
+  expect(res.truncated).toBe(true);
+});
+
+it("reports timedOut when node budget is exceeded", () => {
+  const groups = Array.from({ length: 6 }, (_, i) =>
+    makeGroup(`C${i}`, [
+      makeSection(`c${i}-1`, `C${i}`, "01", 3, [{ day: i + 2, start: 1, end: 2 }]),
+      makeSection(`c${i}-2`, `C${i}`, "02", 3, [{ day: i + 2, start: 6, end: 7 }]),
+    ]),
+  );
+
+  const res = generateSchedules({
+    groups,
+    selectedCourseCodes: groups.map((g) => g.code),
+    maxNodes: 3,
+  });
+
+  expect(res.timedOut).toBe(true);
+});
+
+it("marks zero-seat or unscheduled sections as not registerable", () => {
+  const full = makeSection("f1", "CSC10001", "01", 3, [{ day: 2, start: 1, end: 3 }], 0);
+  const empty = makeSection("e1", "CSC10001", "02", 3, [], 10);
+  const open = makeSection("o1", "CSC10001", "03", 3, [{ day: 2, start: 1, end: 3 }], 5);
+
+  expect(isSectionRegisterable(full)).toBe(false);
+  expect(isSectionRegisterable(empty)).toBe(false);
+  expect(isSectionRegisterable(open)).toBe(true);
+});
+
+it("reconciles selected courses and section IDs after enrolling in course A", () => {
+  const b1 = makeSection("b1", "CSC10002", "01", 3, [{ day: 4, start: 1, end: 3 }]);
+  const b2 = makeSection("b2", "CSC10002", "02", 3, [{ day: 5, start: 1, end: 3 }]);
+  const remaining = [makeGroup("CSC10002", [b1, b2])];
+
+  const reconciled = reconcileSelections(remaining, new Set(["CSC10001", "CSC10002"]), {
+    CSC10001: ["a1"],
+    CSC10002: ["b1", "stale"],
+  });
+
+  expect(reconciled.changed).toBe(true);
+  expect([...reconciled.selectedCourses]).toEqual(["CSC10002"]);
+  expect(reconciled.sectionSelections).toEqual({ CSC10002: ["b1"] });
+
+  const solved = generateSchedules({
+    groups: remaining,
+    selectedCourseCodes: [...reconciled.selectedCourses],
+    sectionSelections: reconciled.sectionSelections,
+  });
+  expect(solved.schedules).toHaveLength(1);
+  expect(solved.schedules[0].sections[0].id).toBe("b1");
 });
