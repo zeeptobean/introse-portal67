@@ -4,6 +4,7 @@
   import { dateKey } from "#lib/academics/calendar";
   import { displayTime } from "../(staff)/staff";
   import { summarize, isPublished, classification } from "../grades/summary";
+  import { tuitionBalance } from "../tuition/balance";
   import Panel from "./Panel.svelte";
   import { openWindows, upcoming } from "./today";
   let { now, revision }: { now: Date; revision: number } = $props();
@@ -104,20 +105,22 @@
     </div>
     <Panel {revision} load={tuition} label="tuition">
       {#snippet children(t)}
+        {@const balance = tuitionBalance(t.balance_vnd)}
         {@render metric(
-          "Tuition balance",
-          t.balance_vnd.toLocaleString("en-US") + " ₫",
-          "All semesters · " + t.status.toLowerCase().replaceAll("_", " "),
+          "Tuition · " + balance.label,
+          balance.amount,
+          "All semesters",
           "/tuition",
+          balance.color,
         )}
       {/snippet}
     </Panel>
   </div>
 </div>
-{#snippet metric(label: string, value: string, hint: string, href: string)}
+{#snippet metric(label: string, value: string, hint: string, href: string, color = "")}
   <a {href} class="flex min-w-0 flex-col gap-1 border-slate-200 p-4 hover:bg-slate-50 sm:border-r">
     <span class="text-xs text-[#526174]">{label}</span>
-    <strong class="text-xl font-semibold tabular-nums">{value}</strong>
+    <strong class={"text-xl font-semibold tabular-nums " + color}>{value}</strong>
     <span class="text-xs text-[#526174]">{hint}</span>
   </a>
 {/snippet}

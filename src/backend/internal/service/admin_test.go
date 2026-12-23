@@ -116,9 +116,12 @@ func TestAdminOperations(t *testing.T) {
 	path, v = lookup("PA9999")
 	call(admin, "PUT", path, fmt.Sprintf(profile, v), 200)
 	call(lecturer.AccessToken, "GET", "/api/auth/me", "", 401)
-	call("", "POST", "/api/auth/login", `{"identifier":"PA9999","password":"longpassword1"}`, 403)
+	inactive := call("", "POST", "/api/auth/login", `{"identifier":"PA9999","password":"longpassword1"}`, 403)
 	call(admin, "PUT", "/api/admin/security", `{"min_password_length":13,"require_digit":true,"identifier_limit":1,"ip_limit":30}`, 200)
-	call("", "POST", "/api/auth/login", `{"identifier":"student1@portal67.test","password":"wrong"}`, 401)
+	wrong := call("", "POST", "/api/auth/login", `{"identifier":"student1@portal67.test","password":"wrong"}`, 401)
+	if inactive != wrong || strings.Contains(inactive, "inactive") {
+		t.Fatalf("login failure messages differ or disclose status: %s / %s", inactive, wrong)
+	}
 	call("", "POST", "/api/auth/login", `{"identifier":"24120001","password":"newpassword123"}`, 429)
 	path, v = lookup("QT0001")
 	call(admin, "PUT", path, fmt.Sprintf(profile, v), 403)

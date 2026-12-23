@@ -3056,7 +3056,7 @@ export interface operations {
         };
       };
       400: components["responses"]["BadRequest"];
-      /** @description `invalid student/staff ID or password` */
+      /** @description `invalid identifier or password` */
       401: {
         headers: {
           [name: string]: unknown;
@@ -3065,7 +3065,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `account is inactive` */
+      /** @description `invalid identifier or password` */
       403: {
         headers: {
           [name: string]: unknown;

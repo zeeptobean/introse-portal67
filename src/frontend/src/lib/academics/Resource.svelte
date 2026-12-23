@@ -21,7 +21,7 @@
     class="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900"
   >
     {error instanceof Error && error.message === "forbidden"
-      ? "This information is only available to students."
+      ? "You do not have access to this information."
       : "Could not load " + label + "."}
     <button class="font-semibold underline" onclick={() => retry++}>Try again</button>
   </div>

@@ -115,7 +115,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnauthorized, err.Error())
 		return
 	case errors.Is(err, ErrInactive):
-		httpx.Error(w, http.StatusForbidden, err.Error())
+		httpx.Error(w, http.StatusForbidden, ErrInvalidCredentials.Error())
 		return
 	case err != nil:
 		slog.ErrorContext(ctx, "log in", "error", err)

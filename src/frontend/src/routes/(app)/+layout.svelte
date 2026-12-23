@@ -27,6 +27,7 @@
   let notifications = $state<Notification[]>([]);
   let notifLoading = $state(false);
   let notifOpen = $state(false);
+  let profileOpen = $state(false);
 
   const unreadCount = $derived(notifications.filter((n) => !n.read_at).length);
   const unreadLabel = $derived(unreadCount > 99 ? "99+" : String(unreadCount));
@@ -157,6 +158,7 @@
   ]);
 
   const academicNavItems = $derived([
+    { label: "Section timetable", icon: CalendarBlankIcon, href: "/schedule" },
     { label: "Grade approvals", icon: GraduationCapIcon, href: "/grades/manage" },
     { label: "Courses and sections", icon: BooksIcon, href: "/sections" },
     { label: "Registration periods", icon: CalendarBlankIcon, href: "/windows" },
@@ -164,6 +166,7 @@
   ]);
 
   const lecturerNavItems = $derived([
+    { label: "Teaching schedule", icon: CalendarBlankIcon, href: "/schedule" },
     { label: "Teaching sections", icon: GraduationCapIcon, href: "/lecturer" },
   ]);
 
@@ -223,7 +226,15 @@
 
 <svelte:window
   onclick={(e) => {
-    if (notifOpen && !(e.target as Element).closest?.("[data-notifications]")) notifOpen = false;
+    const target = e.target as Element;
+    if (notifOpen && !target.closest?.("[data-notifications]")) notifOpen = false;
+    if (profileOpen && !target.closest?.("[data-profile-menu]")) profileOpen = false;
+  }}
+  onkeydown={(e) => {
+    if (e.key === "Escape") {
+      notifOpen = false;
+      profileOpen = false;
+    }
   }}
 />
 
@@ -285,7 +296,7 @@
               <summary
                 class="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100"
                 aria-label={unreadCount > 0
-                  ? `Notifications (${unreadLabel} unread)`
+                  ? `Notifications, ${unreadLabel} unread`
                   : "Notifications"}
               >
                 <span class="inline-flex shrink-0" aria-hidden="true">
@@ -318,7 +329,7 @@
                 {#if notifLoading && notifications.length === 0}
                   <p class="px-4 py-6 text-center text-xs text-slate-500">Loading…</p>
                 {:else if notifications.length === 0}
-                  <p class="px-4 py-6 text-centext-xs text-slate-5text-slate-500">
+                  <p class="px-4 py-6 text-center text-xs text-slate-600">
                     You have no notifications.
                   </p>
                 {:else}
@@ -356,7 +367,7 @@
             </details>
           </div>
         {/if}
-        <details class="relative select-none">
+        <details class="relative select-none" data-profile-menu bind:open={profileOpen}>
           <summary
             class="flex cursor-pointer list-none items-center gap-2 rounded py-1 text-left hover:bg-slate-50"
           >
@@ -387,6 +398,7 @@
           >
             <a
               href="/profile"
+              onclick={() => (profileOpen = false)}
               class="block rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
             >
               My profile
