@@ -21,3 +21,10 @@ Review is pending. Confirm the suggested room priority with academic staff. Theo
 - [x] Run 120 frontend tests, Svelte diagnostics, Vite+ checks and the production build. Three existing lint warnings remain.
 - [x] Exercise the built UI in Chromium with mocked responses. Check semester and course changes, separate gradebooks, mobile layout, format selection, duplicate codes, room suggestions, existing bookings and submitted meeting IDs.
 - [ ] Confirm concurrent saves and catalog refresh timing in the deployed service stack.
+
+## PR #87 review follow-up
+
+- **Tool and prompt** OpenAI Codex addressed the two findings from manual UI testing on PR #87.
+- **Changes** The section editor flags overlapping meetings before room selection, preserves selected rooms while times change and checks times before missing rooms on save. Theory and practice timetable cards now use plain text headers.
+- **Verification** Two regression tests reproduced the original issue. All 122 frontend tests, Svelte diagnostics and the production build passed after the fix. Vite+ reported three existing warnings. Chromium with mocked API responses covered adding and removing meetings, shared and adjacent periods, recovery of room selections and plain timetable headers at 390 and 1440 pixels.
+- **Human review** Pending reviewer confirmation on the updated branch.

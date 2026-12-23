@@ -1,7 +1,6 @@
 <script lang="ts">
   import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
   import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
-  import FlaskIcon from "phosphor-svelte/lib/FlaskIcon";
   import Panel from "#lib/Panel.svelte";
   import { periods, activeWeek, dateKey, weeks, type Term } from "#lib/academics/calendar";
   import {
@@ -47,15 +46,8 @@
     class={"relative rounded-md border-l-4 p-2 text-xs leading-5 [overflow-wrap:anywhere] " +
       courseColor(entry.course_code)}
   >
-    <div class="flex flex-wrap items-center gap-1 font-semibold">
-      {#if entry.session_type === "PRACTICE"}
-        <span class="inline-flex shrink-0" aria-hidden="true">
-          <FlaskIcon size={14} />
-        </span>
-        Practice
-      {:else}
-        Theory
-      {/if}
+    <div class="font-semibold">
+      {entry.session_type === "PRACTICE" ? "Practice" : "Theory"}
       · P{entry.start_period}–{entry.end_period}
     </div>
     <button

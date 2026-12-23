@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { roomOptions } from "./rooms";
-import { meeting, meetingsForCourse, newSection } from "./setup";
+import { meeting, meetingsForCourse, newSection, validate } from "./setup";
 import type { Schemas } from "../staff";
 
 const room: Schemas["CatalogClassroom"] = {
@@ -39,9 +39,47 @@ it("only suggests fitting labs for practice", () => {
   expect(roomOptions(rooms, [], draft, practice).available).toHaveLength(0);
 });
 
+it("withholds suggestions from both overlapping theory rows before a room is picked", () => {
+  const draft = newSection("1");
+  draft.section_code = "01";
+  draft.lecturers[0].lecturer_id = "1";
+  draft.schedules.push(meeting("THEORY"));
+  for (const row of draft.schedules) {
+    const options = roomOptions(rooms, [], draft, row);
+    expect(options.conflict).toBeDefined();
+    expect(options.available).toEqual([]);
+  }
+  expect(validate(draft, false, rooms)).toMatch(/overlap/);
+  draft.schedules.pop();
+  expect(roomOptions(rooms, [], draft, draft.schedules[0]).available[0].room).toBe(room);
+});
+
+it("blocks shared periods even in different rooms, but allows adjacent meetings", () => {
+  const draft = newSection("1");
+  const theory = draft.schedules[0];
+  theory.classroom_id = room.id;
+  const practice = {
+    ...meeting("PRACTICE"),
+    classroom_id: lab.id,
+    day_of_week: theory.day_of_week,
+    start_period: theory.end_period,
+    end_period: 6,
+  };
+  draft.schedules.push(practice);
+  const check = () => roomOptions(rooms, [booking], draft, practice, booking.id);
+  expect(check().available).toEqual([]);
+  practice.start_period++;
+  expect(check().available[0].room).toBe(lab);
+  expect(check().selected?.room).toBe(lab);
+  practice.start_period = 1;
+  practice.day_of_week++;
+  expect(check().available[0].room).toBe(lab);
+});
+
 it("excludes the edited section, other semesters, other days and closed bookings", () => {
   const draft = newSection("1");
-  const m = { ...draft.schedules[0], classroom_id: room.id };
+  const m = draft.schedules[0];
+  m.classroom_id = room.id;
   const check = (id?: string) =>
     roomOptions(rooms, [{ ...booking, publication_status: "DRAFT" }], draft, m, id).selected
       ?.reason;

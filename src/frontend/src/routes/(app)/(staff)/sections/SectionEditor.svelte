@@ -293,7 +293,7 @@
           </label>
           <label class="min-w-0">
             Room and campus
-            <select class={field} required bind:value={m.classroom_id}>
+            <select class={field} required disabled={!!choice.conflict} bind:value={m.classroom_id}>
               <option disabled value="">Choose a room</option>
               {#each choice.options as option (option.room.id)}
                 {@const r = option.room}
@@ -318,12 +318,18 @@
           class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600"
           role="status"
         >
-          {#if choice.selected?.reason}
+          {#if !choice.conflict && choice.selected?.reason}
             <span class="font-medium text-red-800">
               {choice.selected.room.room_code} · {choice.selected.reason}
             </span>
           {/if}
-          {#if !suggestion}
+          {#if choice.conflict}
+            <span class="font-medium text-red-800">
+              Overlaps another meeting in this section ({DAY_NAMES[choice.conflict.day_of_week]}
+              P{choice.conflict.start_period}–{choice.conflict.end_period}). Change the day or
+              periods to choose a room.
+            </span>
+          {:else if !suggestion}
             <span>No suitable room. Try a different time or capacity.</span>
           {:else}
             <span>

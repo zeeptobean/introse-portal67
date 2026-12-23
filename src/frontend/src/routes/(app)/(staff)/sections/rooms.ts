@@ -21,6 +21,8 @@ export function roomOptions(
   meeting: Meeting,
   editing?: string,
 ) {
+  // A section cannot meet twice at once, even in different rooms.
+  const conflict = draft.schedules.find((other) => other !== meeting && overlaps(meeting, other));
   const booked = new Map<string, string>();
   if (draft.publication_status !== "CLOSED") {
     for (const s of sections) {
@@ -43,12 +45,17 @@ export function roomOptions(
   });
   // Preserve labs for practice when a suitable regular room exists.
   const available = options
-    .filter((o) => !o.reason)
+    .filter((o) => !conflict && !o.reason)
     .sort(
       (a, b) =>
         Number(a.room.room_type === "COMPUTER_LAB") - Number(b.room.room_type === "COMPUTER_LAB") ||
         a.room.room_capacity - b.room.room_capacity ||
         byRoom(a.room, b.room),
     );
-  return { options, available, selected: options.find((o) => o.room.id === meeting.classroom_id) };
+  return {
+    conflict,
+    options,
+    available,
+    selected: options.find((o) => o.room.id === meeting.classroom_id),
+  };
 }

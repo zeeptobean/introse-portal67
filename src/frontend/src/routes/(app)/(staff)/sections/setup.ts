@@ -83,6 +83,13 @@ export function validate(setup: Setup, lab: boolean, rooms: Schemas["CatalogClas
     if (![m.start_period, m.end_period].every((p) => Number.isInteger(p) && p >= 1 && p <= 12))
       return "Choose whole periods from 1 to 12.";
     if (m.end_period < m.start_period) return "The last period cannot precede the first.";
+    for (let period = m.start_period; period <= m.end_period; period++) {
+      const key = m.day_of_week + "/" + period;
+      if (occupied.has(key)) return "Meetings in the same section cannot overlap.";
+      occupied.add(key);
+    }
+  }
+  for (const m of setup.schedules) {
     const room = rooms.find((r) => r.id === m.classroom_id);
     if (!room) return "Choose a room for every meeting.";
     if (m.session_type === "PRACTICE" && room.room_type !== "COMPUTER_LAB")
@@ -94,11 +101,6 @@ export function validate(setup: Setup, lab: boolean, rooms: Schemas["CatalogClas
         room.room_capacity +
         " seats. Choose a larger room or reduce capacity."
       );
-    for (let period = m.start_period; period <= m.end_period; period++) {
-      const key = m.day_of_week + "/" + period;
-      if (occupied.has(key)) return "Meetings in the same section cannot overlap.";
-      occupied.add(key);
-    }
   }
   return "";
 }
