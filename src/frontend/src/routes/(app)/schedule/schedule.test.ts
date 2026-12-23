@@ -1,6 +1,6 @@
 import { it, expect } from "vite-plus/test";
 import type { Section } from "../register/registration";
-import { daysForWeek, blocks, sectionEntries } from "./schedule";
+import { daysForWeek, blocks, pairOverlap, sectionEntries } from "./schedule";
 const term = { id: "1", name: "Fall", code: "1", starts_on: "2026-09-02", ends_on: "2026-09-06" };
 it("excludes weekdays outside the semester including a partial first week", () => {
   expect(daysForWeek(term, "2026-08-31", 0).map((d) => d.day)).toEqual([4, 5, 6, 7, 8]);
@@ -72,4 +72,33 @@ it("keeps closed sections visible without marking their rooms as booked", () => 
   closed.publication_status = "CLOSED";
   const entries = sectionEntries([closed, section("2", "A", "1")], term.id, true);
   expect(entries.map((e) => e.conflicts_with)).toEqual([[], []]);
+});
+
+it("labels the exact shared periods of a pair in either order", () => {
+  const first = section("13002", "A", "F102");
+  const second = section("10003", "A", "E203");
+  first.schedules[0].end_period = 5;
+  second.schedules[0].start_period = 3;
+  second.schedules[0].end_period = 5;
+  const pair = sectionEntries([first, second], term.id, false);
+  expect(pairOverlap(pair)).toBe("P3–5");
+  expect(pairOverlap([pair[1], pair[0]])).toBe("P3–5");
+  first.schedules[0].end_period = 3;
+  expect(pairOverlap(sectionEntries([first, second], term.id, false))).toBe("P3");
+});
+
+it("keeps individual warnings for filtered and multi-class conflicts", () => {
+  const rows = sectionEntries(
+    [section("1", "A", "1"), section("2", "A", "2"), section("3", "B", "2")],
+    term.id,
+    true,
+  );
+  expect(pairOverlap(rows)).toBeNull();
+  expect(pairOverlap(rows.slice(0, 2))).toBeNull();
+  expect(pairOverlap([rows[0]])).toBeNull();
+});
+
+it("does not label unrelated parallel classes as conflicts", () => {
+  const rows = sectionEntries([section("1", "A", "1"), section("2", "B", "2")], term.id, true);
+  expect(pairOverlap(rows)).toBeNull();
 });

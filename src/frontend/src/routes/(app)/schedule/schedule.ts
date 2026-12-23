@@ -29,6 +29,23 @@ export type ClassEntry = Omit<TimetableEntry, "enrollment_id"> & {
   lecturer_id?: string;
 };
 
+// Only share a warning when both cards describe the same, fully visible conflict.
+// Staff filters can hide other clashes, and concurrent sections can be independent.
+export function pairOverlap(entries: ClassEntry[]) {
+  if (entries.length !== 2) return null;
+  const [a, b] = entries;
+  if (
+    a.conflicts_with?.length !== 1 ||
+    a.conflicts_with[0] !== b.id ||
+    b.conflicts_with?.length !== 1 ||
+    b.conflicts_with[0] !== a.id
+  )
+    return null;
+  const start = Math.max(a.start_period, b.start_period);
+  const end = Math.min(a.end_period, b.end_period);
+  return start === end ? `P${start}` : `P${start}–${end}`;
+}
+
 export function sectionEntries(sections: Section[], termId: string, staff: boolean): ClassEntry[] {
   const entries: ClassEntry[] = [];
   for (const section of sections) {
