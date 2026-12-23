@@ -57,6 +57,35 @@ export function isSectionRegisterable(section: Section): boolean {
   );
 }
 
+/** Stable signature for a section's meetings so refreshes that move a class invalidate stale results. */
+export function sectionMeetingSignature(section: Pick<Section, "schedules">): string {
+  return section.schedules
+    .map(
+      (sc) =>
+        `${sc.day_of_week}-${sc.start_period}-${sc.end_period}-${sc.session_type}-${sc.classroom.room_code}`,
+    )
+    .sort()
+    .join("|");
+}
+
+/**
+ * Returns true if any generated option references a section that was removed from the
+ * current catalog or whose meeting schedule changed since the search ran.
+ */
+export function isSolveResultStale(
+  result: SolveResult,
+  liveSectionsById: Map<string, Section>,
+): boolean {
+  for (const schedule of result.schedules) {
+    for (const s of schedule.sections) {
+      const live = liveSectionsById.get(String(s.id));
+      if (!live) return true;
+      if (sectionMeetingSignature(live) !== sectionMeetingSignature(s)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Drop course codes and section IDs that are no longer present in `availableGroups`
  * (e.g., after enrolling in a course or refreshing the catalog).

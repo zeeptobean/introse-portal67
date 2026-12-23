@@ -18,6 +18,7 @@
   import {
     generateSchedules,
     isSectionRegisterable,
+    isSolveResultStale,
     normalizeText,
     reconcileSelections,
     type SortMode,
@@ -55,6 +56,7 @@
   let filterDaysOff = $state<number[]>([]);
   let solveResult = $state<SolveResult | null>(null);
   let activeIndex = $state(0);
+  let staleNotice = $state(false);
 
   const registeredCourseCodes = $derived.by(() => {
     const set = new Set<string>(timetable.map((t) => t.course_code));
@@ -105,6 +107,15 @@
   const results = $derived(solveResult?.schedules ?? []);
   const activeSchedule = $derived(results[activeIndex]);
   const blockedByTimetableError = $derived(avoidEnrolled && Boolean(timetableError));
+
+  // Invalidate generated options when any referenced section is removed or rescheduled.
+  $effect(() => {
+    if (solveResult && isSolveResultStale(solveResult, liveSectionsById)) {
+      solveResult = null;
+      activeIndex = 0;
+      staleNotice = true;
+    }
+  });
 
   interface GridBlock {
     key: string;
@@ -164,6 +175,7 @@
   function clearResults() {
     solveResult = null;
     activeIndex = 0;
+    staleNotice = false;
   }
 
   function dayGroups(day: number) {
@@ -261,6 +273,7 @@
 
   function runSolver() {
     if (blockedByTimetableError) return;
+    staleNotice = false;
     solveResult = generateSchedules({
       groups: allGroups,
       selectedCourseCodes: [...selectedCourses],
@@ -283,9 +296,9 @@
     activeIndex = (activeIndex + 1) % results.length;
   }
 
-  function registerSection(section: Section) {
-    const live = liveSectionsById.get(String(section.id)) ?? section;
-    if (!isSectionRegisterable(live) || !canRegisterSection(live)) return;
+  function registerSection(sectionId: string) {
+    const live = liveSectionsById.get(String(sectionId));
+    if (!live || !isSectionRegisterable(live) || !canRegisterSection(live)) return;
     const group = allGroups.find((g) => g.code === live.course.code);
     if (!group) return;
     onRegister({ ...group, sections: [live] });
@@ -526,6 +539,11 @@
           No conflict-free schedule matches your selected courses and required days off. Try
           clearing a day-off filter or allowing more sections.
         </p>
+      {:else if staleNotice}
+        <p class="border-t border-slate-200 pt-3 text-sm text-amber-800" role="status">
+          The course catalog changed since your last search. Click Generate schedules to refresh
+          options.
+        </p>
       {/if}
     </div>
 
@@ -608,16 +626,25 @@
             </thead>
             <tbody class="divide-y divide-slate-200">
               {#each activeSchedule.sections as section, i (section.id)}
-                {@const live = liveSectionsById.get(String(section.id)) ?? section}
-                {@const enrolled = registeredCourseCodes.has(live.course.code)}
-                {@const eligible = canRegisterSection(live)}
-                {@const registerable = !enrolled && eligible && isSectionRegisterable(live)}
+                {@const live = liveSectionsById.get(String(section.id))}
+                {@const enrolled = live ? registeredCourseCodes.has(live.course.code) : false}
+                {@const eligible = live ? canRegisterSection(live) : false}
+                {@const registerable = Boolean(
+                  live && !enrolled && eligible && isSectionRegisterable(live),
+                )}
+                {@const shown = live ?? section}
                 <tr class="hover:bg-slate-50">
                   <td class="px-4 py-3 text-center tabular-nums text-slate-500">{i + 1}</td>
                   <td class="px-4 py-3">
                     <span class="block font-semibold text-brand-950">
-                      {live.course.code} · {live.section_code}
-                      {#if enrolled}
+                      {shown.course.code} · {shown.section_code}
+                      {#if !live}
+                        <span
+                          class="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700"
+                        >
+                          Removed
+                        </span>
+                      {:else if enrolled}
                         <span
                           class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800"
                         >
@@ -644,11 +671,11 @@
                       {/if}
                     </span>
                     <span class="block text-xs text-slate-600">
-                      {live.course.name} ({live.course.credits} cr)
+                      {shown.course.name} ({shown.course.credits} cr)
                     </span>
                   </td>
                   <td class="px-4 py-3 text-xs text-slate-700">
-                    {#each live.schedules as sc (sc.id)}
+                    {#each shown.schedules as sc (sc.id)}
                       <span class="block tabular-nums">
                         {cap(sc.session_type)}: {DAY_NAMES[sc.day_of_week]}, P{sc.start_period}–{sc.end_period}
                         · {sc.classroom.room_code}, {campusShort(sc.classroom.campus)}
@@ -657,13 +684,13 @@
                       <span class="text-slate-400">Schedule not assigned</span>
                     {/each}
                   </td>
-                  <td class="px-4 py-3 text-slate-800">{live.lecturer.full_name}</td>
+                  <td class="px-4 py-3 text-slate-800">{shown.lecturer.full_name}</td>
                   <td class="px-4 py-3 text-right">
                     <button
                       type="button"
                       disabled={locked || busy || !registerable}
                       class={action + " text-xs"}
-                      onclick={() => registerSection(live)}
+                      onclick={() => registerSection(section.id)}
                     >
                       Register
                     </button>

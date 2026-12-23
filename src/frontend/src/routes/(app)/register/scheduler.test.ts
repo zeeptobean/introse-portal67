@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   generateSchedules,
   isSectionRegisterable,
+  isSolveResultStale,
   normalizeText,
   reconcileSelections,
 } from "./scheduler";
@@ -228,4 +229,37 @@ it("reconciles selected courses and section IDs after enrolling in course A", ()
   });
   expect(solved.schedules).toHaveLength(1);
   expect(solved.schedules[0].sections[0].id).toBe("b1");
+});
+
+it("marks solve results stale when a generated section is removed from the catalog", () => {
+  const b1 = makeSection("b1", "CSC10002", "01", 3, [{ day: 2, start: 1, end: 3 }]);
+  const b2 = makeSection("b2", "CSC10002", "02", 3, [{ day: 4, start: 1, end: 3 }]);
+  const res = generateSchedules({
+    groups: [makeGroup("CSC10002", [b1, b2])],
+    selectedCourseCodes: ["CSC10002"],
+  });
+
+  // Catalog refreshes with only B2 (B1 disappeared).
+  const liveMap = new Map<string, Section>([["b2", b2]]);
+  expect(isSolveResultStale(res, liveMap)).toBe(true);
+  expect(
+    isSolveResultStale(
+      res,
+      new Map([
+        ["b1", b1],
+        ["b2", b2],
+      ]),
+    ),
+  ).toBe(false);
+});
+
+it("marks solve results stale when a generated section moves to another day", () => {
+  const b1Mon = makeSection("b1", "CSC10002", "01", 3, [{ day: 2, start: 1, end: 3 }]);
+  const res = generateSchedules({
+    groups: [makeGroup("CSC10002", [b1Mon])],
+    selectedCourseCodes: ["CSC10002"],
+  });
+
+  const b1Wed = makeSection("b1", "CSC10002", "01", 3, [{ day: 4, start: 1, end: 3 }]);
+  expect(isSolveResultStale(res, new Map([["b1", b1Wed]]))).toBe(true);
 });
