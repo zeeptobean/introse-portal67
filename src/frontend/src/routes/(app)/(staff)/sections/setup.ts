@@ -1,6 +1,6 @@
 import type { Schemas } from "../staff";
 export type Setup = Schemas["SectionSetup"];
-type Meeting = Setup["schedules"][number];
+export type Meeting = Setup["schedules"][number];
 export function meeting(session_type: Meeting["session_type"]): Meeting {
   return {
     session_type,
@@ -10,10 +10,18 @@ export function meeting(session_type: Meeting["session_type"]): Meeting {
     end_period: 3,
   };
 }
-export function newSection(term_id: string): Setup {
+export function meetingsForCourse(schedules: Meeting[], practice: boolean) {
+  const meetings = schedules.filter((m) => practice || m.session_type === "THEORY");
+  if (!meetings.some((m) => m.session_type === "THEORY")) meetings.unshift(meeting("THEORY"));
+  if (practice && !meetings.some((m) => m.session_type === "PRACTICE"))
+    meetings.push(meeting("PRACTICE"));
+  return meetings;
+}
+
+export function newSection(term_id: string, course?: Schemas["CatalogCourse"]): Setup {
   return {
     term_id,
-    course_id: "",
+    course_id: course?.id ?? "",
     section_code: "",
     capacity: 40,
     program_track: "STANDARD",
@@ -21,7 +29,7 @@ export function newSection(term_id: string): Setup {
     is_cross_enrollment_allowed: false,
     publication_status: "PUBLISHED",
     lecturers: [{ lecturer_id: "", role: "PRIMARY" }],
-    schedules: [meeting("THEORY")],
+    schedules: meetingsForCourse([], course?.has_lab ?? false),
   };
 }
 export function fromSection(s: Schemas["Section"], staff: Schemas["SectionLecturer"][]): Setup {
@@ -75,6 +83,13 @@ export function validate(setup: Setup, lab: boolean, rooms: Schemas["CatalogClas
     if (![m.start_period, m.end_period].every((p) => Number.isInteger(p) && p >= 1 && p <= 12))
       return "Choose whole periods from 1 to 12.";
     if (m.end_period < m.start_period) return "The last period cannot precede the first.";
+    for (let period = m.start_period; period <= m.end_period; period++) {
+      const key = m.day_of_week + "/" + period;
+      if (occupied.has(key)) return "Meetings in the same section cannot overlap.";
+      occupied.add(key);
+    }
+  }
+  for (const m of setup.schedules) {
     const room = rooms.find((r) => r.id === m.classroom_id);
     if (!room) return "Choose a room for every meeting.";
     if (m.session_type === "PRACTICE" && room.room_type !== "COMPUTER_LAB")
@@ -86,11 +101,6 @@ export function validate(setup: Setup, lab: boolean, rooms: Schemas["CatalogClas
         room.room_capacity +
         " seats. Choose a larger room or reduce capacity."
       );
-    for (let period = m.start_period; period <= m.end_period; period++) {
-      const key = m.day_of_week + "/" + period;
-      if (occupied.has(key)) return "Meetings in the same section cannot overlap.";
-      occupied.add(key);
-    }
   }
   return "";
 }

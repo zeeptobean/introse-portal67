@@ -356,7 +356,9 @@
         />{/if}
 
       <section class="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        {#if hasRubric}
+        {#if roster.length === 0}
+          <p class="px-5 py-6 text-sm text-slate-600">No students are enrolled in this section.</p>
+        {:else if hasRubric}
           <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
               <thead>
@@ -458,7 +460,7 @@
       <div class="mt-5 flex flex-wrap items-center gap-3">
         <button
           onclick={save}
-          disabled={saving || readOnly}
+          disabled={saving || readOnly || roster.length === 0}
           class="cursor-pointer rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:cursor-default disabled:opacity-60"
         >
           Save scores

@@ -1,7 +1,6 @@
 <script lang="ts">
   import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
   import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
-  import FlaskIcon from "phosphor-svelte/lib/FlaskIcon";
   import Panel from "#lib/Panel.svelte";
   import { periods, activeWeek, dateKey, weeks, type Term } from "#lib/academics/calendar";
   import {
@@ -13,7 +12,7 @@
     campusShort,
   } from "../register/registration";
   import { TEACHING_ROLE_LABELS } from "../lecturer/lecturer";
-  import { blocks, daysForWeek, type ClassEntry } from "./schedule";
+  import { blocks, daysForWeek, pairOverlap, type ClassEntry } from "./schedule";
   let {
     term,
     entries,
@@ -42,24 +41,17 @@
     "rounded-md bg-white p-2 ring-1 ring-slate-300 hover:bg-slate-100 disabled:opacity-40";
 </script>
 
-{#snippet card(entry: ClassEntry)}
+{#snippet card(entry: ClassEntry, sharedWarning: boolean)}
   <div
-    class={"relative rounded-md border-l-4 p-2 text-xs leading-5 [overflow-wrap:anywhere] " +
+    class={"relative rounded-md border-l-4 p-2 text-xs [overflow-wrap:anywhere] " +
       courseColor(entry.course_code)}
   >
-    <div class="flex flex-wrap items-center gap-1 font-semibold">
-      {#if entry.session_type === "PRACTICE"}
-        <span class="inline-flex shrink-0" aria-hidden="true">
-          <FlaskIcon size={14} />
-        </span>
-        Practice
-      {:else}
-        Theory
-      {/if}
+    <div class="font-semibold">
+      {entry.session_type === "PRACTICE" ? "Practice" : "Theory"}
       · P{entry.start_period}–{entry.end_period}
     </div>
     <button
-      class="mt-1 text-left text-sm font-bold hover:underline after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2"
+      class="my-1 block text-left text-sm leading-tight font-bold hover:underline after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2"
       onclick={() => (selected = entry)}
       aria-label={"Class details for " + entry.course_code + " " + entry.section_code}
     >
@@ -71,18 +63,29 @@
         entry.classroom.campus,
       )}
     </p>
-    <p>{entry.lecturer_name}</p>
-    {#if entry.teaching_role}<p class="font-semibold">
-        {TEACHING_ROLE_LABELS[entry.teaching_role]}
-      </p>{/if}
+    <p>{entry.teaching_role ? TEACHING_ROLE_LABELS[entry.teaching_role] : entry.lecturer_name}</p>
     {#if entry.publication_status && entry.publication_status !== "PUBLISHED"}
       <p class="font-semibold">{entry.publication_status}</p>
     {/if}
-    {#if entry.conflicts_with?.length}
+    {#if !sharedWarning && entry.conflicts_with?.length}
       <p class="mt-2 rounded bg-red-100 px-2 py-1 font-semibold text-red-900">
         Overlaps {overlapNames(entry)}
       </p>
     {/if}
+  </div>
+{/snippet}
+
+{#snippet meetingGroup(meetings: ClassEntry[])}
+  {@const overlap = pairOverlap(meetings)}
+  <div class="space-y-1">
+    {#if overlap}
+      <p class="rounded-md bg-red-100 px-1 py-1 text-center text-xs font-semibold text-red-900">
+        Overlap · {overlap}
+      </p>
+    {/if}
+    {#each meetings as entry (entry.id)}
+      {@render card(entry, !!overlap)}
+    {/each}
   </div>
 {/snippet}
 
@@ -168,9 +171,9 @@
               {:else if group.start === period}
                 <td
                   rowspan={group.end - group.start + 1}
-                  class="space-y-1 border border-slate-200 p-1 align-top"
+                  class="border border-slate-200 p-1 align-top"
                 >
-                  {#each group.entries as entry}{@render card(entry)}{/each}
+                  {@render meetingGroup(group.entries)}
                 </td>
               {/if}
             {/each}
@@ -184,7 +187,7 @@
       {#if d.groups.length}
         <section class="space-y-2">
           <h2 class="font-semibold">{DAY_NAMES[d.day]} · {d.date}</h2>
-          {#each d.groups as group}{#each group.entries as entry}{@render card(entry)}{/each}{/each}
+          {#each d.groups as group}{@render meetingGroup(group.entries)}{/each}
         </section>
       {/if}
     {/each}
@@ -206,6 +209,10 @@
       </dd>
       <dt>Primary lecturer</dt>
       <dd>{selected.lecturer_name}</dd>
+      {#if selected.teaching_role}
+        <dt>Your role</dt>
+        <dd>{TEACHING_ROLE_LABELS[selected.teaching_role]}</dd>
+      {/if}
       <dt>Day and time</dt>
       <dd>
         {DAY_NAMES[selected.day_of_week]}, P{selected.start_period}–{selected.end_period} · {periods[

@@ -133,12 +133,31 @@
       />
     </label>
   </div>
-  <label>
-    <input type="checkbox" class="mr-2" bind:checked={course.has_lab} />
-    Requires a computer lab
-  </label>
-  <p class="text-xs text-[#526174]">
-    Lab courses require a practice meeting in every section. This choice is fixed once a section
-    exists.
-  </p>
+  <fieldset>
+    <legend class="font-semibold">Meeting format</legend>
+    <div class="mt-2 grid gap-3 sm:grid-cols-2">
+      {#each [false, true] as practice}
+        <label
+          class="cursor-pointer rounded-lg border border-slate-300 p-3 has-checked:border-emerald-700 has-checked:bg-emerald-50"
+        >
+          <input
+            type="radio"
+            name="format"
+            class="mr-1 accent-emerald-800"
+            bind:group={course.has_lab}
+            value={practice}
+          />
+          {practice ? "Theory and practice" : "Theory only"}
+          <span class="mt-1 block text-xs font-normal text-slate-600">
+            {practice
+              ? "Each section needs a theory meeting and a practice session in a computer lab."
+              : "Each section needs at least one theory meeting."}
+          </span>
+        </label>
+      {/each}
+    </div>
+    <p class="mt-2 text-xs text-slate-600">
+      Choose rooms and times for each section. The format is fixed once a section exists.
+    </p>
+  </fieldset>
 </Editor>
