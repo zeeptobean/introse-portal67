@@ -1,6 +1,32 @@
+import { DAY_NAMES } from "../register/registration";
+import { sectionEntries } from "../schedule/schedule";
 import type { Section } from "./lecturer";
 
 type Assignment = Pick<Section, "term" | "course" | "section_code">;
+
+// Compare the full timetable so filtering out the other section keeps its warning visible.
+export function teachingConflicts(sections: Section[]) {
+  const warnings = new Map<string, string[]>();
+  for (const termId of new Set(sections.map((s) => s.term.id))) {
+    const entries = sectionEntries(sections, termId, false);
+    const meetings = new Map(entries.map((entry) => [entry.id, entry]));
+    for (const entry of entries) {
+      for (const id of entry.conflicts_with) {
+        const other = meetings.get(id);
+        if (!other || other.section_id === entry.section_id) continue;
+        const start = Math.max(entry.start_period, other.start_period);
+        const end = Math.min(entry.end_period, other.end_period);
+        const periods = start === end ? `period ${start}` : `periods ${start}–${end}`;
+        const messages = warnings.get(entry.id) ?? [];
+        messages.push(
+          `Conflicts with ${other.course_code} section ${other.section_code} on ${DAY_NAMES[entry.day_of_week]}, ${periods}.`,
+        );
+        warnings.set(entry.id, messages);
+      }
+    }
+  }
+  return warnings;
+}
 
 export function teachingGroups<T extends Assignment>(
   sections: T[],

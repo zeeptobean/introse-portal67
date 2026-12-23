@@ -517,7 +517,7 @@
   <div
     class="mt-5 flex items-start gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800"
   >
-    <WarningIcon size={18} class="mt-0.5 shrink-0" />
+    <WarningIcon size={18} class="mt-0.5 shrink-0" aria-hidden="true" />
     <p>Payments are simulated records only. No real bank transaction takes place.</p>
   </div>
 {/if}

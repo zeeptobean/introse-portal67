@@ -109,7 +109,7 @@
         <p class="mt-1 text-xs text-slate-500">
           {statusLabels[selectedTerm.status] ?? selectedTerm.status}
           {#if selectedTerm.balance_vnd > 0 && selectedTerm.term.ends_on}<span
-              class="text-slate-400"
+              class="text-slate-600"
             >
               · Semester ends {formatDate(selectedTerm.term.ends_on)}
             </span>{/if}
@@ -150,7 +150,7 @@
               </tr>
             {:else}
               <tr>
-                <td colspan="2" class="px-5 py-6 text-center text-sm text-slate-400">
+                <td colspan="2" class="px-5 py-6 text-center text-sm text-slate-600">
                   No charges.
                 </td>
               </tr>
@@ -194,7 +194,7 @@
               </tr>
             {:else}
               <tr>
-                <td colspan="3" class="px-5 py-6 text-center text-sm text-slate-400">
+                <td colspan="3" class="px-5 py-6 text-center text-sm text-slate-600">
                   No payments.
                 </td>
               </tr>
@@ -208,7 +208,7 @@
     <div
       class="mt-5 flex items-start gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800"
     >
-      <WarningIcon size={18} class="mt-0.5 shrink-0" />
+      <WarningIcon size={18} class="mt-0.5 shrink-0" aria-hidden="true" />
       <p>
         <span class="font-semibold">Simulated records.</span>
         Only recorded payments count toward tuition. No real bank transaction takes place in this prototype.

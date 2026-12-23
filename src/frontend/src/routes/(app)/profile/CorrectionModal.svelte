@@ -182,14 +182,14 @@
         onclick={onclose}
         aria-label="Close"
       >
-        <XIcon size={18} />
+        <XIcon size={18} aria-hidden="true" />
       </button>
     </div>
 
     {#if done}
       <!-- Success -->
       <div class="px-5 py-8 text-center">
-        <CheckCircleIcon size={40} class="mx-auto text-emerald-600" />
+        <CheckCircleIcon size={40} class="mx-auto text-emerald-600" aria-hidden="true" />
         <h3 class="mt-2 text-lg font-semibold text-brand-950">Correction request submitted</h3>
         <p class="mt-1 text-sm text-slate-600">
           Tracking code <span class="font-mono font-semibold text-slate-900">
@@ -273,7 +273,7 @@
               <label
                 class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-400 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
-                <PaperclipIcon size={15} />
+                <PaperclipIcon size={15} aria-hidden="true" />
                 Attach files
                 <input
                   type="file"
@@ -302,7 +302,7 @@
                       onclick={() => removeAttachment(i)}
                       aria-label="Remove {a.name}"
                     >
-                      <TrashIcon size={14} />
+                      <TrashIcon size={14} aria-hidden="true" />
                     </button>
                   </li>
                 {/each}

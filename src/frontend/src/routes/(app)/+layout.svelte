@@ -287,7 +287,7 @@
               <summary
                 class="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100"
                 aria-label={unreadCount > 0
-                  ? `Notifications (${unreadLabel} unread)`
+                  ? `Notifications, ${unreadLabel} unread`
                   : "Notifications"}
               >
                 <span class="inline-flex shrink-0" aria-hidden="true">
@@ -320,7 +320,7 @@
                 {#if notifLoading && notifications.length === 0}
                   <p class="px-4 py-6 text-center text-xs text-slate-500">Loading…</p>
                 {:else if notifications.length === 0}
-                  <p class="px-4 py-6 text-centext-xs text-slate-5text-slate-500">
+                  <p class="px-4 py-6 text-center text-xs text-slate-600">
                     You have no notifications.
                   </p>
                 {:else}
