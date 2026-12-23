@@ -383,7 +383,7 @@
         Selected: <strong class="text-brand-950">{selectedCourses.size}</strong>
         course(s) ·
         <strong class="text-brand-950">{selectedCredits}</strong>
-         credits
+        credits
       </p>
       <button
         type="button"
