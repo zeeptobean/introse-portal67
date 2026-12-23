@@ -9,6 +9,7 @@
   import { canRegister, type Petition } from "./petitions";
   import SectionPickerModal from "./SectionPickerModal.svelte";
   import PlannerPanel from "./PlannerPanel.svelte";
+  import AutoSchedulePanel from "./AutoSchedulePanel.svelte";
   import type {
     CourseGroup,
     Enrollment,
@@ -60,11 +61,12 @@
     flash("err", "Check the section’s petition status before registering.");
   }
 
-  let tab = $state<"catalog" | "mine" | "planner">("catalog");
+  let tab = $state<"catalog" | "mine" | "planner" | "auto">("catalog");
   let term = $state<Term | undefined>();
   let sections = $state<Section[]>([]);
   let enrollments = $state<Enrollment[]>([]);
   let timetable = $state<TimetableEntry[]>([]);
+  let timetableError = $state("");
   let plannerError = $state("");
   let drafts = $state<PlannerDraft[]>([]);
 
@@ -167,9 +169,13 @@
     } else catalogError = res.error?.error ?? "The catalog request failed.";
   }
 
+  let mineRequestId = 0;
+
   async function loadMine() {
     if (!term) return;
-    const query = { term_id: Number(term.id) };
+    const requestId = ++mineRequestId;
+    const requestTermId = term.id;
+    const query = { term_id: Number(requestTermId) };
     const [enRes, ttRes, draftRes] = await Promise.all([
       api.GET("/api/registration/me/enrollments", {
         fetch: withAuth(fetch),
@@ -187,14 +193,18 @@
         params: { query },
       }),
     ]);
+    if (requestId !== mineRequestId || term?.id !== requestTermId) return;
     if (enRes.response.ok && enRes.data) enrollments = enRes.data;
+    timetableError = "";
     if (ttRes.response.ok && ttRes.data) timetable = ttRes.data;
+    else timetableError = "Could not load your current timetable.";
     plannerError = "";
     if (draftRes.response.ok && draftRes.data) drafts = draftRes.data;
     else plannerError = "Could not load saved plans.";
   }
 
   async function loadAll(preferred?: string) {
+    mineRequestId++;
     loading = true;
     catalogError = null;
     if (preferred) tab = "catalog";
@@ -203,6 +213,7 @@
     enrollments = [];
     drafts = [];
     plannerError = "";
+    timetableError = "";
     timetable = [];
     try {
       const [terms, windows] = await Promise.all([
@@ -343,6 +354,7 @@
     ["catalog", "Available courses"],
     ["mine", "My registrations"],
     ["planner", "Trial planner"],
+    ["auto", "Auto-schedule"],
   ] as const;
 </script>
 
@@ -636,6 +648,24 @@
         </tbody>
       </table>
     </div>
+  {:else if tab === "auto"}
+    {#if catalogError}
+      <p role="alert" class="text-sm text-red-700">
+        {catalogError}
+        <button class="underline" onclick={() => loadAll()}>Retry</button>
+      </p>
+    {:else}
+      <AutoSchedulePanel
+        {sections}
+        {timetable}
+        {timetableError}
+        onRetryTimetable={loadMine}
+        canRegisterSection={(section) => !project || canRegister(section, petitions)}
+        locked={!canAdd || loading}
+        {busy}
+        onRegister={choose}
+      />
+    {/if}
   {:else}
     {#if catalogError || plannerError}
       <p role="alert" class="text-sm text-red-700">
