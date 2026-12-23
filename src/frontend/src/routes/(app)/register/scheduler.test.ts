@@ -5,6 +5,7 @@ import {
   isSolveResultStale,
   normalizeText,
   reconcileSelections,
+  timetableSignature,
 } from "./scheduler";
 import type { CourseGroup, Section, TimetableEntry } from "./registration";
 
@@ -262,4 +263,30 @@ it("marks solve results stale when a generated section moves to another day", ()
 
   const b1Wed = makeSection("b1", "CSC10002", "01", 3, [{ day: 4, start: 1, end: 3 }]);
   expect(isSolveResultStale(res, new Map([["b1", b1Wed]]))).toBe(true);
+});
+
+it("changes timetableSignature when an enrolled class moves to another day", () => {
+  const tTue = [
+    {
+      section_id: "1",
+      day_of_week: 3,
+      start_period: 1,
+      end_period: 3,
+      session_type: "THEORY",
+      classroom: { room_code: "F102" },
+    },
+  ] as TimetableEntry[];
+  const tMon = [
+    {
+      section_id: "1",
+      day_of_week: 2,
+      start_period: 1,
+      end_period: 3,
+      session_type: "THEORY",
+      classroom: { room_code: "F102" },
+    },
+  ] as TimetableEntry[];
+
+  expect(timetableSignature(tTue)).not.toBe(timetableSignature(tMon));
+  expect(timetableSignature(tTue)).toBe(timetableSignature([...tTue]));
 });

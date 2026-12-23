@@ -21,6 +21,7 @@
     isSolveResultStale,
     normalizeText,
     reconcileSelections,
+    timetableSignature,
     type SortMode,
     type SolveResult,
   } from "./scheduler";
@@ -57,6 +58,8 @@
   let solveResult = $state<SolveResult | null>(null);
   let activeIndex = $state(0);
   let staleNotice = $state(false);
+  let solvedWithEnrolled = $state(false);
+  let solvedTimetableSig = $state("");
 
   const registeredCourseCodes = $derived.by(() => {
     const set = new Set<string>(timetable.map((t) => t.course_code));
@@ -104,15 +107,23 @@
   );
 
   const liveSectionsById = $derived(new Map(sections.map((s) => [String(s.id), s])));
+  const currentTimetableSig = $derived(timetableSignature(timetable));
   const results = $derived(solveResult?.schedules ?? []);
   const activeSchedule = $derived(results[activeIndex]);
   const blockedByTimetableError = $derived(avoidEnrolled && Boolean(timetableError));
 
-  // Invalidate generated options when any referenced section is removed or rescheduled.
+  // Invalidate generated options when any referenced section is removed/rescheduled
+  // or when conflict-aware results lose sync with the enrolled timetable.
   $effect(() => {
-    if (solveResult && isSolveResultStale(solveResult, liveSectionsById)) {
+    if (!solveResult) return;
+    const sectionStale = isSolveResultStale(solveResult, liveSectionsById);
+    const timetableStale =
+      solvedWithEnrolled && (Boolean(timetableError) || currentTimetableSig !== solvedTimetableSig);
+    if (sectionStale || timetableStale) {
       solveResult = null;
       activeIndex = 0;
+      solvedWithEnrolled = false;
+      solvedTimetableSig = "";
       staleNotice = true;
     }
   });
@@ -175,6 +186,8 @@
   function clearResults() {
     solveResult = null;
     activeIndex = 0;
+    solvedWithEnrolled = false;
+    solvedTimetableSig = "";
     staleNotice = false;
   }
 
@@ -274,6 +287,8 @@
   function runSolver() {
     if (blockedByTimetableError) return;
     staleNotice = false;
+    solvedWithEnrolled = avoidEnrolled;
+    solvedTimetableSig = avoidEnrolled ? currentTimetableSig : "";
     solveResult = generateSchedules({
       groups: allGroups,
       selectedCourseCodes: [...selectedCourses],
@@ -297,6 +312,7 @@
   }
 
   function registerSection(sectionId: string) {
+    if (blockedByTimetableError) return;
     const live = liveSectionsById.get(String(sectionId));
     if (!live || !isSectionRegisterable(live) || !canRegisterSection(live)) return;
     const group = allGroups.find((g) => g.code === live.course.code);
@@ -630,7 +646,11 @@
                 {@const enrolled = live ? registeredCourseCodes.has(live.course.code) : false}
                 {@const eligible = live ? canRegisterSection(live) : false}
                 {@const registerable = Boolean(
-                  live && !enrolled && eligible && isSectionRegisterable(live),
+                  live &&
+                  !blockedByTimetableError &&
+                  !enrolled &&
+                  eligible &&
+                  isSectionRegisterable(live),
                 )}
                 {@const shown = live ?? section}
                 <tr class="hover:bg-slate-50">

@@ -68,6 +68,17 @@ export function sectionMeetingSignature(section: Pick<Section, "schedules">): st
     .join("|");
 }
 
+/** Stable signature for the enrolled timetable so refreshes that change or move enrolled classes invalidate conflict-aware results. */
+export function timetableSignature(timetable: TimetableEntry[]): string {
+  return timetable
+    .map(
+      (t) =>
+        `${t.section_id}-${t.day_of_week}-${t.start_period}-${t.end_period}-${t.session_type}-${t.classroom.room_code}`,
+    )
+    .sort()
+    .join("|");
+}
+
 /**
  * Returns true if any generated option references a section that was removed from the
  * current catalog or whose meeting schedule changed since the search ran.
