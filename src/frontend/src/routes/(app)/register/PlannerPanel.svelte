@@ -44,6 +44,8 @@
   let editorOpen = $state(false);
   let sectionModalGroup = $state<CourseGroup | null>(null);
   let sectionModalChoice = $state<string | null>(null);
+  let sectionModalExisting = $state<string[]>([]);
+  let sectionModalDirty = $state(false);
   let draftName = $state("My trial plan");
   let picked = $state<Set<string>>(new Set());
   let search = $state("");
@@ -258,21 +260,32 @@
     picked = result.next;
   }
 
+  const hiddenEnrolledIds = $derived(
+    [...picked].filter((id) => {
+      const s = sections.find((item) => String(item.id) === String(id));
+      return Boolean(s && registeredCourseCodes.has(s.course.code));
+    }),
+  );
+
   function courseSummaryText(group: CourseGroup): string {
-    const chosen = group.sections.find((s) => picked.has(String(s.id)));
-    if (!chosen) return `${group.sections.length} section(s) available`;
-    return `Selected: Section ${chosen.section_code}`;
+    const chosen = group.sections.filter((s) => picked.has(String(s.id)));
+    if (chosen.length === 0) return `${group.sections.length} section(s) available`;
+    if (chosen.length === 1) return `Selected: Section ${chosen[0].section_code}`;
+    return `Selected: Sections ${chosen.map((s) => s.section_code).join(", ")}`;
   }
 
   function openSectionModal(group: CourseGroup) {
     sectionModalGroup = group;
     sectionModalError = null;
-    const existing = group.sections.find((s) => picked.has(String(s.id)));
-    sectionModalChoice = existing ? String(existing.id) : null;
+    const existing = group.sections.filter((s) => picked.has(String(s.id)));
+    sectionModalExisting = existing.map((s) => s.section_code);
+    sectionModalDirty = existing.length <= 1;
+    sectionModalChoice = existing.length === 1 ? String(existing[0].id) : null;
   }
 
   function applySectionModal() {
     if (!sectionModalGroup) return;
+    if (sectionModalExisting.length > 1 && !sectionModalDirty) return;
     const result = applySingleSectionSelection(
       picked,
       sectionModalGroup.sections.map((s) => String(s.id)),
@@ -292,12 +305,7 @@
   function openEditor(plan?: PlannerDraft) {
     creating = !plan;
     draftName = plan?.name ?? (drafts.length ? "" : "My trial plan");
-    picked = new Set(
-      (plan?.section_ids ?? []).filter((id) => {
-        const s = sections.find((item) => String(item.id) === String(id));
-        return !s || !registeredCourseCodes.has(s.course.code);
-      }),
-    );
+    picked = new Set((plan?.section_ids ?? []).map(String));
     search = "";
     sectionModalGroup = null;
     selectionError = null;
@@ -609,6 +617,21 @@
               Saving will clear the sections from this plan. Your registrations will stay unchanged.
             </p>
           {/if}
+          {#if hiddenEnrolledIds.length}
+            <p class="text-sm text-amber-800" role="status">
+              {hiddenEnrolledIds.length} saved section(s) from enrolled courses remain kept in this plan.
+              <button
+                type="button"
+                class="ml-1 font-semibold underline"
+                onclick={() => {
+                  const hidden = new Set(hiddenEnrolledIds);
+                  picked = new Set([...picked].filter((id) => !hidden.has(id)));
+                }}
+              >
+                Remove enrolled sections
+              </button>
+            </p>
+          {/if}
           {#if unavailable.length}
             <p class="text-sm text-amber-800">
               Unavailable section IDs: {unavailable.join(", ")}
@@ -720,12 +743,13 @@
           <h3 class="mt-1 text-base font-bold text-brand-950">{sectionModalGroup.name}</h3>
           <div class="mt-3 flex items-center justify-between text-xs">
             <span class="font-medium text-slate-600">Select one section for this course</span>
-            {#if sectionModalChoice}
+            {#if sectionModalChoice || sectionModalExisting.length > 1}
               <button
                 type="button"
                 class="font-semibold text-slate-600 hover:underline"
                 onclick={() => {
                   sectionModalChoice = null;
+                  sectionModalDirty = true;
                   sectionModalError = null;
                 }}
               >
@@ -733,6 +757,12 @@
               </button>
             {/if}
           </div>
+          {#if sectionModalExisting.length > 1 && !sectionModalDirty}
+            <p class="mt-2 rounded bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+              This saved plan currently keeps sections {sectionModalExisting.join(", ")} for this course.
+              Choose one below and click Apply to replace them, or Cancel to keep them.
+            </p>
+          {/if}
         </div>
         <div class="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3">
           {#each sectionModalGroup.sections as section (section.id)}
@@ -749,6 +779,7 @@
                 {checked}
                 onchange={() => {
                   sectionModalChoice = String(section.id);
+                  sectionModalDirty = true;
                   sectionModalError = null;
                 }}
               />
@@ -807,7 +838,14 @@
           <button type="button" class={secondary} onclick={() => (sectionModalGroup = null)}>
             Cancel
           </button>
-          <button type="button" class={primary} onclick={applySectionModal}>Apply</button>
+          <button
+            type="button"
+            class={primary}
+            disabled={sectionModalExisting.length > 1 && !sectionModalDirty}
+            onclick={applySectionModal}
+          >
+            Apply
+          </button>
         </div>
       </div>
     </div>
