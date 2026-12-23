@@ -163,15 +163,16 @@
     }
     if (activeSchedule) {
       for (const s of activeSchedule.sections) {
-        for (const sc of s.schedules) {
+        const live = liveSectionsById.get(String(s.id)) ?? s;
+        for (const sc of live.schedules) {
           out.push({
-            key: `g-${s.id}-${sc.id}`,
-            code: s.course.code,
-            courseName: s.course.name,
-            sectionCode: s.section_code,
+            key: `g-${live.id}-${sc.id}`,
+            code: live.course.code,
+            courseName: live.course.name,
+            sectionCode: live.section_code,
             sessionType: sc.session_type,
             room: `${sc.classroom.room_code}, ${campusShort(sc.classroom.campus)}`,
-            who: s.lecturer.full_name,
+            who: live.lecturer.full_name,
             day: sc.day_of_week,
             start: sc.start_period,
             end: sc.end_period,

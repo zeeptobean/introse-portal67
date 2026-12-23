@@ -169,9 +169,13 @@
     } else catalogError = res.error?.error ?? "The catalog request failed.";
   }
 
+  let mineRequestId = 0;
+
   async function loadMine() {
     if (!term) return;
-    const query = { term_id: Number(term.id) };
+    const requestId = ++mineRequestId;
+    const requestTermId = term.id;
+    const query = { term_id: Number(requestTermId) };
     const [enRes, ttRes, draftRes] = await Promise.all([
       api.GET("/api/registration/me/enrollments", {
         fetch: withAuth(fetch),
@@ -189,6 +193,7 @@
         params: { query },
       }),
     ]);
+    if (requestId !== mineRequestId || term?.id !== requestTermId) return;
     if (enRes.response.ok && enRes.data) enrollments = enRes.data;
     timetableError = "";
     if (ttRes.response.ok && ttRes.data) timetable = ttRes.data;
@@ -199,6 +204,7 @@
   }
 
   async function loadAll(preferred?: string) {
+    mineRequestId++;
     loading = true;
     catalogError = null;
     if (preferred) tab = "catalog";
@@ -643,9 +649,9 @@
       </table>
     </div>
   {:else if tab === "auto"}
-    {#if catalogError || plannerError}
+    {#if catalogError}
       <p role="alert" class="text-sm text-red-700">
-        {catalogError || plannerError}
+        {catalogError}
         <button class="underline" onclick={() => loadAll()}>Retry</button>
       </p>
     {:else}
