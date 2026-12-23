@@ -46,7 +46,7 @@
     </button>
   {/each}
   <a
-    class="ml-auto pb-3 text-sm font-semibold text-blue-800 hover:underline"
+    class={secondary + " ml-auto mb-2 inline-flex items-center"}
     href="/requests?type=EXAM_POSTPONEMENT"
   >
     Request postponement
