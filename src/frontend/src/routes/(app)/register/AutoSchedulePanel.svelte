@@ -59,7 +59,9 @@
   });
 
   const allGroups = $derived(
-    groupByCourse(sections).filter((group) => !registeredCourseCodes.has(group.code)),
+    avoidEnrolled
+      ? groupByCourse(sections).filter((group) => !registeredCourseCodes.has(group.code))
+      : groupByCourse(sections),
   );
 
   // Reconcile stale course/section picks when catalog or enrollments refresh.
@@ -324,7 +326,7 @@
       <span>Avoid conflicts with enrolled classes</span>
     </label>
 
-    {#if registeredCourseCodes.size}
+    {#if avoidEnrolled && registeredCourseCodes.size}
       <p class="text-xs text-slate-500">
         {registeredCourseCodes.size} already-enrolled course(s) hidden from the selection list.
       </p>
@@ -573,13 +575,20 @@
             </thead>
             <tbody class="divide-y divide-slate-200">
               {#each activeSchedule.sections as section, i (section.id)}
-                {@const registerable = isSectionRegisterable(section)}
+                {@const enrolled = registeredCourseCodes.has(section.course.code)}
+                {@const registerable = !enrolled && isSectionRegisterable(section)}
                 <tr class="hover:bg-slate-50">
                   <td class="px-4 py-3 text-center tabular-nums text-slate-500">{i + 1}</td>
                   <td class="px-4 py-3">
                     <span class="block font-semibold text-brand-950">
                       {section.course.code} · {section.section_code}
-                      {#if section.seats_available <= 0}
+                      {#if enrolled}
+                        <span
+                          class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800"
+                        >
+                          Enrolled
+                        </span>
+                      {:else if section.seats_available <= 0}
                         <span
                           class="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800"
                         >
