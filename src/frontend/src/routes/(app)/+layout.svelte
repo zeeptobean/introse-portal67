@@ -27,6 +27,7 @@
   let notifications = $state<Notification[]>([]);
   let notifLoading = $state(false);
   let notifOpen = $state(false);
+  let profileOpen = $state(false);
 
   const unreadCount = $derived(notifications.filter((n) => !n.read_at).length);
   const unreadLabel = $derived(unreadCount > 99 ? "99+" : String(unreadCount));
@@ -223,7 +224,15 @@
 
 <svelte:window
   onclick={(e) => {
-    if (notifOpen && !(e.target as Element).closest?.("[data-notifications]")) notifOpen = false;
+    const target = e.target as Element;
+    if (notifOpen && !target.closest?.("[data-notifications]")) notifOpen = false;
+    if (profileOpen && !target.closest?.("[data-profile-menu]")) profileOpen = false;
+  }}
+  onkeydown={(e) => {
+    if (e.key === "Escape") {
+      notifOpen = false;
+      profileOpen = false;
+    }
   }}
 />
 
@@ -356,7 +365,7 @@
             </details>
           </div>
         {/if}
-        <details class="relative select-none">
+        <details class="relative select-none" data-profile-menu bind:open={profileOpen}>
           <summary
             class="flex cursor-pointer list-none items-center gap-2 rounded py-1 text-left hover:bg-slate-50"
           >
@@ -387,6 +396,7 @@
           >
             <a
               href="/profile"
+              onclick={() => (profileOpen = false)}
               class="block rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
             >
               My profile
