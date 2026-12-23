@@ -157,6 +157,7 @@
   ]);
 
   const academicNavItems = $derived([
+    { label: "Section timetable", icon: CalendarBlankIcon, href: "/schedule" },
     { label: "Grade approvals", icon: GraduationCapIcon, href: "/grades/manage" },
     { label: "Courses and sections", icon: BooksIcon, href: "/sections" },
     { label: "Registration periods", icon: CalendarBlankIcon, href: "/windows" },
@@ -164,6 +165,7 @@
   ]);
 
   const lecturerNavItems = $derived([
+    { label: "Teaching schedule", icon: CalendarBlankIcon, href: "/schedule" },
     { label: "Teaching sections", icon: GraduationCapIcon, href: "/lecturer" },
   ]);
 

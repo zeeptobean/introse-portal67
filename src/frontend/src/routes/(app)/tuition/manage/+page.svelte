@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatVnd, tuitionBalance } from "../balance";
   import type { components } from "#lib/api";
   import type { PageProps } from "./$types";
   import Editor from "../../(staff)/Editor.svelte";
@@ -47,10 +48,6 @@
     if (!/^[1-9]\d*$/.test(value.trim())) return null;
     const parsed = Number(value);
     return Number.isSafeInteger(parsed) ? parsed : null;
-  }
-
-  function formatVnd(amount: number): string {
-    return `${amount.toLocaleString("en-US")} đ`;
   }
 
   function apiErrorMessage(value: unknown, fallback: string): string {
@@ -328,6 +325,7 @@
 {/if}
 
 {#if tuition}
+  {@const total = tuitionBalance(tuition.balance_vnd)}
   <section class="mb-5 rounded-md border border-slate-300 bg-white p-4 shadow-sm">
     <h2 class="text-lg font-semibold text-brand-950">{tuition.student.full_name}</h2>
     <p class="mt-0.5 text-sm text-slate-600">
@@ -346,8 +344,8 @@
         <p class="mt-1 text-lg font-bold text-brand-950">{formatVnd(tuition.paid_vnd)}</p>
       </div>
       <div class="rounded border border-slate-200 p-3">
-        <p class="text-xs text-slate-500">Balance</p>
-        <p class="mt-1 text-lg font-bold text-brand-950">{formatVnd(tuition.balance_vnd)}</p>
+        <p class={"text-xs font-semibold " + total.color}>{total.label} · All semesters</p>
+        <p class={"mt-1 text-lg font-bold tabular-nums " + total.color}>{total.amount}</p>
       </div>
     </div>
   </section>
@@ -458,15 +456,15 @@
   {:else}
     <div class="space-y-4">
       {#each tuition.terms as term (term.term.id)}
+        {@const balance = tuitionBalance(term.balance_vnd)}
         <section class="overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
           <div
             class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3"
           >
             <h3 class="font-semibold text-brand-950">{term.term.name || term.term.code}</h3>
             <p class="text-sm text-slate-600">
-              Charged {formatVnd(term.charged_vnd)} · Paid {formatVnd(term.paid_vnd)} · Balance {formatVnd(
-                term.balance_vnd,
-              )}
+              Charged {formatVnd(term.charged_vnd)} · Paid {formatVnd(term.paid_vnd)} ·
+              <strong class={balance.color}>{balance.label} {balance.amount}</strong>
             </p>
           </div>
           <div
@@ -525,6 +523,7 @@
 {/if}
 
 {#if preview && tuition}
+  {@const after = tuitionBalance(preview.balance - preview.amount_vnd)}
   <Editor
     title="Confirm this payment"
     description="This updates the simulated ledger only. No bank transaction takes place."
@@ -544,8 +543,8 @@
       <dd>{formatVnd(preview.amount_vnd)}</dd>
       <dt>Reference</dt>
       <dd class="break-words">{preview.note || "—"}</dd>
-      <dt>Balance after</dt>
-      <dd class="font-semibold">{formatVnd(preview.balance - preview.amount_vnd)}</dd>
+      <dt>After payment</dt>
+      <dd class={"font-semibold " + after.color}>{after.label} · {after.amount}</dd>
     </dl>
     {#if preview.amount_vnd > preview.balance}<p class="rounded-md bg-amber-50 p-3 text-amber-900">
         This amount exceeds the balance for this semester and would leave a credit.

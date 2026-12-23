@@ -11,13 +11,24 @@
     PERIODS,
     courseColor,
     campusShort,
-    type TimetableEntry,
   } from "../register/registration";
-  import { blocks, daysForWeek } from "./schedule";
-  let { term, entries }: { term: Term; entries: TimetableEntry[] } = $props();
+  import { TEACHING_ROLE_LABELS } from "../lecturer/lecturer";
+  import { blocks, daysForWeek, type ClassEntry } from "./schedule";
+  let {
+    term,
+    entries,
+    staff = false,
+    conflicts = entries,
+  }: { term: Term; entries: ClassEntry[]; staff?: boolean; conflicts?: ClassEntry[] } = $props();
+  const names = $derived(
+    new Map(conflicts.map((e) => [e.id, e.course_code + " · " + e.section_code])),
+  );
+  function overlapNames(entry: ClassEntry) {
+    return entry.conflicts_with.map((id) => names.get(id) ?? "another class").join(", ");
+  }
   const today = dateKey(new Date());
   const mondays = $derived(weeks(term));
-  let selected = $state<TimetableEntry>();
+  let selected = $state<ClassEntry>();
   let chosen = $state<number>();
   let filter = $state(0);
   const index = $derived(chosen ?? activeWeek(mondays, today));
@@ -31,7 +42,7 @@
     "rounded-md bg-white p-2 ring-1 ring-slate-300 hover:bg-slate-100 disabled:opacity-40";
 </script>
 
-{#snippet card(entry: TimetableEntry)}
+{#snippet card(entry: ClassEntry)}
   <div
     class={"relative rounded-md border-l-4 p-2 text-xs leading-5 [overflow-wrap:anywhere] " +
       courseColor(entry.course_code)}
@@ -61,11 +72,15 @@
       )}
     </p>
     <p>{entry.lecturer_name}</p>
+    {#if entry.teaching_role}<p class="font-semibold">
+        {TEACHING_ROLE_LABELS[entry.teaching_role]}
+      </p>{/if}
+    {#if entry.publication_status && entry.publication_status !== "PUBLISHED"}
+      <p class="font-semibold">{entry.publication_status}</p>
+    {/if}
     {#if entry.conflicts_with?.length}
       <p class="mt-2 rounded bg-red-100 px-2 py-1 font-semibold text-red-900">
-        Overlaps {entry.conflicts_with
-          .map((id) => entries.find((e) => e.id === id)?.section_code ?? "another class")
-          .join(", ")}
+        Overlaps {overlapNames(entry)}
       </p>
     {/if}
   </div>
@@ -113,7 +128,7 @@
       This week
     </button>
   {/if}
-  <select class={button + " ml-auto"} aria-label="Study day" bind:value={filter}>
+  <select class={button + " ml-auto"} aria-label="Day of week" bind:value={filter}>
     <option value={0}>All days</option>
     {#each DAYS as day}<option value={day}>{DAY_NAMES[day]}</option>{/each}
   </select>
@@ -189,7 +204,7 @@
         {selected.session_type === "PRACTICE" ? "Practice" : "Theory"}
         {selected.section_code}
       </dd>
-      <dt>Lecturer</dt>
+      <dt>Primary lecturer</dt>
       <dd>{selected.lecturer_name}</dd>
       <dt>Day and time</dt>
       <dd>
@@ -204,10 +219,23 @@
     </dl>
     {#if selected.conflicts_with?.length}
       <p class="mt-4 rounded bg-red-50 p-3 text-red-900">
-        Overlaps {selected.conflicts_with
-          .map((id) => entries.find((e) => e.id === id)?.section_code ?? "another class")
-          .join(", ")}
+        Overlaps {overlapNames(selected)}
       </p>
+    {/if}
+    {#if staff}
+      <a
+        class="mt-4 inline-block font-semibold text-blue-800 hover:underline"
+        href={"/sections?edit=" + encodeURIComponent(selected.section_id)}
+      >
+        Edit section schedule
+      </a>
+    {:else if selected.teaching_role}
+      <a
+        class="mt-4 inline-block font-semibold text-blue-800 hover:underline"
+        href="/lecturer/sections/{selected.section_id}"
+      >
+        Open gradebook
+      </a>
     {/if}
   </Panel>
 {/if}

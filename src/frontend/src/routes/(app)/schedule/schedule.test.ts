@@ -1,5 +1,6 @@
 import { it, expect } from "vite-plus/test";
-import { daysForWeek, blocks } from "./schedule";
+import type { Section } from "../register/registration";
+import { daysForWeek, blocks, sectionEntries } from "./schedule";
 const term = { id: "1", name: "Fall", code: "1", starts_on: "2026-09-02", ends_on: "2026-09-06" };
 it("excludes weekdays outside the semester including a partial first week", () => {
   expect(daysForWeek(term, "2026-08-31", 0).map((d) => d.day)).toEqual([4, 5, 6, 7, 8]);
@@ -16,4 +17,52 @@ it("keeps every class in a chain of overlapping inclusive periods", () => {
   expect(blocks(entries)).toEqual([
     { start: 1, end: 6, entries: [entries[1], entries[2], entries[0]] },
   ]);
+});
+
+function section(id: string, lecturer: string, room: string): Section {
+  return {
+    id,
+    section_code: "01",
+    lecturer: { id: lecturer, full_name: lecturer },
+    term: { ...term, registration_opens_at: "", registration_closes_at: "", grading_closes_at: "" },
+    course: { id, code: "CSC" + id, name: "Course " + id, credits: 3, kind: "course" },
+    capacity: 20,
+    enrolled_count: 1,
+    seats_available: 19,
+    schedules: [
+      {
+        id,
+        session_type: "THEORY",
+        day_of_week: 4,
+        start_period: 1,
+        end_period: 3,
+        classroom: { id: room, room_code: room, building: "E", campus: "CS1_NV_CU" },
+      },
+    ],
+  };
+}
+
+it("limits staff clashes to shared rooms or primary lecturers within the semester", () => {
+  const previous = section("5", "A", "1");
+  previous.term.id = "2";
+  const rows = sectionEntries(
+    [
+      section("1", "A", "1"),
+      section("2", "B", "2"),
+      section("3", "A", "3"),
+      section("4", "C", "1"),
+      previous,
+    ],
+    term.id,
+    true,
+  );
+  expect(rows.map((e) => e.conflicts_with)).toEqual([["3", "4"], [], ["1"], ["1"]]);
+});
+
+it("flags simultaneous teaching assignments even when primary lecturers differ", () => {
+  const assistant = section("2", "B", "2");
+  assistant.teaching_role = "TA";
+  const rows = sectionEntries([section("1", "A", "1"), assistant], term.id, false);
+  expect(rows[1]).toMatchObject({ teaching_role: "TA", conflicts_with: ["1"] });
+  expect(rows[0].conflicts_with).toEqual(["2"]);
 });
