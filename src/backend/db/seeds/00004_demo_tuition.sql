@@ -5,7 +5,7 @@ INSERT INTO tuition_charges (student_id, term_id, description, amount_vnd, creat
 SELECT u.id, t.id, c.description, c.amount_vnd, staff.id, c.created_at::timestamptz
 FROM (VALUES
     ('student1@portal67.test', '2026-1', 'Tuition (11 credits)', 8250000, '2026-01-20 09:00+07'),
-    ('student1@portal67.test', '2026-2', 'Tuition (11 credits)', 8250000, '2026-08-25 09:00+07'),
+    ('student1@portal67.test', '2026-2', 'Tuition (7 credits)', 5250000, '2026-08-25 09:00+07'),
     ('student1@portal67.test', '2026-2', 'Facility fee', 500000, '2026-08-25 09:00+07'),
     ('student2@portal67.test', '2026-1', 'Tuition (8 credits)', 6000000, '2026-01-20 09:00+07'),
     ('student2@portal67.test', '2026-2', 'Tuition (4 credits)', 3000000, '2026-08-25 09:00+07')

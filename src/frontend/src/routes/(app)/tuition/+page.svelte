@@ -143,7 +143,12 @@
                       <span
                         class={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-sm ${dotColors[i % dotColors.length]}`}
                       ></span>
-                      <span class="min-w-0 [overflow-wrap:anywhere]">{charge.description}</span>
+                      <span class="min-w-0 [overflow-wrap:anywhere]">
+                        {charge.description}
+                        <span class="mt-0.5 block text-xs text-slate-500">
+                          Billed {formatDate(charge.created_at)}
+                        </span>
+                      </span>
                     </span>
                   </td>
                   <td
