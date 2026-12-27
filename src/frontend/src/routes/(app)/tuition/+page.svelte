@@ -145,7 +145,9 @@
                       ></span>
                       <span class="min-w-0 [overflow-wrap:anywhere]">
                         {charge.description}
-                        <span class="mt-0.5 block text-xs text-slate-500">Billed {formatDate(charge.created_at)}</span>
+                        <span class="mt-0.5 block text-xs text-slate-500">
+                          Billed {formatDate(charge.created_at)}
+                        </span>
                       </span>
                     </span>
                   </td>
