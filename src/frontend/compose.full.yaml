@@ -7,8 +7,8 @@ services:
         ORIGIN: ${FRONTEND_ORIGIN:-http://127.0.0.1:${FRONTEND_PORT:-3000}}
     environment:
       BACKEND_URL: ${BACKEND_URL:-http://gateway:8080} 
-    ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+    # ports:
+      # - "${FRONTEND_PORT:-3000}:3000"
     networks: [prototype-services]
     depends_on:
       gateway:
